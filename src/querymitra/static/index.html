@@ -72,6 +72,8 @@ async function ask(){const q=document.getElementById('q').value.trim();if(!q)ret
  if(d.rows&&d.rows.length)html+='<table><tr>'+d.columns.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>'+
   d.rows.slice(0,20).map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</table>';
  if(d.sql)html+=`<details><summary class="meta">SQL (${esc(d.intent)}, ${d.latency_ms}ms)</summary><pre>${esc(d.sql)}</pre></details>`;
+ (d.insights||[]).forEach(i=>html+=`<div>💡 ${esc(i)}</div>`);
+ (d.followups||[]).forEach(f=>html+=`<button class="secondary" onclick="document.getElementById('q').value='${esc(f)}';ask()">${esc(f)}</button> `);
  (d.warnings||[]).forEach(w=>html+=`<div class="warn">⚠ ${esc(w)}</div>`);
  html+=`<div class="meta"><button class="secondary" onclick="feedback('${esc(q)}',1)">👍</button>
         <button class="secondary" onclick="feedback('${esc(q)}',-1)">👎</button></div></div>`;
