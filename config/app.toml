@@ -2,7 +2,7 @@
 [llm]
 provider = "ollama"            # ollama | vllm | openai_compatible | mock
 base_url = "http://localhost:11434"
-model = "qwen2.5-coder:14b"    # swap to :7b / :32b / any model by editing this line
+model = "qwen2.5-coder:3b"    # swap to :7b / :32b / any model by editing this line
 temperature = 0.0
 max_tokens = 1024
 timeout_seconds = 60
@@ -52,10 +52,19 @@ audit_log = true               # record every API action in the store
 
 [finetune]
 enabled = false                # QLoRA kit is opt-in; needs a GPU + pip install querymitra[finetune]
-base_model = "Qwen/Qwen2.5-Coder-14B-Instruct"
+base_model = "Qwen/Qwen2.5-Coder-3B-Instruct"
 output_dir = "data/qlora-out"
-dataset = "data/sft.jsonl"
+dataset = "training/data/synth_train.jsonl"
 epochs = 2
 learning_rate = 0.0002
 lora_rank = 16
 max_seq_len = 2048
+
+[training_loop]
+registry_dir = "data/model-versions"  # dataset/model versions + registry.json
+min_improvement = 0.01                # promote only if execution accuracy improves by >= this
+min_new_examples = 20                 # suggested trigger: retrain after this many new approved queries
+keep_versions = 5                     # registry history kept for rollback
+synthetic_weight = 1
+feedback_weight = 3                   # real verified queries count 3x vs synthetic
+eval_dataset = "training/data/synth_val.jsonl"

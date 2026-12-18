@@ -4,7 +4,8 @@ Question: can we build an LLM *only* for QueryMitra (text-to-SQL,
 Ocient-first), and how long does it take?
 
 **Short answer: yes — by fine-tuning an open model, not from scratch.**
-A QLoRA fine-tune of Qwen2.5-Coder-3B/7B on execution-verified synthetic +
+A QLoRA fine-tune of **Qwen2.5-Coder-3B-Instruct** (chosen base;
+7B as stretch) on execution-verified synthetic +
 real verified pairs is realistic in **days to ~2 weeks** and tens of dollars
 of GPU rental. Training a competitive LLM from scratch is **months and
 millions of dollars** and would still lose to Qwen on general SQL — not
@@ -33,8 +34,8 @@ recommended at any point for this product.
 ## Options compared
 | Route | Time | Cost (est.) | Hardware | Expected result |
 |---|---|---|---|---|
-| QLoRA Qwen2.5-Coder-3B | train 0.5–2 h | ~$2–10 GPU rental | 12–16 GB GPU (RTX 3060/4070, Colab T4/L4) | Fast, tiny GGUF (~2 GB); good on known schemas, weaker on novel joins |
-| **QLoRA Qwen2.5-Coder-7B (recommended)** | train 1–4 h per run | ~$5–25 per run | 16–24 GB GPU (RTX 3090/4090, A10/L4) | Best size/quality; ~4.7 GB Q4 GGUF, runs on a laptop |
+| **QLoRA Qwen2.5-Coder-3B (chosen)** | train 0.5–2 h | ~$2–10 GPU rental | 12–16 GB GPU (RTX 3060/4070, Colab T4/L4) | Fast, tiny GGUF (~2 GB); good on known schemas, weaker on novel joins |
+| QLoRA Qwen2.5-Coder-7B (stretch) | train 1–4 h per run | ~$5–25 per run | 16–24 GB GPU (RTX 3090/4090, A10/L4) | Best size/quality; ~4.7 GB Q4 GGUF, runs on a laptop |
 | QLoRA Qwen2.5-Coder-14B | train 3–8 h | ~$15–60 per run | 24 GB+ GPU | Marginal gain over 7B for this narrow task; slower serving |
 | Full fine-tune 7B | 4–12 h | ~$30–100 | 40–80 GB GPU (A100) | Slightly better than QLoRA, rarely worth it |
 | From scratch (even 1B) | months | $100k–millions | GPU cluster + data team | Worse than Qwen; do not do |
@@ -78,3 +79,33 @@ GPU at roughly $0.5–2.5/hour. A owned RTX 3090/4090 makes training free.
 - The specialised model complements, not replaces, the pipeline: schema
   linking, glossary, value grounding and guardrails stay — they are why a
   3B/7B specialist can beat a generic 14B on this job.
+
+## Continuous training loop (implemented)
+Decision: small model, trained continuously. One command runs the cycle:
+
+```bash
+make retrain        # or: querymitra retrain --db data/sample.db [--dry-run]
+querymitra model-status     # registry: versions + current
+querymitra model-rollback   # back to previous promoted version
+```
+
+Loop (`src/querymitra/services/retrain.py`, all thresholds in
+`[training_loop]` config):
+1. **Collect** — approved/feedback queries from the store + regenerated
+   execution-verified synthetic data; real feedback up-weighted 3x.
+2. **Dataset version** — merged, deduped, content-hashed
+   (`data/model-versions/dataset-<hash>/train.jsonl` + manifest).
+3. **Retrain** — QLoRA via `training/train_qlora.py` on the config base
+   model (3B now; switching to 7B = edit `[finetune] base_model`, rerun).
+   No GPU/deps = clean skip, nothing promoted.
+4. **Eval gate** — candidate vs current execution accuracy (golden set +
+   `synth_val.jsonl`); promote only if improvement >= `min_improvement`
+   (default +0.01). A worse or equal model never replaces the current one.
+5. **Registry + rollback** — every attempt recorded in
+   `data/model-versions/registry.json` (keep last 5); rollback is one
+   command and never deletes history.
+
+Suggested cadence: retrain after every ~20 new approved queries
+(`min_new_examples`) or weekly, whichever first; each 3B run is
+0.5–2 h on a 12–16 GB GPU, so the loop is cheap enough to run often.
+Serving stays config-only: point `[llm] model` at the promoted adapter/GGUF.

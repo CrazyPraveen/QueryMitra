@@ -12,7 +12,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
@@ -20,6 +20,10 @@ def main(argv=None) -> None:
             p.add_argument("question")
         if name in ("export-sft", "export-dpo"):
             p.add_argument("--out", default=None)
+        if name == "retrain":
+            p.add_argument("--dry-run", action="store_true")
+            p.add_argument("--candidate-accuracy", type=float, default=None)
+            p.add_argument("--current-accuracy", type=float, default=None)
         if name == "gen-synth":
             p.add_argument("--out-dir", default="training/data")
             p.add_argument("--seed", type=int, default=42)
@@ -43,6 +47,20 @@ def main(argv=None) -> None:
     if args.command == "gen-synth":
         from querymitra.services.synthdata import generate_dataset
         print(json.dumps(generate_dataset(args.db, args.out_dir, args.seed), indent=2))
+        return
+    if args.command in ("retrain", "model-status", "model-rollback"):
+        from querymitra.services import retrain as retrain_svc
+        from querymitra.services.store import Store
+        if args.command == "retrain":
+            print(json.dumps(retrain_svc.run_retrain(
+                config, Store(config.store_path), args.db, dry_run=args.dry_run,
+                candidate_accuracy=args.candidate_accuracy,
+                current_accuracy=args.current_accuracy), indent=2, default=str))
+        else:
+            registry = retrain_svc.ModelRegistry(
+                retrain_svc._settings(config)["registry_dir"])
+            print(json.dumps(registry.rollback() if args.command == "model-rollback"
+                             else registry.data, indent=2, default=str))
         return
     app = App(config, args.db, args.adapter)
     if args.command in ("run-all", "run"):

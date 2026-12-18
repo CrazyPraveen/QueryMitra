@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — specialised model Phase 1
+## Unreleased — specialised model: Phase 1 + continuous training
+- Small-model decision: base is Qwen2.5-Coder-3B-Instruct (7B stretch),
+  config-only. Continuous-training loop (`querymitra retrain` / `make
+  retrain`): feedback+synthetic -> versioned dataset -> QLoRA -> eval gate
+  (promote only on execution-accuracy improvement) -> registry/rollback
+  (`model-status`, `model-rollback`).
 - Synthetic dataset generator (`querymitra gen-synth` / `make synth`):
   profile-parameterised question->SQL pairs across intents, joins,
   aggregates, TimeKey/Clustering-aware Ocient patterns, paraphrases and
