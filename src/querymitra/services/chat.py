@@ -6,9 +6,11 @@ from dataclasses import asdict
 from querymitra.adapters.llm_common import SYSTEM_PROMPT
 from querymitra.config import AppConfig
 from querymitra.domain.models import Intent
+from querymitra.core.logging_setup import get_logger
 from querymitra.services import (audit, critic, entity_link, future, guardrails, insights,
                                   metrics as metric_svc, planner, retrieval, router,
                                   scope as scope_svc, tokens)
+log = get_logger('chat')
 
 INTENT_PATTERNS = [
     (Intent.SQL_ONLY, re.compile(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", re.I)),
@@ -141,17 +143,7 @@ class ChatEngine:
                         f"QUESTION: {question}",
         }
         prompt, token_usage = tokens.TokenBudget(cfg).assemble(sections)
-        result, error = None, None
-        for _attempt in range(self.config.self_correction_retries + 1):
-            try:
-                result = self.llm.generate_sql(SYSTEM_PROMPT, prompt)
-                if result.sql:
-                    result = self._with_sql(result, guardrails.validate_sql(result.sql))
-                break
-            except Exception as exc:  # self-correction: feed the error back
-                error = str(exc)
-                prompt += f"\nPREVIOUS ATTEMPT FAILED: {error}\nReturn corrected JSON only."
-                result = None
+        result, error = self._generate_with_correction(prompt)
         degraded = ""
         if result is None and cfg.future_flag("offline_mode", True):
             template = future.offline_template_sql(question, catalog)
@@ -170,21 +162,8 @@ class ChatEngine:
                                 started, scope="in_scope", outcome="error",
                                 session_id=session_id,
                                 catalog_version=catalog_version, live=False)
-        verdict = {"ok": True, "issues": [], "warnings": []}
-        if cfg.ai_flag("critic", True) and result.sql:
-            verdict = critic.verify_sql(result.sql, question, catalog, matched_metrics)
-            if not verdict["ok"]:
-                try:
-                    fixed = self.llm.generate_sql(
-                        SYSTEM_PROMPT, prompt + "\nCRITIC ISSUES: "
-                        + "; ".join(verdict["issues"]) + "\nReturn corrected JSON only.")
-                    fixed = self._with_sql(fixed, guardrails.validate_sql(fixed.sql))
-                    new_verdict = critic.verify_sql(fixed.sql, question, catalog,
-                                                    matched_metrics)
-                    if new_verdict["ok"] or len(new_verdict["issues"]) < len(verdict["issues"]):
-                        result, verdict = fixed, new_verdict
-                except Exception:
-                    pass
+        result, verdict = self._critic_round(result, question, catalog,
+                                             matched_metrics, prompt)
         if cfg.future_flag("ast_verification", True) and result.sql:
             ast = future.verify_ast(result.sql, catalog, matched_metrics)
             verdict = {"ok": verdict["ok"] and ast["ok"],
@@ -378,6 +357,42 @@ class ChatEngine:
             parts.append(f"EXAMPLE Q: {example['question']}\nEXAMPLE SQL: {example['sql']}")
         parts.append(f"QUESTION: {question}")
         return "\n\n".join(parts)
+
+    def _generate_with_correction(self, prompt: str):
+        """Generate SQL, feeding validation errors back for self-correction."""
+        result, error = None, None
+        for _attempt in range(self.config.self_correction_retries + 1):
+            try:
+                result = self.llm.generate_sql(SYSTEM_PROMPT, prompt)
+                if result.sql:
+                    result = self._with_sql(result, guardrails.validate_sql(result.sql))
+                break
+            except Exception as exc:
+                log.warning("generation attempt failed: %s", exc)
+                error = str(exc)
+                prompt += f"\nPREVIOUS ATTEMPT FAILED: {error}\nReturn corrected JSON only."
+                result = None
+        return result, error
+
+    def _critic_round(self, result, question, catalog, matched_metrics, prompt):
+        """Verify SQL with the critic; one correction attempt if it fails."""
+        verdict = {"ok": True, "issues": [], "warnings": []}
+        if not (self.config.ai_flag("critic", True) and result.sql):
+            return result, verdict
+        verdict = critic.verify_sql(result.sql, question, catalog, matched_metrics)
+        if verdict["ok"]:
+            return result, verdict
+        try:
+            fixed = self.llm.generate_sql(
+                SYSTEM_PROMPT, prompt + "\nCRITIC ISSUES: "
+                + "; ".join(verdict["issues"]) + "\nReturn corrected JSON only.")
+            fixed = self._with_sql(fixed, guardrails.validate_sql(fixed.sql))
+            new_verdict = critic.verify_sql(fixed.sql, question, catalog, matched_metrics)
+            if new_verdict["ok"] or len(new_verdict["issues"]) < len(verdict["issues"]):
+                return fixed, new_verdict
+        except Exception as exc:
+            log.warning("critic correction failed, keeping original SQL: %s", exc)
+        return result, verdict
 
     @staticmethod
     def _with_sql(result, sql):

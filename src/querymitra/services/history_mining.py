@@ -10,6 +10,8 @@ fallback) -> human approval queue -> approved pairs become few-shot examples
 """
 import re
 from collections import Counter
+from querymitra.core.logging_setup import get_logger
+log = get_logger('history_mining')
 
 SYSTEM_MARKERS = ("sys.", "information_schema", "pg_catalog", "pg_stat",
                   "syscat", "performance_schema", "querymitra")
@@ -106,8 +108,8 @@ def reverse_question(sql: str, llm=None) -> str:
             text = text.strip().strip('"')
             if 5 <= len(text) <= 300:
                 return text if text.endswith("?") else text + "?"
-        except Exception:
-            pass  # fall back to the deterministic template
+        except Exception as exc:
+            log.warning('question generation failed, using template: %s', exc)
     return template_question(sql)
 
 

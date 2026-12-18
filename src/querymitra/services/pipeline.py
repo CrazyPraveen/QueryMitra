@@ -3,6 +3,8 @@ import re
 
 from querymitra.config import AppConfig
 from querymitra.domain.catalog import Catalog, GlossaryTerm, Join
+from querymitra.core.logging_setup import get_logger
+log = get_logger('pipeline')
 
 PII_PATTERNS = {
     "email": re.compile(r"e[-_]?mail", re.I),
