@@ -63,6 +63,11 @@ class App:
                                            table, column)
         raise ValueError(f"unknown refresh scope: {scope}")
 
+    def mine_history(self) -> dict:
+        from querymitra.services.history_mining import mine_history
+        llm = self.engine.llm if self.config.llm.provider != "mock" else None
+        return mine_history(self.adapter, self.store, self.config, llm=llm)
+
     def catalog(self) -> dict:
         catalog = self.store.load_catalog()
         return asdict(catalog) if catalog else {"tables": [], "joins": []}
@@ -135,6 +140,8 @@ def make_handler(app: App):
                     self._send(app.store.load_metrics())
                 elif self.path == "/api/active-learning":
                     self._send(app.store.active_learning_queue())
+                elif self.path == "/api/history/candidates":
+                    self._send(app.store.history_candidates())
                 elif self.path == "/api/eval-report":
                     from querymitra.services.eval import regression_report
                     self._send(regression_report(app.store))
@@ -166,6 +173,15 @@ def make_handler(app: App):
                                                 body.get("table", ""),
                                                 body.get("column"))
                     self._send(app.refresh(scope, table, column))
+                elif self.path == "/api/history/mine":
+                    self._send(app.mine_history())
+                elif self.path.startswith("/api/history/candidates/"):
+                    parts = [p for p in self.path.split("/") if p]
+                    candidate_id, action = int(parts[3]), parts[4]
+                    if action not in ("approve", "reject"):
+                        raise ValueError(f"unknown action: {action}")
+                    self._send(app.store.decide_history_candidate(
+                        candidate_id, approve=action == "approve"))
                 elif self.path == "/api/drift":
                     self._send(drift_svc.check_drift(app.adapter, app.store, app.config))
                 elif self.path == "/api/active-learning/label":

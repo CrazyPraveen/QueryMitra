@@ -12,7 +12,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
@@ -27,6 +27,8 @@ def main(argv=None) -> None:
         if name == "gen-synth":
             p.add_argument("--out-dir", default="training/data")
             p.add_argument("--seed", type=int, default=42)
+        if name in ("history-approve", "history-reject"):
+            p.add_argument("candidate_id", type=int)
         if name == "serve":
             p.add_argument("--host", default=None)
             p.add_argument("--port", type=int, default=None)
@@ -69,7 +71,15 @@ def main(argv=None) -> None:
                              else registry.data, indent=2, default=str))
         return
     app = App(config, args.db, args.adapter)
-    if args.command == "refresh":
+    if args.command == "mine-history":
+        print(json.dumps(app.mine_history(), indent=2, default=str))
+    elif args.command == "history-queue":
+        print(json.dumps(app.store.history_candidates(), indent=2, default=str))
+    elif args.command in ("history-approve", "history-reject"):
+        print(json.dumps(app.store.decide_history_candidate(
+            args.candidate_id, approve=args.command == "history-approve"),
+            indent=2, default=str))
+    elif args.command == "refresh":
         print(json.dumps(app.refresh(args.scope, args.table, args.column),
                          indent=2, default=str))
     elif args.command in ("run-all", "run"):

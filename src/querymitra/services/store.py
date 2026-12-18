@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS active_learning (id INTEGER PRIMARY KEY, question TEX
 CREATE TABLE IF NOT EXISTS semantic_cache (key TEXT PRIMARY KEY, question TEXT, payload TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS eval_runs (id INTEGER PRIMARY KEY, model TEXT, accuracy REAL, passed INTEGER, total INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS history_candidates (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, structure_key TEXT UNIQUE, tables TEXT, frequency INTEGER, score REAL, status TEXT DEFAULT 'pending', source TEXT DEFAULT 'history', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
@@ -81,8 +82,9 @@ class Store:
     # --- examples / history / feedback / runs ---
     def add_example(self, question: str, sql: str, source: str = "approved",
                     table: str = "") -> None:
-        if not self.conn.execute("SELECT 1 FROM examples WHERE question=? AND sql=?",
-                                 (question, sql)).fetchone():
+        if not self.conn.execute(
+                "SELECT 1 FROM examples WHERE question=? AND sql=? AND table_name=?",
+                (question, sql, table)).fetchone():
             self.conn.execute(
                 "INSERT INTO examples (question, sql, source, table_name) VALUES (?,?,?,?)",
                 (question, sql, source, table))
@@ -259,3 +261,40 @@ class Store:
         return [dict(zip(cols, r)) for r in self.conn.execute(
             "SELECT id, model, accuracy, passed, total, created_at FROM eval_runs "
             "ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+    # --- history mining approval queue ---
+    def queue_history_candidate(self, question, sql, structure_key, tables,
+                                frequency, score) -> int | None:
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO history_candidates "
+            "(question, sql, structure_key, tables, frequency, score) VALUES (?,?,?,?,?,?)",
+            (question, sql, structure_key, json.dumps(tables), frequency, score))
+        self.conn.commit()
+        return cur.lastrowid if cur.rowcount else None
+
+    def history_candidates(self, status: str = "pending") -> list[dict]:
+        cols = ["id", "question", "sql", "tables", "frequency", "score", "status", "source"]
+        rows = [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, question, sql, tables, frequency, score, status, source "
+            "FROM history_candidates WHERE status=? ORDER BY score DESC, id", (status,))]
+        for row in rows:
+            row["tables"] = json.loads(row["tables"] or "[]")
+        return rows
+
+    def decide_history_candidate(self, candidate_id: int, approve: bool) -> dict:
+        row = self.conn.execute(
+            "SELECT question, sql, tables, status FROM history_candidates WHERE id=?",
+            (candidate_id,)).fetchone()
+        if not row:
+            raise ValueError(f"no history candidate {candidate_id}")
+        question, sql, tables, status = row[0], row[1], json.loads(row[2] or "[]"), row[3]
+        new_status = "approved" if approve else "rejected"
+        self.conn.execute("UPDATE history_candidates SET status=? WHERE id=?",
+                          (new_status, candidate_id))
+        self.conn.commit()
+        if approve:  # few-shot + training data, tagged source=history per table
+            for table in tables or [""]:
+                self.add_example(question, sql, source="history", table=table)
+        return {"id": candidate_id, "question": question, "sql": sql,
+                "tables": tables, "status": new_status}
