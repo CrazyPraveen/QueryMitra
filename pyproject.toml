@@ -29,7 +29,6 @@ finetune = ["torch>=2.2", "transformers>=4.40", "peft>=0.10", "trl>=0.8",
 
 [project.scripts]
 ocientai = "ocientai.cli:main"
-querymitra = "ocientai.cli:main"  # legacy alias (pre-rename name)
 
 [tool.setuptools.packages.find]
 where = ["src"]
