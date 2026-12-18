@@ -145,6 +145,27 @@ attach), vector store (embedded/LanceDB), eval auto-growth + regression
 report. See `ENHANCEMENTS.md`. Storage: SQLite = structured truth, vector
 store = similarity, git files = versioned artefacts.
 
+## Mine completed-query history as few-shot
+
+Real queries people already ran are the best few-shot examples. QueryMitra
+mines them (config `[history_mining]`, on by default): Ocient reads
+`sys.completed_queries` + `sys.completed_queries_persistent` (sql is stored
+lowercase; visibility depends on your role — own queries, or all with
+VIEW QUERIES), Postgres uses `pg_stat_statements` when installed. Successful
+SELECTs are filtered (system/internal/failed removed), literals parameterised
+for privacy, deduped by structure, ranked by frequency/recency, given a
+reverse-generated question (LLM or template), and queued for human approval —
+approved pairs become few-shot + training data tagged `source=history`.
+
+```bash
+querymitra mine-history        # fetch + queue candidates
+querymitra history-queue       # review pending candidates
+querymitra history-approve 3   # approve -> few-shot example
+querymitra history-reject 4
+# API: POST /api/history/mine · GET /api/history/candidates
+#      POST /api/history/candidates/{id}/approve|reject
+```
+
 ## Granular refresh (table / column / values)
 
 No need to re-run everything when one thing changes:

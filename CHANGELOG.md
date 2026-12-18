@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased — per-table few-shot seeding + granular refresh
+## Unreleased — per-table few-shot, granular refresh, history mining
+- Completed-query history mining (`[history_mining]` config): Ocient
+  `sys.completed_queries` + `sys.completed_queries_persistent`, Postgres
+  `pg_stat_statements` optional. Filters system/internal/failed, parameterises
+  literals for privacy, dedupes by structure, ranks by frequency/recency,
+  reverse-generates questions (LLM or deterministic template), human approval
+  queue; approved pairs become few-shot + training data tagged
+  `source=history` with table tags. CLI `mine-history` / `history-queue` /
+  `history-approve|reject`, API `/api/history/*`.
 - Run All / Run Glossary now seed execution-verified few-shot examples **per
   table** (`[retrieval] examples_per_table`, default 3: row count,
   aggregate-by-dimension, top-N by dimension; tagged with the table name in

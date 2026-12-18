@@ -96,3 +96,12 @@ context_window = 8192          # model context window (tokens); 3B models: 8192-
 reserved_output_tokens = 1024  # held back for the structured JSON answer
 tokenizer = "approx"           # approx (chars/4) | tiktoken | transformers (optional)
 # token_budgets = { schema = 0.45, examples = 0.20, glossary = 0.10 }  # optional overrides
+
+[history_mining]
+enabled = true                 # mine completed-query history as few-shot source
+source = "auto"                # auto | ocient | pg_stat_statements | none
+limit = 500                    # recent completed queries to fetch
+min_frequency = 1              # structure must appear at least this often
+max_candidates = 50            # approval-queue candidates per mining run
+redact_literals = true         # parameterise literals for privacy before storing
+auto_approve = false           # false = human approval queue (recommended)

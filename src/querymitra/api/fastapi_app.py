@@ -57,6 +57,19 @@ def create_app(db_path: str = "data/sample.db", config_path: str = "config/app.t
     def refresh_column(scope: str, table: str, column: str):
         return core.refresh(scope, table, column)
 
+    @api.post("/api/history/mine")
+    def mine_history():
+        return core.mine_history()
+
+    @api.get("/api/history/candidates")
+    def history_candidates():
+        return core.store.history_candidates()
+
+    @api.post("/api/history/candidates/{candidate_id}/{action}")
+    def decide_history(candidate_id: int, action: str):
+        return core.store.decide_history_candidate(
+            candidate_id, approve=action == "approve")
+
     @api.post("/api/chat")
     def chat(request: ChatRequest):
         return core.engine.ask(request.question)

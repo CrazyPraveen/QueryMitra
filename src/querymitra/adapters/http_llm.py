@@ -33,6 +33,15 @@ class OllamaProvider:
         }, self.config.timeout_seconds)
         return parse_structured(body["message"]["content"])
 
+    def generate_text(self, system_prompt: str, user_prompt: str) -> str:
+        body = _post(f"{self.config.base_url}/api/chat", {
+            "model": self.config.model, "stream": False,
+            "options": {"temperature": self.config.temperature, "num_predict": 128},
+            "messages": [{"role": "system", "content": system_prompt},
+                         {"role": "user", "content": user_prompt}],
+        }, self.config.timeout_seconds)
+        return body["message"]["content"].strip()
+
 
 class OpenAiCompatibleProvider:
     def __init__(self, config: LlmConfig):
@@ -52,6 +61,19 @@ class OpenAiCompatibleProvider:
                          {"role": "user", "content": user_prompt}],
         }, self.config.timeout_seconds, headers)
         return parse_structured(body["choices"][0]["message"]["content"])
+
+    def generate_text(self, system_prompt: str, user_prompt: str) -> str:
+        headers = {}
+        api_key = os.environ.get("QM_LLM_API_KEY", "")
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        body = _post(f"{self.config.base_url}/v1/chat/completions", {
+            "model": self.config.model, "temperature": self.config.temperature,
+            "max_tokens": 128,
+            "messages": [{"role": "system", "content": system_prompt},
+                         {"role": "user", "content": user_prompt}],
+        }, self.config.timeout_seconds, headers)
+        return body["choices"][0]["message"]["content"].strip()
 
 
 def make_llm_provider(config: LlmConfig):

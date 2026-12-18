@@ -249,3 +249,44 @@ class GenericDbApiAdapter:
             return profile
         finally:
             conn.close()
+
+
+    # --- completed-query history (few-shot mining source) ---
+    def fetch_query_history(self, limit: int = 500, source: str = "auto") -> list[dict]:
+        """Recent completed SQL. Ocient: sys.completed_queries (+persistent);
+        the sql column is lowercase and visibility depends on the user's role
+        (own queries, or all with VIEW QUERIES). Postgres: pg_stat_statements
+        when installed. Other adapters: no history source -> []."""
+        if source == "none":
+            return []
+        queries = []
+        if self.name == "ocient" and source in ("auto", "ocient"):
+            queries = [
+                f"SELECT sql FROM sys.completed_queries LIMIT {int(limit)}",
+                f"SELECT sql FROM sys.completed_queries_persistent LIMIT {int(limit)}",
+            ]
+        elif self.name == "postgres" and source in ("auto", "pg_stat_statements"):
+            queries = ["SELECT query AS sql, calls FROM pg_stat_statements "
+                       f"ORDER BY calls DESC LIMIT {int(limit)}"]
+        elif source == "pg_stat_statements" and self.name == "postgres":
+            queries = ["SELECT query AS sql, calls FROM pg_stat_statements "
+                       f"ORDER BY calls DESC LIMIT {int(limit)}"]
+        if not queries:
+            return []
+        conn = self._connect()
+        rows = []
+        try:
+            cur = conn.cursor()
+            for query in queries:
+                try:
+                    cur.execute(query)
+                    cols = [d[0].lower() for d in cur.description] if cur.description else []
+                    for row in cur.fetchall():
+                        record = dict(zip(cols, row)) if cols else {"sql": row[0]}
+                        if record.get("sql"):
+                            rows.append(record)
+                except Exception:
+                    continue  # e.g. persistent table/extension absent or no privilege
+            return rows
+        finally:
+            conn.close()
