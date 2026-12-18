@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — per-table few-shot seeding + granular refresh
+- Run All / Run Glossary now seed execution-verified few-shot examples **per
+  table** (`[retrieval] examples_per_table`, default 3: row count,
+  aggregate-by-dimension, top-N by dimension; tagged with the table name in
+  the store). Sample DB: 5 tables x 3 = 15 examples. Dynamic retrieval per
+  question still takes `top_k_examples` (default 5) from the whole pool;
+  feedback/approved examples are never overwritten by reseeding.
+- Granular refresh, other tables/columns untouched: `querymitra refresh
+  table|column|values ...` and `POST /api/refresh/{scope}/{table}[/{column}]`
+  (stdlib + FastAPI). Table = metadata+profiling+glossary+metrics+examples for
+  that table; column = distinct/null/min/max/values for that column; values =
+  distinct/sample/min/max only.
+- Drift watcher now refreshes granularly (column-level for changed columns,
+  table-level for added tables/columns) and only does a full Run All when
+  tables/columns were removed.
+
 ## 1.1.0 — AI enhancement layers (all 14, config-gated under [ai])
 - Planner/decomposition (CTE plans for complex questions) + critic/verifier
   (unknown tables, fan-out, missing GROUP BY, metric reuse, Ocient cost hints)

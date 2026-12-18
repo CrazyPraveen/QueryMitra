@@ -44,6 +44,10 @@ set `provider = "openai_compatible"` and `base_url` in `config/app.toml`.
 2. **Run Profiling** — distinct counts + capped distinct values, null %, min/max,
    samples, PII tags, inferred joins.
 3. **Run Glossary** — auto business terms, synonyms, metrics; human-editable.
+   Run All / Run Glossary also seed **verified few-shot examples per table**
+   (`examples_per_table`, default 3: count, aggregate-by-dimension, top-N —
+   execution-checked before storing, tagged by table). Per question, retrieval
+   still picks the dynamic top `top_k_examples` (default 5) from the whole pool.
 4. **Chat** — intent router → hybrid retrieval (BM25 + optional embeddings) →
    schema linking + value grounding → dynamic few-shot → strict-JSON SQL
    generation → validation/guardrails → execution → self-correction on error →
@@ -141,11 +145,28 @@ attach), vector store (embedded/LanceDB), eval auto-growth + regression
 report. See `ENHANCEMENTS.md`. Storage: SQLite = structured truth, vector
 store = similarity, git files = versioned artefacts.
 
+## Granular refresh (table / column / values)
+
+No need to re-run everything when one thing changes:
+
+```bash
+querymitra refresh table orders            # metadata+profiling+glossary+examples, one table
+querymitra refresh column orders status    # one column's distinct/null/min/max/values
+querymitra refresh values orders channel   # values only (distinct/sample/min/max)
+querymitra refresh values orders           # values for every column of one table
+# API: POST /api/refresh/table/{t} | /api/refresh/column/{t}/{c} | /api/refresh/values/{t}[/{c}]
+```
+
+Other tables/columns are untouched (tested). The schema drift watcher uses
+column/table-level refresh automatically and only falls back to a full
+Run All when tables/columns were removed.
+
 ## API
 
 `GET /api/health` · `POST /api/run/{metadata|profiling|glossary|all}` ·
 `POST /api/chat {question}` · `GET /api/catalog` · `GET/PUT /api/glossary` ·
-`POST /api/feedback` · `GET /api/history` · `GET /api/audit`
+`POST /api/feedback` · `GET /api/history` · `GET /api/audit` ·
+`POST /api/refresh/{table|column|values}/{table}[/{column}]` · `POST /api/drift`
 
 Stdlib HTTP server by default; `pip install querymitra[api]` for FastAPI.
 

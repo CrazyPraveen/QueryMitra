@@ -49,6 +49,14 @@ def create_app(db_path: str = "data/sample.db", config_path: str = "config/app.t
     def run(kind: str):
         return core.run(kind)
 
+    @api.post("/api/refresh/{scope}/{table}")
+    def refresh_table(scope: str, table: str):
+        return core.refresh(scope, table)
+
+    @api.post("/api/refresh/{scope}/{table}/{column}")
+    def refresh_column(scope: str, table: str, column: str):
+        return core.refresh(scope, table, column)
+
     @api.post("/api/chat")
     def chat(request: ChatRequest):
         return core.engine.ask(request.question)

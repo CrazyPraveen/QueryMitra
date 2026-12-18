@@ -31,7 +31,8 @@ store_pii_values = false
 [retrieval]
 top_k_tables = 8
 top_k_columns = 40
-top_k_examples = 5
+top_k_examples = 5             # dynamic few-shot retrieved per question
+examples_per_table = 3         # verified seed examples generated per table on Run All/Glossary
 rerank = true
 
 [generation]

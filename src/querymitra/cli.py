@@ -30,6 +30,12 @@ def main(argv=None) -> None:
         if name == "serve":
             p.add_argument("--host", default=None)
             p.add_argument("--port", type=int, default=None)
+    refresh = sub.add_parser("refresh")
+    refresh.add_argument("scope", choices=["table", "column", "values"])
+    refresh.add_argument("table")
+    refresh.add_argument("column", nargs="?", default=None)
+    refresh.add_argument("--db", default="data/sample.db")
+    refresh.add_argument("--adapter", default=None)
     run = sub.add_parser("run")
     run.add_argument("kind", choices=["metadata", "profiling", "glossary", "all"])
     run.add_argument("--db", default="data/sample.db")
@@ -48,7 +54,7 @@ def main(argv=None) -> None:
         from querymitra.services.synthdata import generate_dataset
         print(json.dumps(generate_dataset(args.db, args.out_dir, args.seed), indent=2))
         return
-    if args.command in ("retrain", "model-status", "model-rollback", "drift", "eval-report"):
+    if args.command in ("retrain", "model-status", "model-rollback"):
         from querymitra.services import retrain as retrain_svc
         from querymitra.services.store import Store
         if args.command == "retrain":
@@ -63,7 +69,10 @@ def main(argv=None) -> None:
                              else registry.data, indent=2, default=str))
         return
     app = App(config, args.db, args.adapter)
-    if args.command in ("run-all", "run"):
+    if args.command == "refresh":
+        print(json.dumps(app.refresh(args.scope, args.table, args.column),
+                         indent=2, default=str))
+    elif args.command in ("run-all", "run"):
         print(json.dumps(app.run("all" if args.command == "run-all" else args.kind), indent=2))
     elif args.command == "ask":
         print(json.dumps(app.engine.ask(args.question), indent=2, default=str))

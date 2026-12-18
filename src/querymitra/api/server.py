@@ -41,10 +41,27 @@ class App:
             catalog = pipeline.run_profiling(self.adapter, self.store, self.config)
             return {"tables": len(catalog.tables), "joins": len(catalog.joins)}
         if kind == "glossary":
-            return {"glossary_terms": len(pipeline.run_glossary(self.store))}
+            terms = pipeline.run_glossary(self.store, adapter=self.adapter,
+                                          config=self.config)
+            return {"glossary_terms": len(terms),
+                    "examples_by_table": self.store.examples_by_table()}
         if kind == "all":
             return pipeline.run_all(self.adapter, self.store, self.config)
         raise ValueError(f"unknown run kind: {kind}")
+
+    def refresh(self, scope: str, table: str, column: str | None = None) -> dict:
+        """Granular refresh: one table, one column, or values only."""
+        if scope == "table":
+            return pipeline.refresh_table(self.adapter, self.store, self.config, table)
+        if scope == "column":
+            if not column:
+                raise ValueError("column refresh needs a column name")
+            return pipeline.refresh_column(self.adapter, self.store, self.config,
+                                           table, column)
+        if scope == "values":
+            return pipeline.refresh_values(self.adapter, self.store, self.config,
+                                           table, column)
+        raise ValueError(f"unknown refresh scope: {scope}")
 
     def catalog(self) -> dict:
         catalog = self.store.load_catalog()
@@ -137,6 +154,18 @@ def make_handler(app: App):
                     self._send(app.engine.ask(body["question"],
                                               session_id=body.get("session_id", ""),
                                               role=body.get("role")))
+                elif self.path.startswith("/api/refresh/"):
+                    parts = [p for p in self.path.split("/") if p][2:]
+                    # /api/refresh/table/{t} | /column/{t}/{c} | /values/{t}[/{c}]
+                    scope = parts[0] if parts else ""
+                    table = parts[1] if len(parts) > 1 else ""
+                    column = parts[2] if len(parts) > 2 else None
+                    if not table:
+                        body = self._body()
+                        scope, table, column = (body.get("scope", scope),
+                                                body.get("table", ""),
+                                                body.get("column"))
+                    self._send(app.refresh(scope, table, column))
                 elif self.path == "/api/drift":
                     self._send(drift_svc.check_drift(app.adapter, app.store, app.config))
                 elif self.path == "/api/active-learning/label":
