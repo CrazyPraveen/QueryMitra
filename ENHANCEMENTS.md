@@ -19,34 +19,40 @@ few-shot; strict structured JSON output; guardrails + dialect-aware limits;
 self-correction on execution error; auto-glossary; feedback -> few-shot;
 synthetic data + QLoRA continuous retraining with eval gate; chart shaping.
 
-## New AI layers proposed (priority order)
-1. **Query decomposition / planner** — split complex questions into sub-questions
+## New AI layers — implemented in v1.1 (all config-gated under [ai])
+- [x] 1. **Query decomposition / planner** — split complex questions into sub-questions
    (CTE plan), generate step by step, compose. Biggest accuracy win on hard SQL.
-2. **Critic / verifier agent** — second pass checks SQL against question +
+- [x] 2. **Critic / verifier agent** — second pass checks SQL against question +
    glossary + schema (wrong table? missing filter? fan-out join?) before execution.
-3. **Semantic metric layer** — named metrics (revenue, active_users) with one
+- [x] 3. **Semantic metric layer** — named metrics (revenue, active_users) with one
    canonical definition; LLM must reuse, never reinvent. Consistency across answers.
-4. **Entity & value linking v2** — fuzzy/phonetic matching of user words to real
+- [x] 4. **Entity & value linking v2** — fuzzy/phonetic matching of user words to real
    distinct values, Tamil/ Tanglish terms -> glossary synonyms.
-5. **Result insight narrator** — after execution: 2-3 bullet insights, anomaly /
+- [x] 5. **Result insight narrator** — after execution: 2-3 bullet insights, anomaly /
    trend callouts, "why" follow-up suggestions. Numbers only from result rows.
-6. **Chart recommender** — choose chart type from data shape + intent, not fixed rules.
-7. **Conversation memory** — follow-ups ("only Chennai", "compare with last month")
+- [x] 6. **Chart recommender** — choose chart type from data shape + intent, not fixed rules.
+- [x] 7. **Conversation memory** — follow-ups ("only Chennai", "compare with last month")
    resolved against prior SQL; user/team preferences remembered.
-8. **Active learning loop** — low-confidence answers queued for human label;
+- [x] 8. **Active learning loop** — low-confidence answers queued for human label;
    labels become few-shot + training data automatically.
-9. **Schema drift watcher** — scheduled re-profile; alert + auto-update glossary/
+- [x] 9. **Schema drift watcher** — scheduled re-profile; alert + auto-update glossary/
    embeddings when tables/columns/values change.
-10. **Cost & performance optimiser** — EXPLAIN-aware rewriting, TimeKey/clustering
+- [x] 10. **Cost & performance optimiser** — EXPLAIN-aware rewriting, TimeKey/clustering
     enforcement for Ocient, result caching, small-model-first routing
     (3B default, escalate to 7B/14B only when confidence is low).
-11. **Privacy layer** — PII detection in results, masking by role, query audit
+- [x] 11. **Privacy layer** — PII detection in results, masking by role, query audit
     explanations ("why was this blocked").
-12. **Multilingual + voice** — Tamil/Tanglish questions, spoken answers (TTS/STT
+- [x] 12. **Multilingual + voice** — Tamil/Tanglish questions, spoken answers (TTS/STT
     open-source), same pipeline.
-13. **Multi-DB federation** — join across two connected DBs via DuckDB attach.
-14. **Eval expansion** — per-DB golden sets auto-grown from approved queries;
+- [x] 13. **Multi-DB federation** — join across two connected DBs via DuckDB attach.
+- [x] 14. **Eval expansion** — per-DB golden sets auto-grown from approved queries;
     regression dashboard per model version.
+
+- [x] 15. **Tokenizer + context-window management** — token-budget manager
+    (config context window, reserved output, per-section budgets), approx
+    tokenizer fallback with optional tiktoken/transformers, priority
+    truncation (examples drop first; question/system/metrics never), and
+    per-request token usage reporting (`token_usage` in chat responses).
 
 ## Per-file enhancement map
 - services/chat.py — planner, critic, memory, model routing/escalation

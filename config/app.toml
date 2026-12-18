@@ -68,3 +68,30 @@ keep_versions = 5                     # registry history kept for rollback
 synthetic_weight = 1
 feedback_weight = 3                   # real verified queries count 3x vs synthetic
 eval_dataset = "training/data/synth_val.jsonl"
+
+[ai]
+planner = true                 # query decomposition into steps/CTE plan
+critic = true                  # verifier pass before execution
+metrics = true                 # semantic metric layer enforcement in prompt
+entity_linking = true          # fuzzy + Tamil/Tanglish value linking
+insights = true                # result insight narrator + follow-ups
+chart_recommender = true
+conversation_memory = true
+active_learning = true         # queue low-confidence answers for labelling
+drift_watcher = true
+semantic_cache = true
+cache_ttl_seconds = 3600
+privacy_masking = true
+default_role = "analyst"       # analyst = PII masked | admin = unmasked
+confidence_threshold = 0.55    # below: active-learning queue + escalation
+escalation_model = ""          # e.g. qwen2.5-coder:7b; empty = no escalation
+vector_backend = "memory"      # memory | lancedb (optional extra)
+multilingual = true            # Tamil/Tanglish normalisation
+voice_enabled = false          # STT/TTS adapters, config-gated
+stt_provider = "mock"          # mock | whisper (optional extra)
+tts_provider = "mock"          # mock | piper (optional extra)
+federation = true              # multi-DB via DuckDB attach / SQLite attach
+context_window = 8192          # model context window (tokens); 3B models: 8192-32768
+reserved_output_tokens = 1024  # held back for the structured JSON answer
+tokenizer = "approx"           # approx (chars/4) | tiktoken | transformers (optional)
+# token_budgets = { schema = 0.45, examples = 0.20, glossary = 0.10 }  # optional overrides

@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.0 — AI enhancement layers (all 14, config-gated under [ai])
+- Planner/decomposition (CTE plans for complex questions) + critic/verifier
+  (unknown tables, fan-out, missing GROUP BY, metric reuse, Ocient cost hints)
+  with one correction round before execution.
+- Semantic metric layer: seeded canonical metrics in SQLite, human definitions
+  win, must-reuse prompt enforcement; GET/PUT /api/metrics.
+- Entity linking v2: fuzzy/phonetic value matching + glossary synonyms;
+  Tamil/Tanglish normalisation (evvalavu vaadikkaiyaalar -> how many customers).
+- Insight narrator (top share, anomalies, trend, concentration — numbers only
+  from rows) + follow-up chips; chart recommender from data shape/intent.
+- Conversation memory + follow-up resolution, preferences; active-learning
+  queue for low-confidence answers (label -> few-shot example automatically).
+- Schema drift watcher (`querymitra drift`, POST /api/drift): diff + auto
+  re-profile/glossary/metrics on change.
+- Small-model-first routing with config escalation model; semantic cache
+  (SQLite, TTL); privacy PII masking by role with explained guardrail blocks.
+- Voice hooks: STT/TTS adapter interfaces (mock default, Whisper optional),
+  POST /api/voice. Multi-DB federation: DuckDB ATTACH when installed, else
+  SQLite ATTACH, read-only. Vector store interface: embedded memory default,
+  LanceDB optional (`querymitra[vector]`).
+- Tokenizer + context budget: per-section token budgets, priority truncation,
+  approx/tiktoken/transformers tokenizer, per-request token_usage reporting.
+- Eval expansion: golden set auto-grows from approved queries; eval runs
+  recorded per model with regression report (`querymitra eval-report`,
+  GET /api/eval-report).
+
 ## Unreleased — specialised model: Phase 1 + continuous training
 - Small-model decision: base is Qwen2.5-Coder-3B-Instruct (7B stretch),
   config-only. Continuous-training loop (`querymitra retrain` / `make

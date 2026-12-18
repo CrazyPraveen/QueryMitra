@@ -131,6 +131,16 @@ python training/train_qlora.py --check
 See `training/README.md`. Fine-tune only after real usage, and keep the base
 model until the adapter beats it on `make eval`.
 
+## AI enhancement layers (v1.1)
+All config-gated under `[ai]` in `config/app.toml`: query planner, critic/
+verifier, semantic metrics, fuzzy + Tamil/Tanglish entity linking, insight
+narrator, chart recommender, conversation memory, active learning, schema
+drift watcher, small-model-first routing/escalation, semantic cache, PII
+masking by role, voice hooks (STT/TTS), multi-DB federation (DuckDB/SQLite
+attach), vector store (embedded/LanceDB), eval auto-growth + regression
+report. See `ENHANCEMENTS.md`. Storage: SQLite = structured truth, vector
+store = similarity, git files = versioned artefacts.
+
 ## API
 
 `GET /api/health` · `POST /api/run/{metadata|profiling|glossary|all}` ·
