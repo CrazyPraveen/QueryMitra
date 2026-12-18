@@ -6,7 +6,7 @@ from dataclasses import asdict
 from querymitra.adapters.llm_common import SYSTEM_PROMPT
 from querymitra.config import AppConfig
 from querymitra.domain.models import Intent
-from querymitra.services import (critic, entity_link, guardrails, insights,
+from querymitra.services import (critic, entity_link, future, guardrails, insights,
                                   metrics as metric_svc, planner, retrieval, router,
                                   scope as scope_svc, tokens)
 
@@ -119,7 +119,10 @@ class ChatEngine:
                 f"{g['table']}.{g['column']} = '{g['value']}'" for g in grounded))
                 if grounded else "",
             "metrics": metric_svc.metric_prompt(matched_metrics),
-            "examples": "\n\n".join(
+            "examples": future.wrap_untrusted("examples", "\n\n".join(
+                f"EXAMPLE Q: {e['question']}\nEXAMPLE SQL: {e['sql']}"
+                for e in examples)) if cfg.future_flag("injection_defence", True)
+                else "\n\n".join(
                 f"EXAMPLE Q: {e['question']}\nEXAMPLE SQL: {e['sql']}"
                 for e in examples),
             "history": planner.plan_prompt(plan) if plan else "",
@@ -139,6 +142,17 @@ class ChatEngine:
                 error = str(exc)
                 prompt += f"\nPREVIOUS ATTEMPT FAILED: {error}\nReturn corrected JSON only."
                 result = None
+        degraded = ""
+        if result is None and cfg.future_flag("offline_mode", True):
+            template = future.offline_template_sql(question, catalog)
+            if template:
+                from querymitra.domain.models import SqlResult
+                result = SqlResult(intent=Intent(template["intent"]),
+                                   sql=template["sql"],
+                                   explanation="Offline template answer "
+                                               "(LLM unreachable).",
+                                   confidence=0.6)
+                degraded = "llm_unreachable_template"
         if result is None:
             return self._finish(question, Intent.CLARIFY, None,
                                 f"I could not generate a valid query ({error}). "
@@ -161,6 +175,34 @@ class ChatEngine:
                         result, verdict = fixed, new_verdict
                 except Exception:
                     pass
+        if cfg.future_flag("ast_verification", True) and result.sql:
+            ast = future.verify_ast(result.sql, catalog, matched_metrics)
+            verdict = {"ok": verdict["ok"] and ast["ok"],
+                       "issues": verdict["issues"] + ast["issues"],
+                       "warnings": verdict["warnings"] + ast["warnings"],
+                       "ast": ast}
+        calibrated = future.calibrated_confidence(
+            result.confidence, critic_ok=verdict["ok"],
+            critic_issues=len(verdict["issues"]),
+            scope_score=scope.get("score", 1.0), grounded=len(grounded))
+        if cfg.future_flag("calibrated_confidence", True) and future.should_abstain(
+                calibrated["score"],
+                float(cfg.future_flag("abstain_threshold", 0.35))) \
+                and result.intent is not Intent.SQL_ONLY:
+            return self._finish(
+                question, Intent.CLARIFY, result.sql,
+                "I'm not confident enough in that query to run it "
+                f"(calibrated confidence {calibrated['score']:.2f}). "
+                "Please clarify the table, metric or time range.",
+                [], [], None, verdict["warnings"], started, scope="in_scope",
+                outcome="abstained", session_id=session_id,
+                catalog_version=catalog_version, live=False,
+                confidence=result.confidence, calibrated_confidence=calibrated,
+                provenance=future.provenance(
+                    result.sql, catalog, model=cfg.llm.model,
+                    provider=cfg.llm.provider,
+                    catalog_version=catalog_version,
+                    adapter=getattr(self.adapter, "name", "")))
         escalated = False
         if self.escalation_llm is not None and router.should_escalate(
                 result.confidence, verdict["ok"], cfg):
@@ -176,6 +218,8 @@ class ChatEngine:
         if intent is not Intent.ANSWER:
             result = self._with_intent(result, intent)
         warnings = guardrails.ocient_warnings(result.sql or "", catalog) + verdict["warnings"]
+        if cfg.future_flag("fairness_check", True):
+            warnings += future.fairness_warnings(result.sql or "", question)
         columns, rows = [], []
         live = False
         if result.sql and result.intent is not Intent.SQL_ONLY:
@@ -229,6 +273,19 @@ class ChatEngine:
         if chart and chart.get("chart_type") == "bar" and columns and any(
                 w in columns[0].lower() for w in ("date", "ts", "time", "month", "day", "year")):
             chart["chart_type"] = "line"
+        if cfg.future_flag("differential_privacy", False):
+            rows, dp_notes = future.apply_dp(
+                columns, rows, float(cfg.future_flag("dp_epsilon", 1.0)),
+                int(cfg.future_flag("dp_min_cell", 5)))
+            warnings += dp_notes
+        forecast = {}
+        if cfg.future_flag("forecast", True) and len(columns) >= 2 and len(rows) >= 4:
+            labels = [r[0] for r in rows]
+            values = [r[1] for r in rows if isinstance(r[1], (int, float))]
+            if len(values) == len(rows):
+                forecast = {"forecast": future.forecast_series(labels, values),
+                            "period_comparison": future.period_comparison(values),
+                            "anomalies": future.anomaly_explanation(labels, values)}
         narration = insights.narrate(columns, rows, result.intent.value) \
             if cfg.ai_flag("insights", True) else {"insights": [], "followups": []}
         threshold = float(cfg.ai_flag("confidence_threshold", 0.55))
@@ -254,7 +311,26 @@ class ChatEngine:
                            scope_score=scope.get('score'),
                            session_id=session_id,
                            catalog_version=catalog_version,
-                           live=live, cached=False)
+                           live=live, cached=False,
+                           calibrated_confidence=calibrated,
+                           forecast=forecast, degraded=degraded,
+                           canary=future.canary_resolve(cfg, session_id),
+                           provenance=future.provenance(
+                               result.sql, catalog, model=cfg.llm.model,
+                               provider=cfg.llm.provider,
+                               catalog_version=catalog_version,
+                               row_count=len(rows), columns=columns,
+                               adapter=getattr(self.adapter, "name", ""))
+                           if cfg.future_flag("provenance", True) else None,
+                           cost=future.cost_accounting(
+                               latency_ms=round((time.time() - started) * 1000),
+                               tokens=token_usage.get("total", 0)
+                               if isinstance(token_usage, dict) else 0,
+                               rows=len(rows), model=cfg.llm.model,
+                               budget={"max_tokens": cfg.future_flag("budget_max_tokens", 0),
+                                       "max_co2_grams": cfg.future_flag("budget_max_co2_grams", 0),
+                                       "max_latency_ms": cfg.future_flag("budget_max_latency_ms", 0)})
+                           if cfg.future_flag("cost_accounting", True) else None)
         if session_id and cfg.ai_flag("conversation_memory", True):
             self.store.add_turn(session_id, question, result.sql, answer)
         if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:

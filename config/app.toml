@@ -119,3 +119,28 @@ require_key_filter = true      # block huge-table queries with no TimeKey/cluste
 block_select_star = true       # block SELECT * on huge tables
 explain_cost_gate = true       # EXPLAIN first where the adapter supports it; block over cost cap
 max_estimated_rows = 50000000  # EXPLAIN estimated-rows cap (0 = no cap)
+
+[future]
+provenance = true              # every answer carries source tables/columns/SQL/model/versions
+calibrated_confidence = true   # blend model+critic+scope+execution+grounding signals
+abstain_threshold = 0.35       # below calibrated confidence: clarify/abstain, never guess
+ast_verification = true        # column/join/aggregation/metric-definition checks
+forecast = true                # labelled trend forecast + period comparison on series results
+anomaly_watcher = true         # proactive metric deviation alerts (CLI/API check)
+anomaly_threshold_pct = 25.0
+differential_privacy = false   # opt-in: Laplace noise on aggregates + small-cell suppression
+dp_epsilon = 1.0               # lower = more privacy, more noise
+dp_min_cell = 5
+injection_defence = true       # sanitise retrieved values/glossary/history in prompts
+feedback_poisoning_check = true
+cost_accounting = true         # per-query tokens/rows/time + rough CO2 estimate
+budget_max_tokens = 0          # 0 = no budget alert
+budget_max_co2_grams = 0
+budget_max_latency_ms = 0
+offline_mode = true            # LLM unreachable -> deterministic templates + banner
+canary_percent = 0             # % of sessions on canary model/prompt; 0 = instant rollback
+canary_model = ""              # e.g. qwen2.5-coder:7b
+prompt_version = "v1"
+canary_prompt_version = "v2"
+config_version = "v1"
+fairness_check = true          # warn on sensitive-attribute grouping/filtering

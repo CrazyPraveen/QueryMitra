@@ -47,6 +47,7 @@ class AppConfig:
     history_mining: dict = None  # raw [history_mining] table
     scope: dict = None  # raw [scope] table; scope guard + question log
     guards: dict = None  # raw [guards] table; huge-table protections
+    future: dict = None  # raw [future] table; FUTURE.md layers (v1.2)
 
     def scope_flag(self, name: str, default=True):
         return (self.scope or {}).get(name, default)
@@ -56,6 +57,9 @@ class AppConfig:
 
     def ai_flag(self, name: str, default=True):
         return (self.ai or {}).get(name, default)
+
+    def future_flag(self, name: str, default=True):
+        return (self.future or {}).get(name, default)
 
 
 def load_config(path: str | Path = "config/app.toml") -> AppConfig:
@@ -104,4 +108,5 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         history_mining=dict(raw.get("history_mining", {})),
         scope=dict(raw.get("scope", {})),
         guards=dict(raw.get("guards", {})),
+        future=dict(raw.get("future", {})),
     )
