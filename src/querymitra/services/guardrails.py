@@ -68,3 +68,84 @@ def ocient_warnings(sql: str, catalog) -> list[str]:
                 f"{table.name}: no filter on TimeKey/Clustering Key ({', '.join(keys)}) — "
                 "this may scan many segments on Ocient.")
     return warnings
+
+
+def _tables_in_sql(sql: str, catalog) -> list:
+    lowered = re.sub(r"'[^']*'", "''", sql.lower())
+    return [t for t in (catalog.tables if catalog else [])
+            if re.search(r"\b" + re.escape(t.name.lower()) + r"\b", lowered)]
+
+
+def _key_columns(table) -> list[str]:
+    keys = ([table.time_key] if table.time_key else []) + list(table.clustering_key)
+    keys += [c.name for c in table.columns if c.is_primary_key]
+    for idx in table.indexes or []:
+        cols = idx.get("columns") or []
+        if isinstance(cols, str):
+            cols = [c.strip() for c in cols.split(",")]
+        keys += list(cols)
+    return list(dict.fromkeys(k for k in keys if k))
+
+
+def huge_table_guard(sql: str, catalog, config) -> dict:
+    """Block/warn on dangerous queries against huge tables (config [guards]).
+
+    Blocks SELECT * and (when require_key_filter) queries with no filter on a
+    TimeKey/clustering/PK/indexed column. Aggregates without filters still get
+    a warning + the normal row limit/timeout."""
+    result = {"ok": True, "issues": [], "warnings": []}
+    if catalog is None:
+        return result
+    threshold = int(config.guard_flag("huge_table_rows", 10_000_000))
+    where = sql.lower().split("where", 1)[-1] if "where" in sql.lower() else ""
+    for table in _tables_in_sql(sql, catalog):
+        if not table.row_count or table.row_count < threshold:
+            continue
+        if config.guard_flag("block_select_star", True) and \
+                re.search(r"select\s+(distinct\s+)?(\w+\.)?\*", sql, re.I):
+            result["ok"] = False
+            result["issues"].append(
+                f"SELECT * blocked on huge table {table.name} "
+                f"({table.row_count:,} rows) — name the columns you need.")
+        keys = _key_columns(table)
+        filtered = bool(where) and any(
+            re.search(r"\b" + re.escape(k.lower()) + r"\b", where) for k in keys)
+        if keys and not filtered:
+            msg = (f"{table.name} has {table.row_count:,} rows and no filter on "
+                   f"TimeKey/clustering/indexed column ({', '.join(keys[:5])}) — "
+                   f"add a filter (e.g. a date range) to avoid a huge scan.")
+            if config.guard_flag("require_key_filter", True):
+                result["ok"] = False
+                result["issues"].append(msg)
+            else:
+                result["warnings"].append(msg)
+    return result
+
+
+def explain_gate(adapter, sql: str, config) -> dict:
+    """EXPLAIN cost gate where the adapter supports it (best-effort).
+
+    Returns ok=False only when an estimated row count is found above the
+    configured cap; adapters without EXPLAIN support pass through."""
+    result = {"ok": True, "issues": [], "warnings": [], "estimated_rows": None}
+    cap = int(config.guard_flag("max_estimated_rows", 50_000_000))
+    if not config.guard_flag("explain_cost_gate", True) or cap <= 0:
+        return result
+    explain = getattr(adapter, "explain", None)
+    if explain is None:
+        return result
+    try:
+        plan = explain(sql)
+    except Exception:
+        return result  # EXPLAIN unsupported/failing must not block answers
+    numbers = [int(n.replace(",", "")) for n in
+               re.findall(r"(?:rows|cardinality|estimate)[^0-9]{0,12}([0-9][0-9,]*)",
+                          str(plan), re.I)]
+    if numbers:
+        result["estimated_rows"] = max(numbers)
+        if result["estimated_rows"] > cap:
+            result["ok"] = False
+            result["issues"].append(
+                f"EXPLAIN estimates ~{result['estimated_rows']:,} rows scanned, "
+                f"above the cap of {cap:,} — add filters or narrow the question.")
+    return result

@@ -74,6 +74,14 @@ def create_app(db_path: str = "data/sample.db", config_path: str = "config/app.t
     def chat(request: ChatRequest):
         return core.engine.ask(request.question)
 
+    @api.get("/api/history")
+    def history():
+        return core.store.history()
+
+    @api.get("/api/question-analytics")
+    def question_analytics():
+        return core.store.question_analytics()
+
     @api.get("/api/catalog")
     def catalog():
         return core.catalog()

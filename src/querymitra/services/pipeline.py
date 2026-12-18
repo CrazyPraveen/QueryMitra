@@ -33,6 +33,7 @@ def run_metadata(adapter, store) -> Catalog:
                     oc = old_table.column(col.name)
                     if oc and oc.distinct_count is not None:
                         col.distinct_count, col.distinct_values = oc.distinct_count, oc.distinct_values
+                        col.distinct_approx = oc.distinct_approx
                         col.null_pct, col.min_value, col.max_value = oc.null_pct, oc.min_value, oc.max_value
                         col.sample_values, col.pii_tag = oc.sample_values, oc.pii_tag
         catalog.joins = catalog.joins or old.joins
@@ -68,6 +69,8 @@ def _apply_profile(table, profile: dict, config: AppConfig, only_columns=None) -
     """Apply profiling stats to a table (or only named columns)."""
     if only_columns is None:
         table.row_count = profile["row_count"]
+        table.profile_sampled = bool(profile.get("sampled"))
+        table.profile_sample_size = profile.get("sample_size")
     for col in table.columns:
         if only_columns is not None and col.name not in only_columns:
             continue
@@ -75,6 +78,7 @@ def _apply_profile(table, profile: dict, config: AppConfig, only_columns=None) -
         if not stats:
             continue
         col.distinct_count = stats["distinct_count"]
+        col.distinct_approx = bool(stats.get("distinct_approx"))
         col.null_pct = stats["null_pct"]
         col.min_value, col.max_value = stats["min_value"], stats["max_value"]
         col.pii_tag = _pii_tag(col.name)

@@ -136,6 +136,8 @@ def make_handler(app: App):
                     self._send(app.store.audit())
                 elif self.path == "/api/history":
                     self._send(app.store.history())
+                elif self.path == "/api/question-analytics":
+                    self._send(app.store.question_analytics())
                 elif self.path == "/api/metrics":
                     self._send(app.store.load_metrics())
                 elif self.path == "/api/active-learning":

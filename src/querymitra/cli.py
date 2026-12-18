@@ -12,7 +12,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject", "selftest", "question-analytics"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
@@ -45,6 +45,10 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     config = load_config(args.config)
 
+    if args.command == "selftest":
+        from querymitra.services.selftest import run_selftest
+        result = run_selftest(".")
+        raise SystemExit(0 if result["summary"]["ok"] else 1)
     if args.command == "init-sample":
         print("sample db:", create_sample_db(args.db))
         return
@@ -103,6 +107,8 @@ def main(argv=None) -> None:
         from querymitra.services.drift import check_drift
         print(json.dumps(check_drift(app.adapter, app.store, config),
                          indent=2, default=str))
+    elif args.command == "question-analytics":
+        print(json.dumps(app.store.question_analytics(), indent=2, default=str))
     elif args.command == "eval-report":
         from querymitra.services.eval import regression_report
         print(json.dumps(regression_report(app.store), indent=2, default=str))

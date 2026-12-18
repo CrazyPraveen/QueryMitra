@@ -7,7 +7,8 @@ from querymitra.adapters.llm_common import SYSTEM_PROMPT
 from querymitra.config import AppConfig
 from querymitra.domain.models import Intent
 from querymitra.services import (critic, entity_link, guardrails, insights,
-                                  metrics as metric_svc, planner, retrieval, router, tokens)
+                                  metrics as metric_svc, planner, retrieval, router,
+                                  scope as scope_svc, tokens)
 
 INTENT_PATTERNS = [
     (Intent.SQL_ONLY, re.compile(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", re.I)),
@@ -44,23 +45,51 @@ class ChatEngine:
         if session_id and cfg.ai_flag("conversation_memory", True):
             question, followup = planner.resolve_followup(
                 question, self.store.conversation(session_id, limit=1))
-        cache_key = router.cache_key(question, getattr(self.adapter, "name", ""), role)
-        if cfg.ai_flag("semantic_cache", True) and not followup:
-            cached = self.store.cache_get(
-                cache_key, int(cfg.ai_flag("cache_ttl_seconds", 3600)))
-            if cached:
-                return {**cached, "cached": True,
-                        "latency_ms": round((time.time() - started) * 1000)}
         catalog = self.store.load_catalog()
         if catalog is None:
-            return {"intent": "clarify", "answer": "No database catalog yet — run Run All first.",
-                    "sql": None, "rows": [], "columns": [], "chart": None}
+            return self._finish(question, Intent.CLARIFY, None,
+                                "No database catalog yet — run Run All first.",
+                                [], [], None, [], started, scope="ambiguous",
+                                outcome="clarify", session_id=session_id)
         glossary = self.store.load_glossary()
+        catalog_version = self.store.catalog_version()
+        # SCOPE GUARD: before cache, LLM or any DB query. Greetings and
+        # out-of-scope questions (weather, news, general knowledge, unrelated
+        # coding) get a polite redirect and never touch the database.
+        scope = {"scope": "in_scope", "score": 1.0, "reason": "scope guard off"}
+        if cfg.scope_flag("enabled", True) and not followup:
+            scope = scope_svc.classify(
+                question, catalog, glossary, self.store.load_metrics(),
+                threshold=float(cfg.scope_flag("relevance_threshold", 0.2)))
+            if scope["scope"] != "in_scope":
+                outcome = {"greeting": "greeting", "out_of_scope": "out_of_scope",
+                           "ambiguous": "ambiguous"}[scope["scope"]]
+                return self._finish(
+                    question, Intent.CLARIFY, None, scope["answer"], [], [], None,
+                    [], started, scope=scope["scope"], outcome=outcome,
+                    scope_score=scope["score"], scope_reason=scope["reason"],
+                    session_id=session_id, catalog_version=catalog_version,
+                    live=False, cached=False)
+        cache_key = router.cache_key(question, getattr(self.adapter, "name", ""),
+                                     role, catalog_version)
+        ttl = int(cfg.ai_flag("cache_ttl_seconds", 3600))
+        if cfg.ai_flag("semantic_cache", True) and ttl > 0 and not followup:
+            cached = self.store.cache_get(cache_key, ttl)
+            if cached:
+                out = {**cached, "cached": True, "live": False,
+                       "catalog_version": catalog_version,
+                       "latency_ms": round((time.time() - started) * 1000)}
+                self._log(question, out, started, session_id, catalog_version,
+                          outcome="cached")
+                return out
         intent = route_intent(question)
         if intent is Intent.METADATA:
             answer = "Tables: " + ", ".join(
                 f"{t.name} ({len(t.columns)} columns)" for t in catalog.tables)
-            return self._finish(question, intent, None, answer, [], [], None, [], started)
+            return self._finish(question, intent, None, answer, [], [], None, [], started,
+                                scope="in_scope", outcome="answered",
+                                session_id=session_id,
+                                catalog_version=catalog_version, live=False)
         tables = retrieval.link_schema(question, catalog, glossary, self.config.top_k_tables,
                                        embedder=self.embedder)
         grounded = retrieval.ground_values(question, tables)
@@ -77,6 +106,13 @@ class ChatEngine:
         examples = retrieval.retrieve_examples(question, self.store.examples(),
                                                self.config.top_k_examples,
                                                embedder=self.embedder)
+        if cfg.scope_flag("log_questions", True):
+            seen = {e["question"].lower() for e in examples}
+            for past in self.store.similar_questions(
+                    question, int(cfg.scope_flag("similar_questions", 3))):
+                if past["question"].lower() not in seen:
+                    examples.append({"question": past["question"], "sql": past["sql"],
+                                     "source": "question_log", "table": ""})
         sections = {
             "schema": "SCHEMA:\n" + retrieval.schema_prompt(tables, catalog, glossary),
             "glossary": ("GROUNDED VALUES: " + "; ".join(
@@ -106,7 +142,10 @@ class ChatEngine:
         if result is None:
             return self._finish(question, Intent.CLARIFY, None,
                                 f"I could not generate a valid query ({error}). "
-                                "Try rephrasing or naming the table.", [], [], None, [], started)
+                                "Try rephrasing or naming the table.", [], [], None, [],
+                                started, scope="in_scope", outcome="error",
+                                session_id=session_id,
+                                catalog_version=catalog_version, live=False)
         verdict = {"ok": True, "issues": [], "warnings": []}
         if cfg.ai_flag("critic", True) and result.sql:
             verdict = critic.verify_sql(result.sql, question, catalog, matched_metrics)
@@ -138,9 +177,31 @@ class ChatEngine:
             result = self._with_intent(result, intent)
         warnings = guardrails.ocient_warnings(result.sql or "", catalog) + verdict["warnings"]
         columns, rows = [], []
+        live = False
         if result.sql and result.intent is not Intent.SQL_ONLY:
+            guard = guardrails.huge_table_guard(result.sql, catalog, cfg)
+            warnings += guard["warnings"]
+            if not guard["ok"]:
+                return self._finish(
+                    question, Intent.CLARIFY, result.sql,
+                    "I didn't run that query: " + " ".join(guard["issues"]),
+                    [], [], None, warnings, started, scope="in_scope",
+                    outcome="blocked_guard", session_id=session_id,
+                    catalog_version=catalog_version, live=False,
+                    explanation=result.explanation, confidence=result.confidence)
+            gate = guardrails.explain_gate(self.adapter, result.sql, cfg)
+            warnings += gate["warnings"]
+            if not gate["ok"]:
+                return self._finish(
+                    question, Intent.CLARIFY, result.sql,
+                    "I didn't run that query: " + " ".join(gate["issues"]),
+                    [], [], None, warnings, started, scope="in_scope",
+                    outcome="blocked_cost", session_id=session_id,
+                    catalog_version=catalog_version, live=False,
+                    explanation=result.explanation, confidence=result.confidence)
             sql = guardrails.apply_limit(result.sql, self.config.row_limit,
                                         getattr(self.adapter, 'dialect', 'ansi'))
+            live = True  # executed against the live DB at ask time
             try:
                 columns, rows = self.adapter.execute_readonly(
                     sql, self.config.row_limit, self.config.query_timeout_seconds)
@@ -188,7 +249,12 @@ class ChatEngine:
                            metrics=[m["name"] for m in matched_metrics],
                            language=language, followup=followup,
                            escalated=escalated, active_learning_id=queued,
-                           masked_columns=masked, token_usage=token_usage)
+                           masked_columns=masked, token_usage=token_usage,
+                           scope='in_scope', outcome='answered',
+                           scope_score=scope.get('score'),
+                           session_id=session_id,
+                           catalog_version=catalog_version,
+                           live=live, cached=False)
         if session_id and cfg.ai_flag("conversation_memory", True):
             self.store.add_turn(session_id, question, result.sql, answer)
         if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:
@@ -244,9 +310,27 @@ class ChatEngine:
                     "x": columns[0], "y": columns[1], "title": result.explanation}
         return None
 
+    def _log(self, question, out, started, session_id, catalog_version,
+             outcome=None) -> None:
+        if not self.config.scope_flag("log_questions", True):
+            return
+        q, sql = question, out.get("sql")
+        if self.config.scope_flag("redact_literals", False):
+            from querymitra.services.history_mining import parameterise
+            q, sql = parameterise(q), parameterise(sql) if sql else sql
+        self.store.add_history(
+            q, out.get("intent", ""), sql, out.get("answer", ""),
+            scope=out.get("scope", ""), outcome=outcome or out.get("outcome", ""),
+            latency_ms=out.get("latency_ms",
+                               round((time.time() - started) * 1000)),
+            session_id=session_id, catalog_version=catalog_version)
+
     def _finish(self, question, intent, sql, answer, columns, rows, chart, warnings,
                 started, **extra) -> dict:
-        self.store.add_history(question, intent.value, sql, answer)
-        return {"intent": intent.value, "sql": sql, "answer": answer, "columns": columns,
-                "rows": rows, "chart": chart, "warnings": warnings,
-                "latency_ms": round((time.time() - started) * 1000), **extra}
+        out = {"intent": intent.value, "sql": sql, "answer": answer,
+               "columns": columns, "rows": rows, "chart": chart,
+               "warnings": warnings,
+               "latency_ms": round((time.time() - started) * 1000), **extra}
+        self._log(question, out, started, extra.get("session_id", ""),
+                  extra.get("catalog_version", 0))
+        return out

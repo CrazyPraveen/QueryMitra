@@ -11,6 +11,7 @@ class Column:
     comment: str = ""
     # profiling (filled by Run Profiling)
     distinct_count: int | None = None
+    distinct_approx: bool = False  # True when estimated from a sample (huge tables)
     distinct_values: list = field(default_factory=list)
     null_pct: float | None = None
     min_value: object = None
@@ -30,6 +31,8 @@ class Table:
     time_key: str = ""             # Ocient TimeKey column, if any
     clustering_key: list[str] = field(default_factory=list)
     indexes: list[dict] = field(default_factory=list)
+    profile_sampled: bool = False  # profiling used a sample, not a full scan
+    profile_sample_size: int | None = None
 
     @property
     def qualified(self) -> str:
