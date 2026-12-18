@@ -1,0 +1,37 @@
+# Deploying QueryMitra
+
+## 1. GitHub Pages — static demo (free, 1 click)
+The `docs/` folder is a self-contained demo UI with sample data (no backend).
+Repo → Settings → Pages → Source: "Deploy from a branch" → Branch: `main`, folder: `/docs` → Save.
+Live at: https://crazypraveen.github.io/QueryMitra/
+
+GitHub Pages only serves static files — it cannot run the Python backend or an LLM.
+Use it as the public demo/showcase link.
+
+## 2. Full app — anywhere with Python or Docker
+```bash
+make serve                 # http://localhost:8765 (stdlib only, no installs)
+docker build -t querymitra . && docker run -p 8765:8765 querymitra
+```
+Free/cheap hosts that run the Dockerfile: Hugging Face Spaces (Docker SDK),
+Render, Railway, Fly.io, or any small VPS. Set `QM_API_KEY` for auth and point
+`QM_LLM_BASE_URL` at your model server.
+
+## 3. Small models — yes, it works
+Model choice is config-only (`config/app.toml` or env `QM_LLM_MODEL`):
+
+| Model | Size (Q4) | Runs on | Quality for SQL |
+|---|---|---|---|
+| qwen2.5-coder:1.5b | ~1 GB | any laptop / Raspberry Pi-class | simple queries only |
+| qwen2.5-coder:3b | ~2 GB | laptop CPU | decent, good router/summariser |
+| qwen2.5-coder:7b | ~4.7 GB | laptop 8 GB+ RAM/GPU | good default for local |
+| qwen2.5-coder:14b | ~9 GB | 16 GB RAM or GPU | recommended sweet spot |
+| qwen2.5-coder:32b | ~20 GB | 24 GB+ GPU | best open option |
+
+```bash
+ollama pull qwen2.5-coder:7b
+QM_LLM_MODEL=qwen2.5-coder:7b make serve
+```
+No model at all? `QM_LLM_PROVIDER=mock` runs the built-in heuristic provider
+(demo/eval only). Glossary + schema linking + few-shot examples carry much of
+the accuracy, which is why smaller models stay usable.
