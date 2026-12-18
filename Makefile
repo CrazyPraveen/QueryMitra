@@ -1,7 +1,7 @@
 PYTHON ?= python3
 export PYTHONPATH := src
 
-.PHONY: test demo serve eval synth retrain
+.PHONY: test demo serve eval synth retrain selftest coverage
 test:
 	@for t in tests/test_*.py; do echo $$t; $(PYTHON) $$t || exit 1; done
 
@@ -21,3 +21,9 @@ synth:
 
 retrain:
 	$(PYTHON) -m querymitra.cli retrain --db data/sample.db
+
+selftest:
+	$(PYTHON) -m querymitra.cli selftest
+
+coverage:
+	$(PYTHON) -m coverage run -m querymitra.cli selftest && $(PYTHON) -m coverage report -m --include="src/querymitra/*" || echo "install coverage first: pip install coverage"

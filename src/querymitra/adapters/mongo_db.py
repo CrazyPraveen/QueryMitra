@@ -233,7 +233,8 @@ class MongoAdapter:
         docs = self._sample(collection, min(sample_rows, 5000))
         flat_docs = [_flatten(d) for d in docs]
         names = columns or [c.name for c in infer_columns(docs)]
-        profile = {"row_count": total, "columns": {}}
+        profile = {"row_count": total, "sampled": total > len(docs),
+                   "sample_size": len(docs), "columns": {}}
         for col in names:
             values = [d[col] for d in flat_docs if d.get(col) is not None]
             hashable = [v for v in values if isinstance(v, (str, int, float, bool))]
@@ -241,7 +242,7 @@ class MongoAdapter:
             numeric = [v for v in values if isinstance(v, (int, float))
                        and not isinstance(v, bool)]
             profile["columns"][col] = {
-                "distinct_count": len(distinct),
+                "distinct_count": len(distinct), "distinct_approx": total > len(docs),
                 "null_pct": round(100.0 * (len(docs) - len(values)) / len(docs), 2)
                             if docs else 0.0,
                 "min_value": min(numeric) if numeric else None,

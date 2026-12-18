@@ -12,7 +12,8 @@ structured output, ports-and-adapters architecture, stdlib-first core.
 
 ```bash
 make demo          # creates a sample Ocient-like DB, runs metadata+profiling+glossary, asks a question
-make test          # run the test suite
+make test          # run the test suite (zero installs)
+make selftest      # suite + demo + eval, clear pass/fail summary (see TESTING.md)
 make eval          # golden-question eval (execution accuracy)
 make serve         # web UI + API on http://localhost:8765
 ```
@@ -194,3 +195,17 @@ Stdlib HTTP server by default; `pip install querymitra[api]` for FastAPI.
 ## License
 
 Apache-2.0. See `LICENSE`.
+
+## Scope guard, question log, huge tables
+
+Irrelevant questions (greetings, weather, news, general knowledge, unrelated
+coding) are classified **before** any LLM or database work and get a polite
+redirect listing your actual tables/metrics — no query is run (`[scope]` in
+config). Every question is logged with scope/intent/SQL/outcome/latency/
+feedback; similar past questions are reused as few-shot and
+`/api/question-analytics` shows unanswered/out-of-scope patterns. Answers
+execute live at ask time; the semantic cache is TTL-bound and invalidated by
+any refresh/drift. Huge tables (100M+ rows) are profiled from a bounded
+sample with approximate distinct counts labelled as such, distinct values are
+stored only under a cap, and queries are blocked for `SELECT *` or missing
+TimeKey/clustering/index filters, with an EXPLAIN cost gate (`[guards]`).

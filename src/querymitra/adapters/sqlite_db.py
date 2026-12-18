@@ -51,21 +51,46 @@ class SqliteAdapter:
         conn.close()
         return columns, rows
 
+    def explain(self, sql: str) -> str:
+        conn = self._connect()
+        try:
+            rows = conn.execute(f"EXPLAIN QUERY PLAN {sql}").fetchall()
+            return "\n".join(str(r[-1]) for r in rows)
+        finally:
+            conn.close()
+
     def profile_table(self, table: str, sample_rows: int, columns=None) -> dict:
+        """Profile from a bounded sample when the table is bigger than
+        sample_rows (never a full scan for stats); distinct counts from a
+        sample are scaled estimates labelled distinct_approx."""
         conn = self._connect()
         total = conn.execute(f"SELECT COUNT(*) FROM {_q(table)}").fetchone()[0]
-        cols = [r[1] for r in conn.execute(f"PRAGMA table_info({_q(table)})")]
-        profile = {"row_count": total, "columns": {}}
+        cols = columns or [r[1] for r in conn.execute(f"PRAGMA table_info({_q(table)})")]
+        sampled = bool(sample_rows and total > sample_rows)
+        source = (f"(SELECT * FROM {_q(table)} LIMIT {int(sample_rows)})"
+                  if sampled else _q(table))
+        sample_n = min(total, sample_rows) if sampled else total
+        profile = {"row_count": total, "sampled": sampled,
+                   "sample_size": sample_n, "columns": {}}
         for col in cols:
             distinct, nulls, mn, mx = conn.execute(
                 f"SELECT COUNT(DISTINCT {_q(col)}), SUM(CASE WHEN {_q(col)} IS NULL THEN 1 ELSE 0 END), "
-                f"MIN({_q(col)}), MAX({_q(col)}) FROM {_q(table)}").fetchone()
+                f"MIN({_q(col)}), MAX({_q(col)}) FROM {source}").fetchone()
             values = [r[0] for r in conn.execute(
-                f"SELECT DISTINCT {_q(col)} FROM {_q(table)} WHERE {_q(col)} IS NOT NULL LIMIT 500")]
+                f"SELECT DISTINCT {_q(col)} FROM {source} WHERE {_q(col)} IS NOT NULL LIMIT 500")]
             samples = [r[0] for r in conn.execute(
-                f"SELECT {_q(col)} FROM {_q(table)} WHERE {_q(col)} IS NOT NULL LIMIT 5")]
+                f"SELECT {_q(col)} FROM {source} WHERE {_q(col)} IS NOT NULL LIMIT 5")]
+            approx = sampled
+            est = distinct
+            if sampled and distinct is not None and sample_n:
+                # scale sample distinct ratio; low-cardinality columns seen in
+                # full in the sample stay exact-looking but are still labelled
+                est = min(total, round(distinct * total / sample_n)) \
+                    if distinct > 100 else distinct
             profile["columns"][col] = {
-                "distinct_count": distinct, "null_pct": round(100.0 * (nulls or 0) / total, 2) if total else 0.0,
-                "min_value": mn, "max_value": mx, "distinct_values": values, "sample_values": samples}
+                "distinct_count": est, "distinct_approx": approx,
+                "null_pct": round(100.0 * (nulls or 0) / sample_n, 2) if sample_n else 0.0,
+                "min_value": mn, "max_value": mx, "distinct_values": values,
+                "sample_values": samples}
         conn.close()
         return profile

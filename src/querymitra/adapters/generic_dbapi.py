@@ -227,29 +227,48 @@ class GenericDbApiAdapter:
                         "SELECT column_name FROM information_schema.columns "
                         f"WHERE table_name = '{table}' ORDER BY ordinal_position")
                 columns = [r[0] for r in cur.fetchall()]
-            profile = {"row_count": total, "columns": {}}
+            sampled = bool(sample_rows and total and total > sample_rows)
+            sample_n = min(total, sample_rows) if sampled else total
+            # bounded sample subquery: stats never full-scan a huge table
+            source = (f"({self._limit(f'SELECT * FROM {quoted}', int(sample_rows))}) qm_sample"
+                      if sampled else quoted)
+            profile = {"row_count": total, "sampled": sampled,
+                       "sample_size": sample_n, "columns": {}}
             for col in columns:
                 qc = self._q(col)
                 cur.execute(
                     f"SELECT COUNT(DISTINCT {qc}), "
                     f"SUM(CASE WHEN {qc} IS NULL THEN 1 ELSE 0 END), "
-                    f"MIN({qc}), MAX({qc}) FROM {quoted}")
+                    f"MIN({qc}), MAX({qc}) FROM {source}")
                 distinct, nulls, mn, mx = cur.fetchone()
                 cur.execute(self._limit(
-                    f"SELECT DISTINCT {qc} FROM {quoted} WHERE {qc} IS NOT NULL", 500))
+                    f"SELECT DISTINCT {qc} FROM {source} WHERE {qc} IS NOT NULL", 500))
                 values = [r[0] for r in cur.fetchall()]
                 cur.execute(self._limit(
-                    f"SELECT {qc} FROM {quoted} WHERE {qc} IS NOT NULL", 5))
+                    f"SELECT {qc} FROM {source} WHERE {qc} IS NOT NULL", 5))
                 samples = [r[0] for r in cur.fetchall()]
+                est = distinct
+                if sampled and distinct is not None and sample_n and distinct > 100:
+                    est = min(total, round(distinct * total / sample_n))
                 profile["columns"][col] = {
-                    "distinct_count": distinct,
-                    "null_pct": round(100.0 * (nulls or 0) / total, 2) if total else 0.0,
+                    "distinct_count": est, "distinct_approx": sampled,
+                    "null_pct": round(100.0 * (nulls or 0) / sample_n, 2) if sample_n else 0.0,
                     "min_value": mn, "max_value": mx,
                     "distinct_values": values, "sample_values": samples}
             return profile
         finally:
             conn.close()
 
+
+    def explain(self, sql: str) -> str:
+        """Best-effort EXPLAIN for the cost gate; raises if unsupported."""
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(f"EXPLAIN {sql}")
+            return "\n".join(str(r) for r in cur.fetchall())
+        finally:
+            conn.close()
 
     # --- completed-query history (few-shot mining source) ---
     def fetch_query_history(self, limit: int = 500, source: str = "auto") -> list[dict]:

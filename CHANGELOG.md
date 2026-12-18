@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased — scope guard, question log, live results, huge-table guards, selftest
+- **Scope guard before any DB/LLM work** (`[scope]` config): greetings,
+  weather/news/general-knowledge/unrelated-coding and other out-of-scope
+  questions get a polite redirect listing the actual tables/metrics — no SQL
+  generated, no database query executed. Deterministic rules + catalog/
+  glossary relevance score (`relevance_threshold`); ambiguous -> clarify.
+- **Question log**: every question stored with intent, scope decision, SQL,
+  outcome, latency, session, catalog version and feedback (optional literal
+  redaction). Utilised: similar past questions reused as few-shot, repeated
+  questions served from semantic cache, `GET /api/question-analytics` +
+  `querymitra question-analytics` for unanswered/out-of-scope analytics.
+- **Live results**: answers execute against the live DB at ask time
+  (`live: true`); cache only within `cache_ttl_seconds`, key includes catalog
+  version, and any refresh/drift save clears the cache — no stale answers.
+- **Huge-table guards** (`[guards]` config): profiling samples
+  (`sample_rows`) instead of full-scanning big tables; distinct counts from a
+  sample are scaled estimates labelled `distinct_approx`, distinct values
+  stored only under `distinct_value_cap`; queries on tables over
+  `huge_table_rows` are blocked for `SELECT *` or missing
+  TimeKey/clustering/PK/index filter, plus an EXPLAIN estimated-rows cost
+  gate where the adapter supports it. Row limit + timeout always apply.
+- **Tests in the repo, one command**: `make test` (zero installs),
+  `querymitra selftest` / `make selftest` (suite + demo + eval with pass/fail
+  summary), optional pytest and coverage. See TESTING.md.
+
 ## Unreleased — per-table few-shot, granular refresh, history mining
 - Completed-query history mining (`[history_mining]` config): Ocient
   `sys.completed_queries` + `sys.completed_queries_persistent`, Postgres

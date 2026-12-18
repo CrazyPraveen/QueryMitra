@@ -105,3 +105,17 @@ min_frequency = 1              # structure must appear at least this often
 max_candidates = 50            # approval-queue candidates per mining run
 redact_literals = true         # parameterise literals for privacy before storing
 auto_approve = false           # false = human approval queue (recommended)
+
+[scope]
+enabled = true                 # classify greeting/out-of-scope BEFORE any DB/LLM SQL work
+relevance_threshold = 0.2      # min catalog/glossary token overlap for in-scope
+log_questions = true           # store every question + scope/intent/SQL/outcome/latency
+redact_literals = false        # true = parameterise literals in the question log
+similar_questions = 3          # past similar questions reused as few-shot/context
+
+[guards]
+huge_table_rows = 10000000     # tables above this get extra query protections
+require_key_filter = true      # block huge-table queries with no TimeKey/clustering/index filter
+block_select_star = true       # block SELECT * on huge tables
+explain_cost_gate = true       # EXPLAIN first where the adapter supports it; block over cost cap
+max_estimated_rows = 50000000  # EXPLAIN estimated-rows cap (0 = no cap)
