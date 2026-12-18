@@ -29,6 +29,10 @@ class Store:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.executescript(SCHEMA)
+        cols = [r[1] for r in self.conn.execute("PRAGMA table_info(examples)")]
+        if "table_name" not in cols:  # migration: per-table few-shot tag
+            self.conn.execute("ALTER TABLE examples ADD COLUMN table_name TEXT DEFAULT ''")
+            self.conn.commit()
 
     # --- catalog ---
     def save_catalog(self, catalog: Catalog) -> None:
@@ -75,16 +79,44 @@ class Store:
         return term
 
     # --- examples / history / feedback / runs ---
-    def add_example(self, question: str, sql: str, source: str = "approved") -> None:
+    def add_example(self, question: str, sql: str, source: str = "approved",
+                    table: str = "") -> None:
         if not self.conn.execute("SELECT 1 FROM examples WHERE question=? AND sql=?",
                                  (question, sql)).fetchone():
-            self.conn.execute("INSERT INTO examples (question, sql, source) VALUES (?,?,?)",
-                              (question, sql, source))
+            self.conn.execute(
+                "INSERT INTO examples (question, sql, source, table_name) VALUES (?,?,?,?)",
+                (question, sql, source, table))
             self.conn.commit()
 
     def examples(self) -> list[dict]:
-        return [{"question": q, "sql": s} for q, s in
-                self.conn.execute("SELECT question, sql FROM examples WHERE approved=1")]
+        return [{"question": q, "sql": s, "source": src, "table": tbl or ""}
+                for q, s, src, tbl in self.conn.execute(
+                    "SELECT question, sql, source, table_name FROM examples WHERE approved=1")]
+
+    def examples_by_table(self) -> dict:
+        return {tbl: n for tbl, n in self.conn.execute(
+            "SELECT table_name, COUNT(*) FROM examples WHERE approved=1 "
+            "AND table_name != '' GROUP BY table_name")}
+
+    def delete_seed_examples(self, table: str) -> int:
+        cur = self.conn.execute(
+            "DELETE FROM examples WHERE source='seed_table' AND table_name=?", (table,))
+        self.conn.commit()
+        return cur.rowcount
+
+    def delete_glossary_for_table(self, table: str) -> int:
+        """Drop auto glossary terms mapped to a table/its columns (human terms win)."""
+        removed = 0
+        for term, payload in self.conn.execute("SELECT term, payload FROM glossary").fetchall():
+            data = json.loads(payload)
+            maps = data.get("maps_to", "")
+            if data.get("source") != "human" and (
+                    maps == table or maps.startswith(table + ".")
+                    or maps.endswith("." + table) or f"({table}." in maps):
+                self.conn.execute("DELETE FROM glossary WHERE term=?", (term,))
+                removed += 1
+        self.conn.commit()
+        return removed
 
     def add_history(self, question: str, intent: str, sql: str | None, answer: str) -> None:
         self.conn.execute("INSERT INTO history (question, intent, sql, answer) VALUES (?,?,?,?)",

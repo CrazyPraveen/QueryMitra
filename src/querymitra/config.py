@@ -30,6 +30,7 @@ class AppConfig:
     store_pii_values: bool = False
     top_k_tables: int = 8
     top_k_examples: int = 5
+    examples_per_table: int = 3
     query_timeout_seconds: int = 30
     server_host: str = "127.0.0.1"
     server_port: int = 8765
@@ -77,6 +78,7 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         store_pii_values=bool(raw["profiling"].get("store_pii_values", False)),
         top_k_tables=int(raw.get("retrieval", {}).get("top_k_tables", 8)),
         top_k_examples=int(raw.get("retrieval", {}).get("top_k_examples", 5)),
+        examples_per_table=int(os.environ.get("QM_EXAMPLES_PER_TABLE", raw.get("retrieval", {}).get("examples_per_table", 3))),
         query_timeout_seconds=int(raw["database"].get("query_timeout_seconds", 30)),
         server_host=raw.get("server", {}).get("host", "127.0.0.1"),
         server_port=int(raw.get("server", {}).get("port", 8765)),

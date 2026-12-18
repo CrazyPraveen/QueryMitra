@@ -45,8 +45,24 @@ def check_drift(adapter, store, config, auto_update: bool = True) -> dict:
     diff = diff_catalogs(old, fresh)
     result = {"drift": diff, "updated": False}
     if diff["changed"] and auto_update and config.ai_flag("drift_watcher", True):
-        summary = pipeline.run_all(adapter, store, config)
-        result.update(updated=True, summary=summary)
+        # granular first: column-level for changed columns, table-level for
+        # added tables/columns; full Run All only when things were removed
+        if diff["removed_tables"] or diff["removed_columns"] or old is None:
+            summary = pipeline.run_all(adapter, store, config)
+            result.update(updated=True, mode="full", summary=summary)
+        else:
+            refreshed = {"tables": [], "columns": []}
+            tables = set(diff["added_tables"]) | {
+                c.split(".")[0] for c in diff["added_columns"]}
+            for name in sorted(tables):
+                pipeline.refresh_table(adapter, store, config, name)
+                refreshed["tables"].append(name)
+            for qualified in diff["changed_columns"]:
+                tname, cname = qualified.split(".", 1)
+                if tname not in tables:
+                    pipeline.refresh_column(adapter, store, config, tname, cname)
+                    refreshed["columns"].append(qualified)
+            result.update(updated=True, mode="granular", refreshed=refreshed)
         store.log_run("drift", "updated", str({k: v for k, v in diff.items() if v})[:500])
     else:
         store.log_run("drift", "clean" if not diff["changed"] else "detected")
