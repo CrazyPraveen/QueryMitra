@@ -1,27 +1,40 @@
 """Generic DB-API 2.0 adapter: Ocient (pyocient), Postgres (psycopg), MySQL (PyMySQL).
 
-Metadata comes from information_schema; Ocient additionally reads its sys
-catalog for TimeKeys, Clustering Keys and semantic models when present.
-Connection details come from config/env only — never hardcoded, never logged.
+Metadata comes from information_schema (columns, primary keys, foreign
+keys); Ocient additionally reads its sys catalog for TimeKeys / Clustering
+Keys when present. Profiling runs the same aggregate queries as the SQLite
+reference adapter, with dialect-correct identifier quoting. Connection
+details come from config/env only — never hardcoded, never logged.
+
+Not live-tested against real Ocient/Postgres/MySQL (no connection available
+in dev); covered by fake DB-API unit tests in tests/test_adapters.py.
 """
 import importlib
 import os
 
-from querymitra.domain.catalog import Catalog, Column, Table
+from querymitra.domain.catalog import Catalog, Column, Join, Table
 
 DRIVERS = {"ocient": "pyocient", "postgres": "psycopg", "mysql": "pymysql"}
+SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "sys", "mysql",
+                  "performance_schema"}
 
 
 class GenericDbApiAdapter:
-    def __init__(self, adapter: str, dsn_env: str = "QM_DB_DSN", database: str = ""):
+    def __init__(self, adapter: str, dsn_env: str = "QM_DB_DSN", database: str = "",
+                 connect=None):
         if adapter not in DRIVERS:
             raise ValueError(f"unsupported adapter: {adapter}")
         self.name = adapter
-        self.dialect = {"ocient": "ansi", "postgres": "postgres", "mysql": "mysql"}[adapter]
+        self.dialect = {"ocient": "ansi", "postgres": "postgres",
+                        "mysql": "mysql"}[adapter]
         self.dsn_env = dsn_env
         self.database = database
+        self._connect_override = connect  # injectable for tests
 
+    # --- connection / quoting ---
     def _connect(self):
+        if self._connect_override is not None:
+            return self._connect_override()
         dsn = os.environ.get(self.dsn_env)
         if not dsn:
             raise RuntimeError(f"set {self.dsn_env} to connect to {self.name} "
@@ -29,28 +42,77 @@ class GenericDbApiAdapter:
         driver = importlib.import_module(DRIVERS[self.name])
         return driver.connect(dsn)
 
+    def _q(self, identifier: str) -> str:
+        if self.dialect == "mysql":
+            return "`" + identifier.replace("`", "``") + "`"
+        return '"' + identifier.replace('"', '""') + '"'
+
+    # --- catalog ---
     def fetch_catalog(self) -> Catalog:
         conn = self._connect()
-        cur = conn.cursor()
-        catalog = Catalog(database=self.database, adapter=self.name)
-        cur.execute(
-            "SELECT table_schema, table_name, column_name, data_type, is_nullable "
-            "FROM information_schema.columns ORDER BY table_schema, table_name, ordinal_position")
-        tables: dict[tuple, Table] = {}
-        for schema, tname, cname, dtype, nullable in cur.fetchall():
-            if schema in ("information_schema", "pg_catalog", "sys"):
-                continue
-            table = tables.setdefault((schema, tname), Table(name=tname, schema=schema))
-            table.columns.append(Column(name=cname, data_type=str(dtype),
-                                        nullable=str(nullable).upper() in ("YES", "TRUE", "1")))
-        catalog.tables = list(tables.values())
-        if self.name == "ocient":
-            self._ocient_extras(cur, catalog)
-        conn.close()
-        return catalog
+        try:
+            cur = conn.cursor()
+            catalog = Catalog(database=self.database, adapter=self.name)
+            cur.execute(
+                "SELECT table_schema, table_name, column_name, data_type, is_nullable "
+                "FROM information_schema.columns "
+                "ORDER BY table_schema, table_name, ordinal_position")
+            tables: dict[tuple, Table] = {}
+            for schema, tname, cname, dtype, nullable in cur.fetchall():
+                if str(schema).lower() in SYSTEM_SCHEMAS:
+                    continue
+                table = tables.setdefault((schema, tname),
+                                          Table(name=tname, schema=schema))
+                table.columns.append(Column(
+                    name=cname, data_type=str(dtype),
+                    nullable=str(nullable).upper() in ("YES", "TRUE", "1")))
+            catalog.tables = list(tables.values())
+            self._primary_keys(cur, catalog)
+            catalog.joins = self._foreign_keys(cur, catalog)
+            if self.name == "ocient":
+                self._ocient_extras(cur, catalog)
+            return catalog
+        finally:
+            conn.close()
+
+    def _primary_keys(self, cur, catalog: Catalog) -> None:
+        try:
+            cur.execute(
+                "SELECT tc.table_name, kcu.column_name "
+                "FROM information_schema.table_constraints tc "
+                "JOIN information_schema.key_column_usage kcu "
+                "ON tc.constraint_name = kcu.constraint_name "
+                "AND tc.table_schema = kcu.table_schema "
+                "WHERE tc.constraint_type = 'PRIMARY KEY'")
+            for tname, cname in cur.fetchall():
+                table = catalog.table(str(tname))
+                if table:
+                    for col in table.columns:
+                        if col.name == cname:
+                            col.is_primary_key = True
+                            col.nullable = False
+        except Exception:
+            pass  # PKs are an enhancement; catalog still usable without them
+
+    def _foreign_keys(self, cur, catalog: Catalog) -> list[Join]:
+        try:
+            cur.execute(
+                "SELECT kcu.table_name, kcu.column_name, "
+                "ccu.table_name, ccu.column_name "
+                "FROM information_schema.key_column_usage kcu "
+                "JOIN information_schema.constraint_column_usage ccu "
+                "ON kcu.constraint_name = ccu.constraint_name "
+                "JOIN information_schema.table_constraints tc "
+                "ON tc.constraint_name = kcu.constraint_name "
+                "WHERE tc.constraint_type = 'FOREIGN KEY'")
+            return [Join(str(a), str(b), str(c), str(d), source="declared")
+                    for a, b, c, d in cur.fetchall()
+                    if catalog.table(str(a)) and catalog.table(str(c))]
+        except Exception:
+            return []
 
     def _ocient_extras(self, cur, catalog: Catalog) -> None:
-        """Best-effort: TimeKey / Clustering Key / semantic models from sys catalog."""
+        """Best-effort: TimeKey / Clustering Key from the sys catalog."""
         for query, apply in (
             ("SELECT table_name, column_name FROM sys.timekeys",
              lambda t, v: setattr(t, "time_key", v)),
@@ -66,19 +128,56 @@ class GenericDbApiAdapter:
             except Exception:
                 pass  # older Ocient versions: extras are optional
 
+    # --- execution / profiling ---
     def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int):
         conn = self._connect()
-        cur = conn.cursor()
-        cur.execute(sql)
-        columns = [d[0] for d in cur.description] if cur.description else []
-        rows = cur.fetchmany(row_limit)
-        conn.close()
-        return columns, rows
+        try:
+            cur = conn.cursor()
+            if self.dialect == "postgres" and timeout_seconds:
+                try:
+                    cur.execute(f"SET statement_timeout = {int(timeout_seconds) * 1000}")
+                except Exception:
+                    pass
+            cur.execute(sql)
+            columns = [d[0] for d in cur.description] if cur.description else []
+            rows = [tuple(r) for r in cur.fetchmany(row_limit)]
+            return columns, rows
+        finally:
+            conn.close()
 
-    def profile_table(self, table: str, sample_rows: int) -> dict:
+    def profile_table(self, table: str, sample_rows: int,
+                      columns: list[str] | None = None) -> dict:
+        """Same profile shape as the SQLite reference adapter."""
         conn = self._connect()
-        cur = conn.cursor()
-        cur.execute(f'SELECT COUNT(*) FROM "{table}"')
-        total = cur.fetchone()[0]
-        conn.close()
-        return {"row_count": total, "columns": {}}
+        try:
+            cur = conn.cursor()
+            quoted = self._q(table)
+            cur.execute(f"SELECT COUNT(*) FROM {quoted}")
+            total = cur.fetchone()[0]
+            if columns is None:
+                cur.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    f"WHERE table_name = '{table}' ORDER BY ordinal_position")
+                columns = [r[0] for r in cur.fetchall()]
+            profile = {"row_count": total, "columns": {}}
+            for col in columns:
+                qc = self._q(col)
+                cur.execute(
+                    f"SELECT COUNT(DISTINCT {qc}), "
+                    f"SUM(CASE WHEN {qc} IS NULL THEN 1 ELSE 0 END), "
+                    f"MIN({qc}), MAX({qc}) FROM {quoted}")
+                distinct, nulls, mn, mx = cur.fetchone()
+                cur.execute(f"SELECT DISTINCT {qc} FROM {quoted} "
+                            f"WHERE {qc} IS NOT NULL LIMIT 500")
+                values = [r[0] for r in cur.fetchall()]
+                cur.execute(f"SELECT {qc} FROM {quoted} "
+                            f"WHERE {qc} IS NOT NULL LIMIT 5")
+                samples = [r[0] for r in cur.fetchall()]
+                profile["columns"][col] = {
+                    "distinct_count": distinct,
+                    "null_pct": round(100.0 * (nulls or 0) / total, 2) if total else 0.0,
+                    "min_value": mn, "max_value": mx,
+                    "distinct_values": values, "sample_values": samples}
+            return profile
+        finally:
+            conn.close()

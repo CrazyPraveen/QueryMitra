@@ -51,7 +51,7 @@ class SqliteAdapter:
         conn.close()
         return columns, rows
 
-    def profile_table(self, table: str, sample_rows: int) -> dict:
+    def profile_table(self, table: str, sample_rows: int, columns=None) -> dict:
         conn = self._connect()
         total = conn.execute(f"SELECT COUNT(*) FROM {_q(table)}").fetchone()[0]
         cols = [r[1] for r in conn.execute(f"PRAGMA table_info({_q(table)})")]

@@ -69,7 +69,8 @@ def run_profiling(adapter, store, config: AppConfig) -> Catalog:
     for table in catalog.tables:
         if table.kind != "table":
             continue
-        profile = adapter.profile_table(table.name, config.sample_rows)
+        profile = adapter.profile_table(table.name, config.sample_rows,
+                                        columns=[c.name for c in table.columns])
         table.row_count = profile["row_count"]
         for col in table.columns:
             stats = profile["columns"].get(col.name)
