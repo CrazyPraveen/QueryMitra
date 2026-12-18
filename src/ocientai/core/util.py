@@ -16,11 +16,11 @@ def error_payload(exc: Exception) -> dict:
             if isinstance(exc, OcientAIError) else "internal_error"}
 
 def env_get(suffix: str, default=None):
-    """OA_<suffix> primary; legacy QM_<suffix> fallback (pre-rename)."""
+    """OA_<suffix> primary; legacy-prefix fallback."""
     if f"OA_{suffix}" in os.environ: return os.environ[f"OA_{suffix}"]
     return os.environ.get(f"QM_{suffix}", default)
 def env_get_name(name: str, default=None):
-    """Like env_get but takes a full OA_/QM_ variable name."""
+    """Like env_get but takes a full env variable name."""
     if name.startswith("OA_"): return env_get(name[3:], default)
     if name.startswith("QM_"): return env_get(name[3:], default)
     return os.environ.get(name, default)

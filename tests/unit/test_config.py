@@ -103,8 +103,8 @@ def test_config_is_frozen_and_flag_helpers():
     assert cfg.guard_flag("whatever") is True
 
 
-def test_legacy_qm_env_fallback_and_oa_precedence():
-    # Pre-rename QM_* vars still work; OA_* wins when both are set.
+def test_legacy_env_fallback_and_oa_precedence():
+    # Legacy-prefix vars still work; OA_* wins when both are set.
     with env(QM_LLM_MODEL="legacy-model", OA_LLM_MODEL=None):
         assert load_config(ROOT / "config" / "app.toml").llm.model == "legacy-model"
     with env(QM_LLM_MODEL="legacy-model", OA_LLM_MODEL="new-model"):

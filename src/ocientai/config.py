@@ -68,7 +68,7 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
     raw = tomllib.loads(Path(path).read_text())
     llm = raw["llm"]
     # Environment overrides config file (12-factor), e.g. OA_LLM_MODEL=qwen2.5-coder:7b
-    # (legacy QM_* names still honoured as fallback via env_get)
+    # (legacy env prefix still honoured as fallback via env_get)
     model = env_get("LLM_MODEL", llm["model"])
     provider = env_get("LLM_PROVIDER", llm["provider"])
     if provider not in ("ollama", "vllm", "openai_compatible", "mock"):

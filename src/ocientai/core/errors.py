@@ -10,4 +10,3 @@ class GenerationError(OcientAIError): code = "generation_error"
 class ExecutionError(OcientAIError): code = "execution_error"
 class NotFoundError(OcientAIError): code = "not_found"
 
-QueryMitraError = OcientAIError  # legacy alias (pre-rename name)
