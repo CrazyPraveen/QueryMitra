@@ -1,6 +1,15 @@
-"""SQLite metadata store: catalog, glossary, few-shot examples, history, feedback."""
+"""SQLite metadata store: catalog, glossary, few-shot examples, history, feedback.
+
+Performance (v1.4): WAL journal (concurrent readers + one writer),
+synchronous=NORMAL, busy_timeout, indexes on hot lookup columns, and
+in-memory caches for catalog/glossary/examples/metrics invalidated on
+every write. All SQL is parameterised; sqlite3 caches prepared
+statements internally, so repeated queries skip re-parsing.
+"""
+import copy
 import json
 import sqlite3
+import threading
 from dataclasses import asdict
 from pathlib import Path
 
@@ -25,12 +34,31 @@ CREATE TABLE IF NOT EXISTS saved_questions (id INTEGER PRIMARY KEY, name TEXT, q
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
+INDEXES = """
+CREATE INDEX IF NOT EXISTS idx_history_scope_outcome ON history(scope, outcome);
+CREATE INDEX IF NOT EXISTS idx_history_question ON history(lower(question));
+CREATE INDEX IF NOT EXISTS idx_examples_approved ON examples(approved, table_name);
+CREATE INDEX IF NOT EXISTS idx_conversations_session ON conversations(session_id, id);
+CREATE INDEX IF NOT EXISTS idx_feedback_question ON feedback(lower(question));
+CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit(created_at);
+"""
+
 
 class Store:
     def __init__(self, path: str):
+        self.path = path
+        self._lock = threading.RLock()
+        self._cache: dict = {}
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(path, check_same_thread=False)
+        if path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
+        self.conn.execute("PRAGMA busy_timeout=5000")
+        self.conn.execute("PRAGMA cache_size=-8000")  # ~8MB page cache
+        self.conn.execute("PRAGMA temp_store=MEMORY")
         self.conn.executescript(SCHEMA)
         cols = [r[1] for r in self.conn.execute("PRAGMA table_info(examples)")]
         if "table_name" not in cols:  # migration: per-table few-shot tag
@@ -45,7 +73,13 @@ class Store:
                 self.conn.execute(f"ALTER TABLE history ADD COLUMN {col} {ddl}")
         self.conn.execute("CREATE TABLE IF NOT EXISTS meta "
                           "(key TEXT PRIMARY KEY, value TEXT)")
+        # indexes after migrations so upgraded stores get them too
+        self.conn.executescript(INDEXES)
         self.conn.commit()
+
+    def _invalidate(self, *keys: str) -> None:
+        for key in keys or tuple(self._cache):
+            self._cache.pop(key, None)
 
     # --- catalog ---
     def catalog_version(self) -> int:
@@ -63,8 +97,12 @@ class Store:
             (str(self.catalog_version() + 1),))
         self.conn.execute("DELETE FROM semantic_cache")
         self.conn.commit()
+        self._cache["catalog"] = copy.deepcopy(catalog)
 
     def load_catalog(self) -> Catalog | None:
+        cached = self._cache.get("catalog")
+        if cached is not None:
+            return copy.deepcopy(cached)  # callers mutate; cache stays clean
         row = self.conn.execute("SELECT payload FROM catalog WHERE id=1").fetchone()
         if not row:
             return None
@@ -73,8 +111,10 @@ class Store:
         for t in raw["tables"]:
             cols = [Column(**c) for c in t.pop("columns")]
             tables.append(Table(columns=cols, **t))
-        return Catalog(database=raw["database"], adapter=raw["adapter"],
-                       tables=tables, joins=[Join(**j) for j in raw["joins"]])
+        catalog = Catalog(database=raw["database"], adapter=raw["adapter"],
+                          tables=tables, joins=[Join(**j) for j in raw["joins"]])
+        self._cache["catalog"] = copy.deepcopy(catalog)
+        return catalog
 
     # --- glossary (human edits win over auto regeneration) ---
     def save_glossary(self, terms: list[GlossaryTerm]) -> None:
@@ -87,10 +127,15 @@ class Store:
                 "INSERT OR REPLACE INTO glossary (term, payload, version) VALUES (?,?,?)",
                 (term.term.lower(), json.dumps(asdict(term)), term.version))
         self.conn.commit()
+        self._invalidate("glossary")
 
     def load_glossary(self) -> list[GlossaryTerm]:
-        rows = self.conn.execute("SELECT payload FROM glossary ORDER BY term").fetchall()
-        return [GlossaryTerm(**json.loads(r[0])) for r in rows]
+        if "glossary" not in self._cache:
+            rows = self.conn.execute(
+                "SELECT payload FROM glossary ORDER BY term").fetchall()
+            self._cache["glossary"] = [GlossaryTerm(**json.loads(r[0]))
+                                       for r in rows]
+        return copy.deepcopy(self._cache["glossary"])
 
     def upsert_term(self, term: GlossaryTerm) -> GlossaryTerm:
         existing = self.conn.execute("SELECT version FROM glossary WHERE term=?",
@@ -100,6 +145,7 @@ class Store:
         self.conn.execute("INSERT OR REPLACE INTO glossary (term, payload, version) VALUES (?,?,?)",
                           (term.term.lower(), json.dumps(asdict(term)), term.version))
         self.conn.commit()
+        self._invalidate("glossary")
         return term
 
     # --- examples / history / feedback / runs ---
@@ -112,11 +158,16 @@ class Store:
                 "INSERT INTO examples (question, sql, source, table_name) VALUES (?,?,?,?)",
                 (question, sql, source, table))
             self.conn.commit()
+            self._invalidate("examples")
 
     def examples(self) -> list[dict]:
-        return [{"question": q, "sql": s, "source": src, "table": tbl or ""}
+        if "examples" not in self._cache:
+            self._cache["examples"] = [
+                {"question": q, "sql": s, "source": src, "table": tbl or ""}
                 for q, s, src, tbl in self.conn.execute(
-                    "SELECT question, sql, source, table_name FROM examples WHERE approved=1")]
+                    "SELECT question, sql, source, table_name FROM examples "
+                    "WHERE approved=1")]
+        return copy.deepcopy(self._cache["examples"])
 
     def examples_by_table(self) -> dict:
         return {tbl: n for tbl, n in self.conn.execute(
@@ -127,6 +178,7 @@ class Store:
         cur = self.conn.execute(
             "DELETE FROM examples WHERE source='seed_table' AND table_name=?", (table,))
         self.conn.commit()
+        self._invalidate("examples")
         return cur.rowcount
 
     def delete_glossary_for_table(self, table: str) -> int:
@@ -141,6 +193,7 @@ class Store:
                 self.conn.execute("DELETE FROM glossary WHERE term=?", (term,))
                 removed += 1
         self.conn.commit()
+        self._invalidate("glossary")
         return removed
 
     def add_history(self, question: str, intent: str, sql: str | None, answer: str,
@@ -249,10 +302,13 @@ class Store:
                 "INSERT OR REPLACE INTO metrics (name, payload, source) VALUES (?,?,?)",
                 (m["name"], json.dumps(m), m.get("source", "auto")))
         self.conn.commit()
+        self._invalidate("metrics")
 
     def load_metrics(self) -> list[dict]:
-        return [json.loads(r[0]) for r in
-                self.conn.execute("SELECT payload FROM metrics ORDER BY name")]
+        if "metrics" not in self._cache:
+            self._cache["metrics"] = [json.loads(r[0]) for r in self.conn.execute(
+                "SELECT payload FROM metrics ORDER BY name")]
+        return copy.deepcopy(self._cache["metrics"])
 
     def upsert_metric(self, metric: dict) -> dict:
         metric = {**metric, "source": "human"}
@@ -408,3 +464,38 @@ class Store:
         return [dict(zip(cols, r)) for r in self.conn.execute(
             "SELECT id, name, question, sql, created_at FROM saved_questions"
             " ORDER BY id DESC")]
+
+
+    # --- backup / restore / prewarm (v1.4 automations) ---
+    def backup(self, dest: str) -> dict:
+        """Consistent online backup via the SQLite backup API."""
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        target = sqlite3.connect(dest)
+        try:
+            with self._lock:
+                self.conn.backup(target)
+        finally:
+            target.close()
+        return {"backup": dest, "bytes": Path(dest).stat().st_size}
+
+    def restore(self, source: str) -> dict:
+        """Replace store contents from a backup file; caches invalidated."""
+        if not Path(source).exists():
+            raise ValueError(f"backup not found: {source}")
+        incoming = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+        try:
+            with self._lock:
+                incoming.backup(self.conn)
+        finally:
+            incoming.close()
+        self._invalidate()
+        return {"restored_from": source,
+                "catalog_version": self.catalog_version()}
+
+    def prewarm(self) -> dict:
+        """Load hot data into the in-memory caches at startup."""
+        catalog = self.load_catalog()
+        return {"tables": len(catalog.tables) if catalog else 0,
+                "glossary_terms": len(self.load_glossary()),
+                "examples": len(self.examples()),
+                "metrics": len(self.load_metrics())}

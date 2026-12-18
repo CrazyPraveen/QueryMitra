@@ -1,5 +1,14 @@
-"""Run Metadata / Run Profiling / Run Glossary / Run All pipelines."""
+"""Run Metadata / Run Profiling / Run Glossary / Run All pipelines.
+
+v1.4 scale: profiling runs tables in parallel (thread pool), skips
+unchanged tables incrementally (fingerprint = row count + MAX(TimeKey)
++ schema hash), and samples partition-aware (newest TimeKey first).
+All aggregate stats are pushed down to the database — rows never leave it.
+"""
+import hashlib
+import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 from ocientai.config import AppConfig
 from ocientai.domain.catalog import Catalog, GlossaryTerm, Join
@@ -91,23 +100,95 @@ def _apply_profile(table, profile: dict, config: AppConfig, only_columns=None) -
         col.sample_values = [] if col.pii_tag and not config.store_pii_values else stats["sample_values"]
 
 
+def sampling_strategy(row_count, sample_rows: int) -> dict:
+    """Per-size strategy: exact for small, capped sample for large,
+    sqrt-scaled sample for huge (stats quality grows with sqrt(n))."""
+    if not row_count or row_count <= sample_rows:
+        return {"mode": "exact", "sample_size": row_count or 0}
+    if row_count <= sample_rows * 100:
+        return {"mode": "sample", "sample_size": sample_rows}
+    return {"mode": "huge_sample",
+            "sample_size": min(sample_rows, max(10000, int(row_count ** 0.5) * 10))}
+
+
+def _partition_column(table) -> str:
+    if table.time_key:
+        return table.time_key
+    for col in table.columns:  # date/ts column = natural partition key
+        if any(h in col.name.lower() for h in ("_ts", "_date", "created", "event_time")):
+            return col.name
+    return ""
+
+
 def _profile_one(adapter, table, config: AppConfig, columns=None) -> None:
-    profile = adapter.profile_table(table.name, config.sample_rows,
-                                    columns=columns or [c.name for c in table.columns])
+    strategy = sampling_strategy(table.row_count, config.sample_rows)
+    sample = strategy["sample_size"] or config.sample_rows
+    kwargs = {"columns": columns or [c.name for c in table.columns]}
+    try:
+        profile = adapter.profile_table(
+            table.name, sample, partition_column=_partition_column(table), **kwargs)
+    except TypeError:  # adapters without partition support (e.g. Mongo)
+        profile = adapter.profile_table(table.name, sample, **kwargs)
     _apply_profile(table, profile, config, only_columns=set(columns) if columns else None)
+
+
+def _fingerprint(adapter, table) -> str | None:
+    fn = getattr(adapter, "table_fingerprint", None)
+    if fn is None:
+        return None
+    try:
+        signal = fn(table.name, _partition_column(table))
+    except Exception as exc:
+        log.warning("fingerprint failed for %s: %s", table.name, exc)
+        return None
+    schema = ",".join(f"{c.name}:{c.data_type}" for c in table.columns)
+    raw = json.dumps(signal, default=str, sort_keys=True) + "|" + schema
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def run_profiling(adapter, store, config: AppConfig) -> Catalog:
     catalog = store.load_catalog() or run_metadata(adapter, store)
-    for table in catalog.tables:
-        if table.kind in ("table", "collection"):
+    tables = [t for t in catalog.tables if t.kind in ("table", "collection")]
+    incremental = bool(config.perf_flag("incremental_profiling", True))
+    stored = {}
+    if incremental:
+        try:
+            stored = json.loads(store.get_preference("profile_fingerprints", "{}"))
+        except (TypeError, ValueError):
+            stored = {}
+    todo, skipped, fingerprints = [], [], {}
+    for table in tables:
+        already = table.row_count is not None and any(
+            c.distinct_count is not None for c in table.columns)
+        fingerprint = _fingerprint(adapter, table) if incremental else None
+        if fingerprint:
+            fingerprints[table.name] = fingerprint
+        if incremental and already and fingerprint \
+                and stored.get(table.name) == fingerprint:
+            skipped.append(table.name)  # unchanged: keep existing profile
+        else:
+            todo.append(table)
+    workers = max(1, int(config.perf_flag("profile_workers", 4)))
+    if workers > 1 and len(todo) > 1:
+        with ThreadPoolExecutor(max_workers=workers,
+                                thread_name_prefix="profile") as pool:
+            list(pool.map(lambda t: _profile_one(adapter, t, config), todo))
+    else:
+        for table in todo:
             _profile_one(adapter, table, config)
+    if fingerprints:
+        store.set_preference("profile_fingerprints",
+                             json.dumps({**stored, **fingerprints}))
     catalog.joins = _infer_joins(catalog)
     from ocientai.services.audit import enrich_profile
     for table in catalog.tables:
         enrich_profile(table)
     store.save_catalog(catalog)
-    store.log_run("profiling", "ok", f"{len(catalog.joins)} joins")
+    store.log_run("profiling", "ok",
+                  f"{len(todo)} profiled, {len(skipped)} skipped (unchanged), "
+                  f"{len(catalog.joins)} joins")
+    catalog.profile_stats = {"profiled": [t.name for t in todo],
+                             "skipped": skipped, "workers": workers}
     return catalog
 
 

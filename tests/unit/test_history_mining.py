@@ -117,7 +117,7 @@ def test_mine_history_disabled_auto_approve_min_frequency():
         store = Store(str(Path(tmp) / "s.db"))
         result = hm.mine_history(None, store,
                                  _config(tmp, auto_approve=True), rows=ROWS)
-        assert result["auto_approved"] is True
+        assert result["auto_approved"] >= 1  # count (v1.4)
         assert store.history_candidates() == []  # all decided
         assert any(e["source"] == "history" for e in store.examples())
 

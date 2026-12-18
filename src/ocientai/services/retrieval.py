@@ -19,6 +19,9 @@ def tokenize(text: str) -> list[str]:
 
 
 class BM25:
+    """Inverted index built once: idf + postings precomputed, so scoring
+    touches only documents containing a query token."""
+
     def __init__(self, documents: list[str]):
         self.docs = [tokenize(d) for d in documents]
         self.avg_len = sum(len(d) for d in self.docs) / max(len(self.docs), 1)
@@ -26,21 +29,39 @@ class BM25:
         for doc in self.docs:
             self.df.update(set(doc))
         self.n = len(self.docs)
+        self.idf = {t: math.log(1 + (self.n - df + 0.5) / (df + 0.5))
+                    for t, df in self.df.items()}
+        self.postings: dict[str, list[tuple[int, int]]] = {}
+        for idx, doc in enumerate(self.docs):
+            for token, tf in Counter(doc).items():
+                self.postings.setdefault(token, []).append((idx, tf))
 
     def scores(self, query: str) -> list[float]:
-        q_tokens = tokenize(query)
-        out = []
-        for doc in self.docs:
-            tf = Counter(doc)
-            score = 0.0
-            for token in q_tokens:
-                if token not in tf:
-                    continue
-                idf = math.log(1 + (self.n - self.df[token] + 0.5) / (self.df[token] + 0.5))
-                denom = tf[token] + 1.5 * (0.25 + 0.75 * len(doc) / max(self.avg_len, 1))
-                score += idf * tf[token] * 2.5 / denom
-            out.append(score)
+        out = [0.0] * self.n
+        for token in tokenize(query):
+            idf = self.idf.get(token)
+            if idf is None:
+                continue
+            for idx, tf in self.postings.get(token, []):
+                denom = tf + 1.5 * (0.25 + 0.75 * len(self.docs[idx])
+                                    / max(self.avg_len, 1))
+                out[idx] += idf * tf * 2.5 / denom
         return out
+
+
+_INDEX_CACHE: dict[int, BM25] = {}
+
+
+def cached_bm25(documents: list[str]) -> BM25:
+    """Reuse index while documents unchanged (content-hash key); any
+    catalog/glossary/example change yields a new key = auto-invalidation."""
+    key = hash(tuple(documents))
+    index = _INDEX_CACHE.get(key)
+    if index is None:
+        if len(_INDEX_CACHE) >= 8:
+            _INDEX_CACHE.pop(next(iter(_INDEX_CACHE)))
+        index = _INDEX_CACHE[key] = BM25(documents)
+    return index
 
 
 def _table_document(table: Table, glossary: list[GlossaryTerm]) -> str:
@@ -64,7 +85,7 @@ def link_schema(question: str, catalog: Catalog, glossary: list[GlossaryTerm],
     if not catalog.tables:
         return []
     documents = [_table_document(t, glossary) for t in catalog.tables]
-    scores = blend(BM25(documents).scores(question),
+    scores = blend(cached_bm25(documents).scores(question),
                    dense_scores(embedder, question, documents))
     ranked = sorted(zip(scores, catalog.tables), key=lambda p: -p[0])
     chosen = [t for s, t in ranked if s > 0][:top_k] or [ranked[0][1]]
@@ -96,7 +117,7 @@ def retrieve_examples(question: str, examples: list[dict], top_k: int = 5,
     if not examples:
         return []
     documents = [e["question"] for e in examples]
-    scores = blend(BM25(documents).scores(question),
+    scores = blend(cached_bm25(documents).scores(question),
                    dense_scores(embedder, question, documents))
     ranked = sorted(zip(scores, examples), key=lambda p: -p[0])
     return [e for s, e in ranked if s > 0][:top_k]
