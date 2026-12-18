@@ -144,6 +144,12 @@ def make_handler(app: App):
                     self._send(app.store.active_learning_queue())
                 elif self.path == "/api/history/candidates":
                     self._send(app.store.history_candidates())
+                elif self.path == "/api/alerts":
+                    self._send(app.store.alerts())
+                elif self.path.startswith("/api/canary"):
+                    from querymitra.services import future as future_svc
+                    session = self.path.split("session=")[-1] if "session=" in self.path else ""
+                    self._send(future_svc.canary_resolve(app.config, session))
                 elif self.path == "/api/eval-report":
                     from querymitra.services.eval import regression_report
                     self._send(regression_report(app.store))
@@ -184,6 +190,11 @@ def make_handler(app: App):
                         raise ValueError(f"unknown action: {action}")
                     self._send(app.store.decide_history_candidate(
                         candidate_id, approve=action == "approve"))
+                elif self.path == "/api/anomaly-check":
+                    from querymitra.services.watcher import check_anomalies
+                    body = self._body() if int(self.headers.get("Content-Length") or 0) else {}
+                    self._send(check_anomalies(app.adapter, app.store, app.config,
+                                               update_baseline=bool(body.get("update_baseline"))))
                 elif self.path == "/api/drift":
                     self._send(drift_svc.check_drift(app.adapter, app.store, app.config))
                 elif self.path == "/api/active-learning/label":
@@ -205,8 +216,16 @@ def make_handler(app: App):
                         self._send(result)
                 elif self.path == "/api/feedback":
                     body = self._body()
-                    app.store.add_feedback(body["question"], body.get("sql", ""), int(body["rating"]))
-                    self._send({"status": "ok"})
+                    verdict = {"ok": True, "flags": []}
+                    if app.config.future_flag("feedback_poisoning_check", True):
+                        from querymitra.services import future as future_svc
+                        verdict = future_svc.feedback_poisoning_check(
+                            app.store, body["question"], int(body["rating"]))
+                    if verdict["ok"]:
+                        app.store.add_feedback(body["question"], body.get("sql", ""),
+                                               int(body["rating"]))
+                    self._send({"status": "ok" if verdict["ok"] else "quarantined",
+                                **verdict})
                 else:
                     self._send({"error": "not found"}, 404)
             except Exception as exc:

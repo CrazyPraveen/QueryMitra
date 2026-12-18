@@ -12,12 +12,18 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject", "selftest", "question-analytics"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject", "selftest", "question-analytics", "watch-anomalies", "canary", "mcp"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
         if name == "ask":
             p.add_argument("question")
+        if name == "watch-anomalies":
+            p.add_argument("--update-baseline", action="store_true")
+        if name == "canary":
+            p.add_argument("--session", default="")
+            p.add_argument("--rollback", action="store_true",
+                           help="print config change for instant rollback (canary_percent=0)")
         if name in ("export-sft", "export-dpo"):
             p.add_argument("--out", default=None)
         if name == "retrain":
@@ -75,6 +81,23 @@ def main(argv=None) -> None:
                              else registry.data, indent=2, default=str))
         return
     app = App(config, args.db, args.adapter)
+    if args.command == "mcp":
+        from querymitra.mcp_server import serve_stdio
+        serve_stdio(app)
+        return
+    if args.command == "watch-anomalies":
+        from querymitra.services.watcher import check_anomalies
+        print(json.dumps(check_anomalies(app.adapter, app.store, config,
+                                         update_baseline=args.update_baseline),
+                         indent=2, default=str))
+        return
+    if args.command == "canary":
+        from querymitra.services import future as future_svc
+        out = future_svc.canary_resolve(config, args.session)
+        if args.rollback:
+            out["rollback"] = "set [future] canary_percent = 0 in config/app.toml (instant)"
+        print(json.dumps(out, indent=2, default=str))
+        return
     if args.command == "mine-history":
         print(json.dumps(app.mine_history(), indent=2, default=str))
     elif args.command == "history-queue":

@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS semantic_cache (key TEXT PRIMARY KEY, question TEXT, 
 CREATE TABLE IF NOT EXISTS eval_runs (id INTEGER PRIMARY KEY, model TEXT, accuracy REAL, passed INTEGER, total INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS history_candidates (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, structure_key TEXT UNIQUE, tables TEXT, frequency INTEGER, score REAL, status TEXT DEFAULT 'pending', source TEXT DEFAULT 'history', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, metric TEXT, current REAL, baseline REAL, change_pct REAL, severity TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
@@ -373,3 +374,21 @@ class Store:
                 self.add_example(question, sql, source="history", table=table)
         return {"id": candidate_id, "question": question, "sql": sql,
                 "tables": tables, "status": new_status}
+
+
+    # --- proactive anomaly alerts (FUTURE.md) ---
+    def add_alert(self, alert: dict) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO alerts (metric, current, baseline, change_pct, severity, message)"
+            " VALUES (?,?,?,?,?,?)",
+            (alert.get("metric"), alert.get("current"), alert.get("baseline"),
+             alert.get("change_pct"), alert.get("severity"), alert.get("message")))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def alerts(self, limit: int = 50) -> list[dict]:
+        cols = ["id", "metric", "current", "baseline", "change_pct",
+                "severity", "message", "created_at"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, metric, current, baseline, change_pct, severity, message,"
+            " created_at FROM alerts ORDER BY id DESC LIMIT ?", (limit,))]
