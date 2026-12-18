@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QueryMitra — live demo</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+header{padding:16px 24px;background:#1e293b;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:20px;margin:0} button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+button.secondary{background:#334155} main{max-width:900px;margin:0 auto;padding:20px}
+#log{display:flex;flex-direction:column;gap:14px} .msg{background:#1e293b;border-radius:12px;padding:14px}
+.q{align-self:flex-end;background:#1d4ed8} pre{background:#020617;padding:10px;border-radius:8px;overflow:auto}
+table{border-collapse:collapse} td,th{border:1px solid #334155;padding:5px 9px;font-size:14px}
+#ask{display:flex;gap:10px;margin-top:18px} input{flex:1;padding:12px;border-radius:8px;border:1px solid #334155;background:#020617;color:#e2e8f0}
+.meta{color:#94a3b8;font-size:13px} a{color:#38bdf8}
+</style></head><body>
+<header><h1>🗄️ QueryMitra</h1>
+<button onclick="run('all')">▶ Run All</button>
+<button class="secondary" onclick="run('metadata')">Run Metadata</button>
+<button class="secondary" onclick="run('profiling')">Run Profiling</button>
+<button class="secondary" onclick="run('glossary')">Run Glossary</button>
+<span id="status" class="meta">demo mode · sample data · no backend</span></header>
+<main>
+<p class="meta">This is the static GitHub Pages demo with built-in sample data, so you can click around online.
+The full app (real DB + real LLM) runs from the
+<a href="https://github.com/CrazyPraveen/QueryMitra">repository</a> — see DEPLOY.md.
+Try: <i>how many customers</i> · <i>chart orders by channel</i> · <i>total revenue by status</i> ·
+<i>give me SQL for top customers</i></p>
+<div id="log"></div>
+<div id="ask"><input id="q" placeholder="Ask anything…"
+ onkeydown="if(event.key==='Enter')ask()"><button onclick="ask()">Ask</button></div></main>
+<script>
+const log=document.getElementById('log'), statusEl=document.getElementById('status');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function run(kind){statusEl.textContent='Running '+kind+'…';
+ setTimeout(()=>statusEl.textContent=kind+' done: {"tables":5,"joins":4,"glossary_terms":29,"examples":3} (demo)',600);}
+const ANSWERS=[
+ [/how many customers|count.*customers/i,{answer:'total: 200',intent:'answer',
+   sql:'SELECT COUNT(*) AS total FROM customers',columns:['total'],rows:[[200]]}],
+ [/chart.*channel|orders by channel/i,{answer:'Orders by channel:',intent:'chart',
+   sql:'SELECT channel, COUNT(*) AS orders FROM orders GROUP BY channel ORDER BY orders DESC',
+   columns:['channel','orders'],rows:[['web',412],['mobile',356],['store',188],['partner',74]],
+   chart:{chart_type:'bar'}}],
+ [/revenue by status/i,{answer:'Revenue by status:',intent:'table',
+   sql:'SELECT status, SUM(total_amount) AS revenue FROM orders GROUP BY status ORDER BY revenue DESC',
+   columns:['status','revenue'],rows:[['delivered',184250.5],['shipped',42180.0],['pending',12940.75],['cancelled',3120.0]],
+   chart:{chart_type:'pie'}}],
+ [/top customers/i,{answer:'',intent:'sql_only',
+   sql:'SELECT c.name, SUM(o.total_amount) AS revenue\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nGROUP BY c.name\nORDER BY revenue DESC\nLIMIT 10',columns:[],rows:[]}],
+];
+function chart(rows){const max=Math.max(...rows.map(r=>+r[1]||0),1);
+ return '<svg width="100%" height="'+(rows.length*26+10)+'">'+rows.map((d,i)=>
+  `<text x="0" y="${i*26+16}" fill="#e2e8f0" font-size="13">${esc(d[0])}</text>
+   <rect x="160" y="${i*26+4}" width="${Math.max(2,d[1]/max*420)}" height="16" fill="#38bdf8" rx="3"/>
+   <text x="${168+d[1]/max*420}" y="${i*26+16}" fill="#94a3b8" font-size="13">${esc(d[1])}</text>`).join('')+'</svg>';}
+function ask(){const q=document.getElementById('q').value.trim();if(!q)return;
+ log.innerHTML+=`<div class="msg q">${esc(q)}</div>`;document.getElementById('q').value='';
+ const hit=ANSWERS.find(([re])=>re.test(q));
+ const d=hit?hit[1]:{answer:'Demo mode knows a few sample questions — try one from the list above. '
+   +'The full app answers anything with a real LLM + your database.',intent:'clarify',sql:'',columns:[],rows:[]};
+ let html=`<div class="msg"><div>${esc(d.answer)}</div>`;
+ if(d.chart)html+=chart(d.rows);
+ if(d.rows.length)html+='<table><tr>'+d.columns.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>'+
+  d.rows.map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</table>';
+ if(d.sql)html+=`<details open><summary class="meta">SQL (${esc(d.intent)})</summary><pre>${esc(d.sql)}</pre></details>`;
+ log.innerHTML+=html+'</div>';window.scrollTo(0,document.body.scrollHeight);}
+</script></body></html>
