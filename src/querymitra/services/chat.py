@@ -26,8 +26,9 @@ def route_intent(question: str) -> Intent:
 
 
 class ChatEngine:
-    def __init__(self, adapter, store, llm, config: AppConfig):
+    def __init__(self, adapter, store, llm, config: AppConfig, embedder=None):
         self.adapter, self.store, self.llm, self.config = adapter, store, llm, config
+        self.embedder = embedder
 
     def ask(self, question: str) -> dict:
         started = time.time()
@@ -41,10 +42,12 @@ class ChatEngine:
             answer = "Tables: " + ", ".join(
                 f"{t.name} ({len(t.columns)} columns)" for t in catalog.tables)
             return self._finish(question, intent, None, answer, [], [], None, [], started)
-        tables = retrieval.link_schema(question, catalog, glossary, self.config.top_k_tables)
+        tables = retrieval.link_schema(question, catalog, glossary, self.config.top_k_tables,
+                                       embedder=self.embedder)
         grounded = retrieval.ground_values(question, tables)
         examples = retrieval.retrieve_examples(question, self.store.examples(),
-                                               self.config.top_k_examples)
+                                               self.config.top_k_examples,
+                                               embedder=self.embedder)
         prompt = self._prompt(question, intent, tables, catalog, glossary, grounded, examples)
         result, error = None, None
         for _attempt in range(self.config.self_correction_retries + 1):

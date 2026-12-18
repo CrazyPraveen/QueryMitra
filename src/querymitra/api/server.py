@@ -4,6 +4,7 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from querymitra.adapters.embeddings import make_embedder
 from querymitra.adapters.factory import make_db_adapter
 from querymitra.adapters.http_llm import make_llm_provider
 from querymitra.config import AppConfig
@@ -26,7 +27,8 @@ class App:
         self.adapter = make_db_adapter(adapter_name or ("sqlite" if db_path else config.default_adapter),
                                        db_path)
         self.engine = ChatEngine(self.adapter, self.store,
-                                 make_llm_provider(config.llm), config)
+                                 make_llm_provider(config.llm), config,
+                                 embedder=make_embedder(config))
 
     def run(self, kind: str) -> dict:
         if kind == "metadata":

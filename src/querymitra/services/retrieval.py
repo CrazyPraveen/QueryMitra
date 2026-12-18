@@ -7,6 +7,7 @@ import math
 import re
 from collections import Counter
 
+from querymitra.adapters.embeddings import blend, dense_scores
 from querymitra.domain.catalog import Catalog, GlossaryTerm, Table
 
 STOP = set("the a an of in by for to and or is are how many much what show give me list top".split())
@@ -55,12 +56,16 @@ def _table_document(table: Table, glossary: list[GlossaryTerm]) -> str:
 
 
 def link_schema(question: str, catalog: Catalog, glossary: list[GlossaryTerm],
-                top_k: int = 8) -> list[Table]:
-    """Schema linking: relevant tables + join-path completion."""
+                top_k: int = 8, embedder=None) -> list[Table]:
+    """Schema linking: relevant tables + join-path completion.
+
+    Hybrid BM25+dense when an embedder is configured; BM25-only otherwise
+    (and automatically if the embedding endpoint fails)."""
     if not catalog.tables:
         return []
-    bm25 = BM25([_table_document(t, glossary) for t in catalog.tables])
-    scores = bm25.scores(question)
+    documents = [_table_document(t, glossary) for t in catalog.tables]
+    scores = blend(BM25(documents).scores(question),
+                   dense_scores(embedder, question, documents))
     ranked = sorted(zip(scores, catalog.tables), key=lambda p: -p[0])
     chosen = [t for s, t in ranked if s > 0][:top_k] or [ranked[0][1]]
     chosen_names = {t.name for t in chosen}
@@ -85,11 +90,15 @@ def ground_values(question: str, tables: list[Table]) -> list[dict]:
     return hits
 
 
-def retrieve_examples(question: str, examples: list[dict], top_k: int = 5) -> list[dict]:
+def retrieve_examples(question: str, examples: list[dict], top_k: int = 5,
+                      embedder=None) -> list[dict]:
+    """Dynamic few-shot: BM25 candidates reranked by embedding similarity."""
     if not examples:
         return []
-    bm25 = BM25([e["question"] for e in examples])
-    ranked = sorted(zip(bm25.scores(question), examples), key=lambda p: -p[0])
+    documents = [e["question"] for e in examples]
+    scores = blend(BM25(documents).scores(question),
+                   dense_scores(embedder, question, documents))
+    ranked = sorted(zip(scores, examples), key=lambda p: -p[0])
     return [e for s, e in ranked if s > 0][:top_k]
 
 
