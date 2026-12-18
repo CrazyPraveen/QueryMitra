@@ -15,6 +15,9 @@ from querymitra.services import drift as drift_svc
 from querymitra.services import router as router_svc
 from querymitra.services import security
 from querymitra.services.store import Store
+from querymitra.core.logging_setup import get_logger
+from querymitra.core.util import error_payload
+log = get_logger('api')
 
 STATIC = Path(__file__).parent.parent / "static" / "index.html"
 
@@ -173,7 +176,8 @@ def make_handler(app: App):
                 else:
                     self._send({"error": "not found"}, 404)
             except Exception as exc:
-                self._send({"error": str(exc)}, 500)
+                log.exception("request failed: %s %s", self.command, self.path)
+                self._send(error_payload(exc), 500)
 
         def do_POST(self):
             if not self._gate():
@@ -255,7 +259,8 @@ def make_handler(app: App):
                 else:
                     self._send({"error": "not found"}, 404)
             except Exception as exc:
-                self._send({"error": str(exc)}, 500)
+                log.exception("request failed: %s %s", self.command, self.path)
+                self._send(error_payload(exc), 500)
 
         def do_PUT(self):
             if not self._gate():
@@ -266,7 +271,8 @@ def make_handler(app: App):
                 else:
                     self._send({"error": "not found"}, 404)
             except Exception as exc:
-                self._send({"error": str(exc)}, 500)
+                log.exception("request failed: %s %s", self.command, self.path)
+                self._send(error_payload(exc), 500)
 
     return Handler
 

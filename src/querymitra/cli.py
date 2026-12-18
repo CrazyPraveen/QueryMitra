@@ -5,10 +5,12 @@ import os
 
 from querymitra.api.server import App, serve
 from querymitra.config import load_config
+from querymitra.core.logging_setup import get_logger, setup_logging
 from querymitra.services.sample import create_sample_db
+log = get_logger('cli')
 
 
-def main(argv=None) -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
@@ -48,8 +50,14 @@ def main(argv=None) -> None:
     run.add_argument("kind", choices=["metadata", "profiling", "glossary", "all"])
     run.add_argument("--db", default="data/sample.db")
     run.add_argument("--adapter", default=None)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv=None) -> None:
+    args = build_parser().parse_args(argv)
+    setup_logging()
     config = load_config(args.config)
+    log.info('command=%s', args.command)
 
     if args.command == "selftest":
         from querymitra.services.selftest import run_selftest

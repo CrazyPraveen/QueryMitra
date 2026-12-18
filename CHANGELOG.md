@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2.1 — refactor: structure, logging, exceptions (no behaviour change)
+- Inventoried 318 functions across 51 files; split CLI `build_parser()` from
+  `main()`, chat `_generate_with_correction()` / `_critic_round()` from `ask()`.
+- New `querymitra.core`: exception hierarchy (Config/Adapter/Guardrail/
+  Generation/Execution), structured logging (`[logging]` config, QM_LOG_LEVEL,
+  secret/PII redaction), shared util helpers (error payloads, hashing, clamp).
+- Logging wired into chat/pipeline/API/CLI/adapters/history-mining; swallowed
+  `except: pass` replaced with logged warnings; API errors return {error, code}
+  with exception logs. Tests: tests/test_core_refactor.py; selftest 17/17.
+
 ## v1.2.0 — FUTURE.md layers feasible now ([future] config)
 - **Provenance** on every answer: source tables/columns, SQL, model/provider,
   catalog version, row count, timestamp (API + UI details).

@@ -13,6 +13,8 @@ import importlib
 import os
 
 from querymitra.domain.catalog import Catalog, Column, Join, Table
+from querymitra.core.logging_setup import get_logger
+log = get_logger('adapter.generic')
 
 DRIVERS = {"ocient": "pyocient", "postgres": "psycopg", "mysql": "pymysql",
            "db2": "ibm_db_dbi", "sqlserver": "pyodbc"}
@@ -121,8 +123,8 @@ class GenericDbApiAdapter:
                         if col.name == cname:
                             col.is_primary_key = True
                             col.nullable = False
-        except Exception:
-            pass  # PKs are an enhancement; catalog still usable without them
+        except Exception as exc:
+            log.warning('PK fetch failed, continuing without: %s', exc)
 
     def _foreign_keys(self, cur, catalog: Catalog) -> list[Join]:
         try:
@@ -189,8 +191,8 @@ class GenericDbApiAdapter:
                     table = catalog.table(str(tname))
                     if table:
                         apply(table, str(cname))
-            except Exception:
-                pass  # older Ocient versions: extras are optional
+            except Exception as exc:
+                log.debug('Ocient extras unavailable: %s', exc)
 
     # --- execution / profiling ---
     def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int):
@@ -200,8 +202,8 @@ class GenericDbApiAdapter:
             if self.dialect == "postgres" and timeout_seconds:
                 try:
                     cur.execute(f"SET statement_timeout = {int(timeout_seconds) * 1000}")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    log.debug('optional catalog extra unavailable: %s', exc)
             cur.execute(sql)
             columns = [d[0] for d in cur.description] if cur.description else []
             rows = [tuple(r) for r in cur.fetchmany(row_limit)]

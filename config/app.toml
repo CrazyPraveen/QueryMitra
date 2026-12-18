@@ -146,3 +146,6 @@ config_version = "v1"
 fairness_check = true          # warn on sensitive-attribute grouping/filtering
 # role_deny_columns = { analyst = ["customers.email", "customers.phone"] }
 # role_allow_columns = { analyst = ["orders.*", "customers.city"] }
+
+[logging]
+level = "INFO"                 # DEBUG | INFO | WARNING | ERROR (QM_LOG_LEVEL overrides)
