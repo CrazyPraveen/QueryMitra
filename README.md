@@ -13,6 +13,7 @@ structured output, ports-and-adapters architecture, stdlib-first core.
 ```bash
 make demo          # creates a sample Ocient-like DB, runs metadata+profiling+glossary, asks a question
 make test          # run the test suite
+make eval          # golden-question eval (execution accuracy)
 make serve         # web UI + API on http://localhost:8765
 ```
 
@@ -50,11 +51,64 @@ set `provider = "openai_compatible"` and `base_url` in `config/app.toml`.
 5. **Feedback** — approved queries become few-shot examples; ratings become a
    preference dataset for later QLoRA fine-tuning.
 
+## Connect a real database
+
+Adapters are config/env-selected; credentials come from the environment only,
+never from code or config files:
+
+```bash
+pip install "querymitra[ocient]"     # or [postgres] / [mysql] / [duckdb]
+export QM_DB_ADAPTER=ocient          # ocient | postgres | mysql | sqlite
+export QM_DB_DSN="<driver connection string>"
+export QM_DB_NAME="<database name>"
+PYTHONPATH=src python3 -m querymitra.cli run-all
+PYTHONPATH=src python3 -m querymitra.cli serve
+```
+
+Metadata/profiling/glossary then run against that database. Ocient extras
+(TimeKey / Clustering Key from the sys catalog) are read best-effort, and
+generated SQL is warned when a big-table query skips its TimeKey filter.
+Use a **read-only** database user — QueryMitra also enforces read-only SQL,
+row limits and timeouts itself.
+
+## Security
+
+- Set `QM_API_KEY` (or `[security] api_key`) to require `X-API-Key` /
+  `Authorization: Bearer` on every `/api/*` route except `/api/health`.
+  Empty key = open, local development only.
+- `[security] rate_limit_per_minute` caps requests per client IP (429s).
+- `[security] audit_log` records every API action (`GET /api/audit`).
+- Profiling never stores PII values unless you explicitly enable it.
+
+## Embeddings (optional hybrid retrieval)
+
+BM25 works offline by default. For dense retrieval + reranking, pull an
+embedding model and flip one config flag:
+
+```bash
+ollama pull bge-small-en-v1.5   # or any embedding model you configure
+# config/app.toml: [embeddings] enabled = true
+```
+
+If the embedding endpoint is down, retrieval falls back to BM25 automatically.
+
+## Fine-tuning (optional QLoRA)
+
+Approved queries and thumbs up/down become training data:
+
+```bash
+querymitra export-sft && querymitra export-dpo
+python training/train_qlora.py --check
+```
+
+See `training/README.md`. Fine-tune only after real usage, and keep the base
+model until the adapter beats it on `make eval`.
+
 ## API
 
 `GET /api/health` · `POST /api/run/{metadata|profiling|glossary|all}` ·
 `POST /api/chat {question}` · `GET /api/catalog` · `GET/PUT /api/glossary` ·
-`POST /api/feedback` · `GET /api/history`
+`POST /api/feedback` · `GET /api/history` · `GET /api/audit`
 
 Stdlib HTTP server by default; `pip install querymitra[api]` for FastAPI.
 

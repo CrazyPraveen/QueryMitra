@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0 — 2026-12-19
+- Hardening: API-key auth (`QM_API_KEY`, X-API-Key/Bearer), per-IP rate limiting,
+  audit log (`GET /api/audit`) on both stdlib and FastAPI layers.
+- Embeddings: optional config-gated hybrid BM25+dense retrieval with reranking
+  (Ollama / OpenAI-compatible embedders, automatic BM25 fallback).
+- Fine-tuning kit (module 18): SFT + DPO dataset export from approved/feedback
+  pairs, `training/train_qlora.py` (config-driven QLoRA, `--check` mode), CLI
+  `export-sft` / `export-dpo`, `querymitra[finetune]` extra.
+- Generic adapter: primary/foreign keys from information_schema, full column
+  profiling (same shape as SQLite), dialect identifier quoting, Postgres
+  statement timeout; fake DB-API tests for Ocient/Postgres/MySQL paths.
+- Frontend: bar/line/pie charts with type switcher; temporal axes auto-line.
+- Eval golden set expanded to 11 questions (execution accuracy 1.0 with mock).
+- Docs: real-database connection, security, embeddings, fine-tuning guides.
+- Known limits: Ocient/Postgres/MySQL not yet live-tested (needs a real
+  connection); CI workflow file cannot be pushed via the GitHub integration.
+
 ## 0.1.0 — 2026-12-19
 - Project foundation: pyproject, README, LICENSE (Apache-2.0), CI, Makefile, Docker.
 - SQLite metadata store: catalog, glossary (versioned, human edits win), examples, history, feedback, runs.

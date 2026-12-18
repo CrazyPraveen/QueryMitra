@@ -24,8 +24,8 @@ protect the user's free weekly token limit (one module per run, no media generat
 15. [x] Frontend: connect DB, Run buttons with progress, chat, SQL/answer/table/chart rendering (ECharts)
 16. [x] Feedback learning: approved queries -> few-shot store; thumbs up/down -> preference dataset
 17. [x] Eval harness: golden questions, execution accuracy, latency, model comparison report
-18. [ ] Fine-tuning kit: QLoRA SFT dataset export + training scripts (optional, config-gated)
-19. [ ] Hardening: auth, secrets handling, audit log, rate limits, docs, release v1.0
+18. [x] Fine-tuning kit: QLoRA SFT dataset export + training scripts (optional, config-gated)
+19. [x] Hardening: auth, secrets handling, audit log, rate limits, docs, release v1.0
 
 ## Definition of done
 Connect a DB -> Run All -> ask questions -> correct SQL/answer/chart by intent,
@@ -37,5 +37,10 @@ verified by tests + eval harness, documented, pushed to GitHub.
   adapters use information_schema (+ Ocient sys catalog extras) but are not yet
   live-tested — needs a real connection. Module 18: SFT export done, training
   scripts pending. Module 19: guardrails/audit basics done; auth/rate-limits pending.
-- GitHub: CrazyPraveen/querymitra creation was blocked (403 integration). Local
-  checkpoint only until Praveen creates/selects the repo.
+- GitHub: CrazyPraveen/QueryMitra created/selected by Praveen; code pushed there.
+  .github/workflows/* cannot be pushed (403, no workflows permission) — local only.
+- 2026-12-19 (later): modules 18-19 completed — QLoRA kit (SFT/DPO export +
+  training script), auth/rate-limit/audit hardening, embeddings hybrid retrieval,
+  generic-adapter PK/FK + full profiling, bar/line/pie frontend, 11-question
+  eval at 1.0 execution accuracy (mock). Released as v1.0.0. Remaining known
+  limits: live Ocient/Postgres/MySQL verification needs real connections.

@@ -83,6 +83,9 @@ class ChatEngine:
                 result = corrected
         answer = self._answer(result, columns, rows)
         chart = asdict(result.chart) if result.chart else self._auto_chart(result, columns, rows)
+        if chart and chart.get("chart_type") == "bar" and columns and any(
+                w in columns[0].lower() for w in ("date", "ts", "time", "month", "day", "year")):
+            chart["chart_type"] = "line"
         return self._finish(question, result.intent, result.sql, answer, columns,
                             [list(r) for r in rows], chart, warnings, started,
                             explanation=result.explanation, confidence=result.confidence,
@@ -130,7 +133,10 @@ class ChatEngine:
     @staticmethod
     def _auto_chart(result, columns, rows):
         if result.intent in (Intent.CHART, Intent.COMPARE) and len(columns) >= 2 and rows:
-            return {"chart_type": "bar", "x": columns[0], "y": columns[1], "title": result.explanation}
+            temporal = any(w in columns[0].lower()
+                           for w in ("date", "ts", "time", "month", "day", "year"))
+            return {"chart_type": "line" if temporal else "bar",
+                    "x": columns[0], "y": columns[1], "title": result.explanation}
         return None
 
     def _finish(self, question, intent, sql, answer, columns, rows, chart, warnings,

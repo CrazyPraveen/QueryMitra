@@ -10,6 +10,22 @@ GOLDEN = [
      "gold_sql": "SELECT COUNT(*) FROM orders"},
     {"question": "orders by status",
      "gold_sql": "SELECT status, COUNT(*) FROM orders GROUP BY status"},
+    {"question": "how many products are there?",
+     "gold_sql": "SELECT COUNT(*) FROM products"},
+    {"question": "how many events are there?",
+     "gold_sql": "SELECT COUNT(*) FROM events"},
+    {"question": "customers by city",
+     "gold_sql": "SELECT city, COUNT(*) FROM customers GROUP BY city"},
+    {"question": "customers by segment",
+     "gold_sql": "SELECT segment, COUNT(*) FROM customers GROUP BY segment"},
+    {"question": "orders by channel",
+     "gold_sql": "SELECT channel, COUNT(*) FROM orders GROUP BY channel"},
+    {"question": "products by category",
+     "gold_sql": "SELECT category, COUNT(*) FROM products GROUP BY category"},
+    {"question": "events by device",
+     "gold_sql": "SELECT device, COUNT(*) FROM events GROUP BY device"},
+    {"question": "total revenue by status",
+     "gold_sql": "SELECT status, SUM(total_amount) FROM orders GROUP BY status"},
 ]
 
 

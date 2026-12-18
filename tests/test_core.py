@@ -113,7 +113,7 @@ def test_feedback_becomes_example_and_eval_runs():
                                "SELECT COUNT(*) FROM customers", 1)
         assert any("customers" in e["sql"] for e in app.store.examples())
         report = run_eval(app)
-        assert report["total"] == 3 and report["execution_accuracy"] >= 0.66
+        assert report["total"] == 11 and report["execution_accuracy"] >= 0.9
 
 
 if __name__ == "__main__":
