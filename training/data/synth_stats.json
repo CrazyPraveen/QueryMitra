@@ -13,7 +13,7 @@
   "train": {
     "path": "training/data/synth_train.jsonl",
     "rows": 736,
-    "approx_tokens": 424215,
+    "approx_tokens": 423847,
     "by_intent": {
       "sql_only": 279,
       "chart": 72,
@@ -85,7 +85,7 @@
   "val": {
     "path": "training/data/synth_val.jsonl",
     "rows": 79,
-    "approx_tokens": 46670,
+    "approx_tokens": 46630,
     "by_intent": {
       "answer": 30,
       "chart": 8,

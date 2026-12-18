@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""QLoRA fine-tuning for QueryMitra (optional, config-gated, needs a GPU).
+"""QLoRA fine-tuning for OcientAI (optional, config-gated, needs a GPU).
 
 Workflow:
   1. Collect verified pairs in the app (approved queries / thumbs-up).
-  2. querymitra export-sft            # -> data/sft.jsonl
-     querymitra export-dpo            # -> data/dpo.jsonl (optional)
-  3. pip install "querymitra[finetune]"   # torch/peft/trl/bitsandbytes
+  2. ocientai export-sft            # -> data/sft.jsonl
+     ocientai export-dpo            # -> data/dpo.jsonl (optional)
+  3. pip install "ocientai[finetune]"   # torch/peft/trl/bitsandbytes
   4. python training/train_qlora.py --config config/app.toml [--dpo]
   5. Serve the adapter with vLLM/Ollama and point [llm] model at it —
      config-only change, no code change.
@@ -40,7 +40,7 @@ def check(settings: dict) -> list[str]:
         problems.append("[finetune] enabled = false in config (set true to train)")
     dataset = Path(settings["dataset"])
     if not dataset.exists():
-        problems.append(f"SFT dataset not found: {dataset} (run: querymitra export-sft)")
+        problems.append(f"SFT dataset not found: {dataset} (run: ocientai export-sft)")
     else:
         rows = [json.loads(l) for l in dataset.read_text().splitlines() if l.strip()]
         if len(rows) < 20:
@@ -58,7 +58,7 @@ def train(settings: dict, use_dpo: bool) -> None:
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
         from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
     except ImportError as exc:
-        sys.exit(f"missing training deps ({exc}); run: pip install \"querymitra[finetune]\"")
+        sys.exit(f"missing training deps ({exc}); run: pip install \"ocientai[finetune]\"")
     if not torch.cuda.is_available():
         sys.exit("no CUDA GPU visible; QLoRA training needs one (inference does not)")
 
