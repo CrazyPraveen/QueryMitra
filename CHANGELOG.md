@@ -1,10 +1,9 @@
 # Changelog
 
 ## v1.3.0 — rename to OcientAI + full tests + sidebar UI
-- Renamed everything QueryMitra -> OcientAI: package `src/ocientai`, CLI
-  `ocientai` (`querymitra` alias kept), env `OA_*` primary with legacy `QM_*`
-  fallback, docs/UI/demo/tests. GitHub repo URL unchanged until renamed in
-  repo Settings.
+- Renamed everything to OcientAI: package `src/ocientai`, CLI `ocientai`
+  (legacy alias kept), env `OA_*` primary with legacy-prefix fallback,
+  docs/UI/demo/tests. GitHub repo URL updates after rename in repo Settings.
 - Tests: 30 unit + 6 integration files added (226 test functions, ~1042
   asserts) under tests/unit + tests/integration; `make test` runs all 53
   files, stdlib coverage estimate 91.4%. Bugs found+fixed: log redaction

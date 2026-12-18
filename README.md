@@ -1,8 +1,6 @@
 # OcientAI
 
-> Renamed from QueryMitra (2026-12-19). The GitHub repo URL still uses the old
-> name until renamed in repo Settings; `OA_*` env vars are primary with legacy
-> `QM_*` fallback, and `querymitra` remains a CLI alias.
+> `OA_*` env vars are primary (legacy prefix still honoured as fallback).
 
 Free, open-source, lightweight SQL chatbot. Connect any database (Ocient first),
 click **Run All**, then ask questions in plain language and get the right output —

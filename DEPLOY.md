@@ -3,7 +3,7 @@
 ## 1. GitHub Pages — static demo (free, 1 click)
 The `docs/` folder is a self-contained demo UI with sample data (no backend).
 Repo → Settings → Pages → Source: "Deploy from a branch" → Branch: `main`, folder: `/docs` → Save.
-Live at: https://crazypraveen.github.io/QueryMitra/
+Live on GitHub Pages (URL updates after the repo is renamed to OcientAI in Settings).
 
 GitHub Pages only serves static files — it cannot run the Python backend or an LLM.
 Use it as the public demo/showcase link.

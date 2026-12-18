@@ -37,7 +37,7 @@ verified by tests + eval harness, documented, pushed to GitHub.
   adapters use information_schema (+ Ocient sys catalog extras) but are not yet
   live-tested — needs a real connection. Module 18: SFT export done, training
   scripts pending. Module 19: guardrails/audit basics done; auth/rate-limits pending.
-- GitHub: CrazyPraveen/QueryMitra created/selected by Praveen; code pushed there.
+- GitHub: repo created/selected by Praveen; code pushed there (rename to OcientAI pending in repo Settings).
   .github/workflows/* cannot be pushed (403, no workflows permission) — local only.
 - 2026-12-19 (later): modules 18-19 completed — QLoRA kit (SFT/DPO export +
   training script), auth/rate-limit/audit hardening, embeddings hybrid retrieval,
