@@ -10,56 +10,92 @@ button.secondary{background:#334155} main{max-width:900px;margin:0 auto;padding:
 .q{align-self:flex-end;background:#1d4ed8} pre{background:#020617;padding:10px;border-radius:8px;overflow:auto}
 table{border-collapse:collapse} td,th{border:1px solid #334155;padding:5px 9px;font-size:14px}
 #ask{display:flex;gap:10px;margin-top:18px} input{flex:1;padding:12px;border-radius:8px;border:1px solid #334155;background:#020617;color:#e2e8f0}
-.meta{color:#94a3b8;font-size:13px} a{color:#38bdf8}
+.meta{color:#94a3b8;font-size:13px} a{color:#38bdf8} .chip{background:#334155;border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13px}
 </style></head><body>
 <header><h1>🗄️ QueryMitra</h1>
 <button onclick="run('all')">▶ Run All</button>
 <button class="secondary" onclick="run('metadata')">Run Metadata</button>
 <button class="secondary" onclick="run('profiling')">Run Profiling</button>
 <button class="secondary" onclick="run('glossary')">Run Glossary</button>
-<span id="status" class="meta">demo mode · sample data · no backend</span></header>
+<span id="status" class="meta">demo · in-browser sample DB (200 customers, 1,030 orders)</span></header>
 <main>
-<p class="meta">This is the static GitHub Pages demo with built-in sample data, so you can click around online.
-The full app (real DB + real LLM) runs from the
-<a href="https://github.com/CrazyPraveen/QueryMitra">repository</a> — see DEPLOY.md.
-Try: <i>how many customers</i> · <i>chart orders by channel</i> · <i>total revenue by status</i> ·
-<i>give me SQL for top customers</i></p>
+<p class="meta">Live demo with a real in-browser sample database — ask in plain English, get SQL + answer + chart.
+Full app with your DB + LLM: <a href="https://github.com/CrazyPraveen/QueryMitra">GitHub repo</a>.</p>
+<p id="chips"></p>
 <div id="log"></div>
-<div id="ask"><input id="q" placeholder="Ask anything…"
+<div id="ask"><input id="q" placeholder="Ask anything… e.g. revenue by city / top 5 products / average order value"
  onkeydown="if(event.key==='Enter')ask()"><button onclick="ask()">Ask</button></div></main>
 <script>
-const log=document.getElementById('log'), statusEl=document.getElementById('status');
+// ---- deterministic sample database (same shape as the repo sample) ----
+let seed=42; const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const CITIES=['Chennai','Coimbatore','Madurai','Bengaluru','Hyderabad','Mumbai'];
+const CHANNELS=['web','mobile','store','partner'], STATUS=['delivered','shipped','pending','cancelled'];
+const CATS=['electronics','fashion','grocery','home','sports'];
+const customers=Array.from({length:200},(_,i)=>({id:i+1,name:'Customer '+(i+1),city:pick(CITIES)}));
+const products=Array.from({length:40},(_,i)=>({id:i+1,name:'Product '+(i+1),category:pick(CATS),price:Math.round(199+rnd()*4800)}));
+const orders=Array.from({length:1030},(_,i)=>{const c=pick(customers);
+ return{id:i+1,customer_id:c.id,city:c.city,channel:pick(CHANNELS),status:pick(STATUS),
+ month:1+Math.floor(rnd()*12),total_amount:Math.round(299+rnd()*9700)};});
+const items=orders.flatMap(o=>{const p=pick(products);
+ return[{order_id:o.id,product:p.name,category:p.category,qty:1+Math.floor(rnd()*4),amount:p.price}];});
+const DB={customers,products,orders,order_items:items};
+// ---- tiny query engine over the sample DB ----
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function run(kind){statusEl.textContent='Running '+kind+'…';
- setTimeout(()=>statusEl.textContent=kind+' done: {"tables":5,"joins":4,"glossary_terms":29,"examples":3} (demo)',600);}
-const ANSWERS=[
- [/how many customers|count.*customers/i,{answer:'total: 200',intent:'answer',
-   sql:'SELECT COUNT(*) AS total FROM customers',columns:['total'],rows:[[200]]}],
- [/chart.*channel|orders by channel/i,{answer:'Orders by channel:',intent:'chart',
-   sql:'SELECT channel, COUNT(*) AS orders FROM orders GROUP BY channel ORDER BY orders DESC',
-   columns:['channel','orders'],rows:[['web',412],['mobile',356],['store',188],['partner',74]],
-   chart:{chart_type:'bar'}}],
- [/revenue by status/i,{answer:'Revenue by status:',intent:'table',
-   sql:'SELECT status, SUM(total_amount) AS revenue FROM orders GROUP BY status ORDER BY revenue DESC',
-   columns:['status','revenue'],rows:[['delivered',184250.5],['shipped',42180.0],['pending',12940.75],['cancelled',3120.0]],
-   chart:{chart_type:'pie'}}],
- [/top customers/i,{answer:'',intent:'sql_only',
-   sql:'SELECT c.name, SUM(o.total_amount) AS revenue\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nGROUP BY c.name\nORDER BY revenue DESC\nLIMIT 10',columns:[],rows:[]}],
-];
-function chart(rows){const max=Math.max(...rows.map(r=>+r[1]||0),1);
- return '<svg width="100%" height="'+(rows.length*26+10)+'">'+rows.map((d,i)=>
+const fmt=n=>typeof n==='number'?n.toLocaleString('en-IN',{maximumFractionDigits:2}):n;
+function group(rows,key,agg){const m={};rows.forEach(r=>{const k=r[key];m[k]=(m[k]||0)+agg(r)});
+ return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,Math.round(v*100)/100]);}
+function answer(q){
+ const s=q.toLowerCase();
+ const sqlOnly=/\bsql\b|query for/.test(s), chart=/chart|graph|plot|trend/.test(s);
+ const dim=/channel/.test(s)?'channel':/status/.test(s)?'status':/city|cities/.test(s)?'city':
+   /categor/.test(s)?'category':/month/.test(s)?'month':null;
+ const top=(s.match(/top\s+(\d+)/)||[])[1]|0||5;
+ let d=null;
+ if(/how many customers|count.*customers|total customers/.test(s))
+  d={a:'There are 200 customers.',sql:'SELECT COUNT(*) AS total FROM customers',c:['total'],r:[[200]]};
+ else if(/how many orders|count.*orders|total orders/.test(s))
+  d={a:'There are 1,030 orders.',sql:'SELECT COUNT(*) AS total FROM orders',c:['total'],r:[[1030]]};
+ else if(/average order|avg.*order|aov/.test(s)){const v=orders.reduce((a,o)=>a+o.total_amount,0)/orders.length;
+  d={a:'Average order value is ₹'+fmt(Math.round(v)),sql:'SELECT AVG(total_amount) AS avg_order_value FROM orders',c:['avg_order_value'],r:[[Math.round(v*100)/100]]};}
+ else if(/total revenue|revenue$|how much.*revenue/.test(s)&&!dim){const v=orders.filter(o=>o.status!=='cancelled').reduce((a,o)=>a+o.total_amount,0);
+  d={a:'Total revenue (excluding cancelled) is ₹'+fmt(v),sql:"SELECT SUM(total_amount) AS revenue FROM orders WHERE status <> 'cancelled'",c:['revenue'],r:[[v]]};}
+ else if(/top.*customers|best customers/.test(s)){const r=group(orders.filter(o=>o.status!=='cancelled'),'customer_id',o=>o.total_amount).slice(0,top).map(([id,v])=>['Customer '+id,v]);
+  d={a:'Top '+top+' customers by revenue:',sql:'SELECT c.name, SUM(o.total_amount) AS revenue\nFROM customers c JOIN orders o ON o.customer_id=c.id\nWHERE o.status <> \'cancelled\'\nGROUP BY c.name ORDER BY revenue DESC LIMIT '+top,c:['customer','revenue'],r,chart:chart};}
+ else if(/top.*products|best.*products/.test(s)){const r=group(items,'product',i=>i.amount*i.qty).slice(0,top);
+  d={a:'Top '+top+' products by sales:',sql:'SELECT p.name, SUM(oi.qty*oi.amount) AS sales\nFROM order_items oi JOIN products p ON p.name=oi.product\nGROUP BY p.name ORDER BY sales DESC LIMIT '+top,c:['product','sales'],r,chart:chart};}
+ else if(dim){const isRev=/revenue|sales|amount/.test(s);
+  const src=dim==='category'?items:orders;
+  const r=group(src,dim,x=>isRev?(dim==='category'?x.amount*x.qty:x.total_amount):1);
+  const label=isRev?'revenue':'orders';
+  d={a:(isRev?'Revenue':'Orders')+' by '+dim+': top is '+r[0][0]+' ('+fmt(r[0][1])+').',
+   sql:'SELECT '+dim+', '+(isRev?'SUM(total_amount)':'COUNT(*)')+' AS '+label+'\nFROM '+(dim==='category'?'order_items':'orders')+'\nGROUP BY '+dim+' ORDER BY '+label+' DESC',
+   c:[dim,label],r,chart:true};}
+ else if(/customers by city|which city/.test(s)){const r=group(customers,'city',()=>1);
+  d={a:'Customers by city: '+r[0][0]+' leads with '+r[0][1]+'.',sql:'SELECT city, COUNT(*) AS customers FROM customers GROUP BY city ORDER BY customers DESC',c:['city','customers'],r,chart:true};}
+ if(!d)return{a:'I can answer questions about customers, orders, revenue, products, channel, status, city, category and month — try one of the chips above, or rephrase with those words.',sql:'',c:[],r:[]};
+ d.intent=sqlOnly?'sql_only':(d.chart||chart)?'chart':'answer';
+ if(sqlOnly){d.a='Here is the SQL:';d.r=[];d.chart=false;}
+ return d;}
+function chartHtml(rows){const max=Math.max(...rows.map(r=>+r[1]||0),1);
+ return '<svg width="100%" height="'+(rows.length*26+10)+'">'+rows.slice(0,12).map((d,i)=>
   `<text x="0" y="${i*26+16}" fill="#e2e8f0" font-size="13">${esc(d[0])}</text>
    <rect x="160" y="${i*26+4}" width="${Math.max(2,d[1]/max*420)}" height="16" fill="#38bdf8" rx="3"/>
-   <text x="${168+d[1]/max*420}" y="${i*26+16}" fill="#94a3b8" font-size="13">${esc(d[1])}</text>`).join('')+'</svg>';}
-function ask(){const q=document.getElementById('q').value.trim();if(!q)return;
+   <text x="${168+d[1]/max*420}" y="${i*26+16}" fill="#94a3b8" font-size="13">${esc(fmt(d[1]))}</text>`).join('')+'</svg>';}
+const log=document.getElementById('log'),statusEl=document.getElementById('status');
+function run(kind){statusEl.textContent='Running '+kind+'…';
+ setTimeout(()=>{statusEl.textContent=kind+' done: 5 tables · 4 joins · 29 glossary terms · 3 examples (demo)';
+  log.innerHTML+=`<div class="msg">✅ <b>Run ${esc(kind)}</b> complete — metadata, profiling (distinct values, null %, PII tags) and glossary are ready. Ask a question below.</div>`;},500);}
+function ask(text){const q=(text||document.getElementById('q').value).trim();if(!q)return;
  log.innerHTML+=`<div class="msg q">${esc(q)}</div>`;document.getElementById('q').value='';
- const hit=ANSWERS.find(([re])=>re.test(q));
- const d=hit?hit[1]:{answer:'Demo mode knows a few sample questions — try one from the list above. '
-   +'The full app answers anything with a real LLM + your database.',intent:'clarify',sql:'',columns:[],rows:[]};
- let html=`<div class="msg"><div>${esc(d.answer)}</div>`;
- if(d.chart)html+=chart(d.rows);
- if(d.rows.length)html+='<table><tr>'+d.columns.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>'+
-  d.rows.map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</table>';
+ const d=answer(q);let html=`<div class="msg"><div>${esc(d.a)}</div>`;
+ if(d.chart&&d.r.length)html+=chartHtml(d.r);
+ if(d.r.length)html+='<table><tr>'+d.c.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>'+
+  d.r.slice(0,15).map(row=>'<tr>'+row.map(v=>`<td>${esc(fmt(v))}</td>`).join('')+'</tr>').join('')+'</table>';
  if(d.sql)html+=`<details open><summary class="meta">SQL (${esc(d.intent)})</summary><pre>${esc(d.sql)}</pre></details>`;
  log.innerHTML+=html+'</div>';window.scrollTo(0,document.body.scrollHeight);}
+const CHIPS=['How many customers?','Chart orders by channel','Revenue by status','Revenue by city',
+ 'Top 5 customers','Top 5 products','Average order value','Total revenue','Orders by month',
+ 'Give me SQL for top customers'];
+document.getElementById('chips').innerHTML=CHIPS.map(c=>`<span class="chip" onclick="ask('${c}')">${c}</span>`).join(' ');
 </script></body></html>
