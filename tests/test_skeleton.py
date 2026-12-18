@@ -13,7 +13,7 @@ ROOT = Path(__file__).parents[1]
 
 def test_config_loads_and_model_is_config_only():
     cfg = load_config(ROOT / "config" / "app.toml")
-    assert cfg.llm.model == "qwen2.5-coder:14b"
+    assert cfg.llm.model == "qwen2.5-coder:3b"
     os.environ["QM_LLM_MODEL"] = "qwen2.5-coder:7b"   # swap model: env/config only
     try:
         assert load_config(ROOT / "config" / "app.toml").llm.model == "qwen2.5-coder:7b"

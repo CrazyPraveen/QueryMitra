@@ -41,6 +41,7 @@ class AppConfig:
     rate_limit_per_minute: int = 120
     audit_log: bool = True
     finetune: dict = None  # raw [finetune] table; training script reads it
+    training_loop: dict = None  # raw [training_loop] table; retrain loop reads it
 
 
 def load_config(path: str | Path = "config/app.toml") -> AppConfig:
@@ -83,4 +84,5 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         rate_limit_per_minute=int(raw.get("security", {}).get("rate_limit_per_minute", 120)),
         audit_log=bool(raw.get("security", {}).get("audit_log", True)),
         finetune=dict(raw.get("finetune", {})),
+        training_loop=dict(raw.get("training_loop", {})),
     )

@@ -47,3 +47,12 @@ querymitra eval    # execution accuracy must beat the base model
 ```
 
 Keep the base model in config until the fine-tune wins on the golden set.
+
+## Continuous training (small model, one command)
+```bash
+make retrain                 # dataset version -> QLoRA -> eval gate -> promote/keep
+querymitra model-status      # versions + current
+querymitra model-rollback    # previous promoted version
+```
+Base model is `[finetune] base_model` in config (3B default, 7B stretch);
+thresholds/weights are `[training_loop]`. See MODEL_PLAN.md.
