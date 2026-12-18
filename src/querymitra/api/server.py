@@ -11,6 +11,8 @@ from querymitra.config import AppConfig
 from querymitra.domain.catalog import GlossaryTerm
 from querymitra.services import pipeline
 from querymitra.services.chat import ChatEngine
+from querymitra.services import drift as drift_svc
+from querymitra.services import router as router_svc
 from querymitra.services import security
 from querymitra.services.store import Store
 
@@ -28,7 +30,8 @@ class App:
                                        db_path)
         self.engine = ChatEngine(self.adapter, self.store,
                                  make_llm_provider(config.llm), config,
-                                 embedder=make_embedder(config))
+                                 embedder=make_embedder(config),
+                                 escalation_llm=router_svc.make_escalation_llm(config))
 
     def run(self, kind: str) -> dict:
         if kind == "metadata":
@@ -111,6 +114,13 @@ def make_handler(app: App):
                     self._send(app.store.audit())
                 elif self.path == "/api/history":
                     self._send(app.store.history())
+                elif self.path == "/api/metrics":
+                    self._send(app.store.load_metrics())
+                elif self.path == "/api/active-learning":
+                    self._send(app.store.active_learning_queue())
+                elif self.path == "/api/eval-report":
+                    from querymitra.services.eval import regression_report
+                    self._send(regression_report(app.store))
                 else:
                     self._send({"error": "not found"}, 404)
             except Exception as exc:
@@ -123,7 +133,29 @@ def make_handler(app: App):
                 if self.path.startswith("/api/run/"):
                     self._send(app.run(self.path.rsplit("/", 1)[-1]))
                 elif self.path == "/api/chat":
-                    self._send(app.engine.ask(self._body()["question"]))
+                    body = self._body()
+                    self._send(app.engine.ask(body["question"],
+                                              session_id=body.get("session_id", ""),
+                                              role=body.get("role")))
+                elif self.path == "/api/drift":
+                    self._send(drift_svc.check_drift(app.adapter, app.store, app.config))
+                elif self.path == "/api/active-learning/label":
+                    body = self._body()
+                    self._send(app.store.label_active_learning(
+                        int(body["id"]), body["label_sql"]))
+                elif self.path == "/api/voice":
+                    from querymitra.adapters.voice import make_voice
+                    stt, tts = make_voice(app.config)
+                    if stt is None:
+                        self._send({"error": "voice disabled in config [ai] voice_enabled"}, 400)
+                    else:
+                        body = self._body()
+                        text = stt.transcribe(body.get("text", "").encode(),
+                                              body.get("language", "en"))
+                        result = app.engine.ask(text, session_id=body.get("session_id", ""))
+                        result["spoken"] = tts.synthesise(
+                            result["answer"], body.get("language", "en")).decode()
+                        self._send(result)
                 elif self.path == "/api/feedback":
                     body = self._body()
                     app.store.add_feedback(body["question"], body.get("sql", ""), int(body["rating"]))

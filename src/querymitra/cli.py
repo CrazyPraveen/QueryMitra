@@ -12,7 +12,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
@@ -48,7 +48,7 @@ def main(argv=None) -> None:
         from querymitra.services.synthdata import generate_dataset
         print(json.dumps(generate_dataset(args.db, args.out_dir, args.seed), indent=2))
         return
-    if args.command in ("retrain", "model-status", "model-rollback"):
+    if args.command in ("retrain", "model-status", "model-rollback", "drift", "eval-report"):
         from querymitra.services import retrain as retrain_svc
         from querymitra.services.store import Store
         if args.command == "retrain":
@@ -78,8 +78,15 @@ def main(argv=None) -> None:
         print(json.dumps({"dataset": out, "rows": count,
                           **finetune.dataset_stats(out)}, indent=2))
     elif args.command == "eval":
-        from querymitra.services.eval import run_eval
-        print(json.dumps(run_eval(app), indent=2, default=str))
+        from querymitra.services.eval import grow_golden, run_eval
+        print(json.dumps(run_eval(app, grow_golden(app.store)), indent=2, default=str))
+    elif args.command == "drift":
+        from querymitra.services.drift import check_drift
+        print(json.dumps(check_drift(app.adapter, app.store, config),
+                         indent=2, default=str))
+    elif args.command == "eval-report":
+        from querymitra.services.eval import regression_report
+        print(json.dumps(regression_report(app.store), indent=2, default=str))
 
 
 if __name__ == "__main__":

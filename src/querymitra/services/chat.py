@@ -6,7 +6,8 @@ from dataclasses import asdict
 from querymitra.adapters.llm_common import SYSTEM_PROMPT
 from querymitra.config import AppConfig
 from querymitra.domain.models import Intent
-from querymitra.services import guardrails, retrieval
+from querymitra.services import (critic, entity_link, guardrails, insights,
+                                  metrics as metric_svc, planner, retrieval, router, tokens)
 
 INTENT_PATTERNS = [
     (Intent.SQL_ONLY, re.compile(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", re.I)),
@@ -26,12 +27,30 @@ def route_intent(question: str) -> Intent:
 
 
 class ChatEngine:
-    def __init__(self, adapter, store, llm, config: AppConfig, embedder=None):
+    def __init__(self, adapter, store, llm, config: AppConfig, embedder=None,
+                 escalation_llm=None):
         self.adapter, self.store, self.llm, self.config = adapter, store, llm, config
         self.embedder = embedder
+        self.escalation_llm = escalation_llm
 
-    def ask(self, question: str) -> dict:
+    def ask(self, question: str, session_id: str = "", role: str | None = None) -> dict:
         started = time.time()
+        cfg = self.config
+        role = role or str(cfg.ai_flag("default_role", "analyst"))
+        language = "en"
+        if cfg.ai_flag("multilingual", True):
+            question, language = entity_link.normalise_question(question)
+        followup = False
+        if session_id and cfg.ai_flag("conversation_memory", True):
+            question, followup = planner.resolve_followup(
+                question, self.store.conversation(session_id, limit=1))
+        cache_key = router.cache_key(question, getattr(self.adapter, "name", ""), role)
+        if cfg.ai_flag("semantic_cache", True) and not followup:
+            cached = self.store.cache_get(
+                cache_key, int(cfg.ai_flag("cache_ttl_seconds", 3600)))
+            if cached:
+                return {**cached, "cached": True,
+                        "latency_ms": round((time.time() - started) * 1000)}
         catalog = self.store.load_catalog()
         if catalog is None:
             return {"intent": "clarify", "answer": "No database catalog yet — run Run All first.",
@@ -45,11 +64,34 @@ class ChatEngine:
         tables = retrieval.link_schema(question, catalog, glossary, self.config.top_k_tables,
                                        embedder=self.embedder)
         grounded = retrieval.ground_values(question, tables)
+        entities = []
+        if cfg.ai_flag("entity_linking", True):
+            entities = entity_link.link_entities(question, tables, glossary)
+            known = {(g["table"], g["column"], g["value"]) for g in grounded}
+            grounded += [e for e in entities if e["table"]
+                         and (e["table"], e["column"], e["value"]) not in known]
+        matched_metrics = metric_svc.match_metrics(question, self.store.load_metrics()) \
+            if cfg.ai_flag("metrics", True) else []
+        plan = planner.plan_question(question, tables, matched_metrics) \
+            if cfg.ai_flag("planner", True) else None
         examples = retrieval.retrieve_examples(question, self.store.examples(),
                                                self.config.top_k_examples,
                                                embedder=self.embedder)
-        prompt = self._prompt(question, intent, tables, catalog, glossary, grounded,
-                              examples, getattr(self.adapter, 'dialect', 'ansi'))
+        sections = {
+            "schema": "SCHEMA:\n" + retrieval.schema_prompt(tables, catalog, glossary),
+            "glossary": ("GROUNDED VALUES: " + "; ".join(
+                f"{g['table']}.{g['column']} = '{g['value']}'" for g in grounded))
+                if grounded else "",
+            "metrics": metric_svc.metric_prompt(matched_metrics),
+            "examples": "\n\n".join(
+                f"EXAMPLE Q: {e['question']}\nEXAMPLE SQL: {e['sql']}"
+                for e in examples),
+            "history": planner.plan_prompt(plan) if plan else "",
+            "question": f"INTENT: {intent.value}\n"
+                        f"DIALECT: {getattr(self.adapter, 'dialect', 'ansi')}\n"
+                        f"QUESTION: {question}",
+        }
+        prompt, token_usage = tokens.TokenBudget(cfg).assemble(sections)
         result, error = None, None
         for _attempt in range(self.config.self_correction_retries + 1):
             try:
@@ -65,9 +107,36 @@ class ChatEngine:
             return self._finish(question, Intent.CLARIFY, None,
                                 f"I could not generate a valid query ({error}). "
                                 "Try rephrasing or naming the table.", [], [], None, [], started)
+        verdict = {"ok": True, "issues": [], "warnings": []}
+        if cfg.ai_flag("critic", True) and result.sql:
+            verdict = critic.verify_sql(result.sql, question, catalog, matched_metrics)
+            if not verdict["ok"]:
+                try:
+                    fixed = self.llm.generate_sql(
+                        SYSTEM_PROMPT, prompt + "\nCRITIC ISSUES: "
+                        + "; ".join(verdict["issues"]) + "\nReturn corrected JSON only.")
+                    fixed = self._with_sql(fixed, guardrails.validate_sql(fixed.sql))
+                    new_verdict = critic.verify_sql(fixed.sql, question, catalog,
+                                                    matched_metrics)
+                    if new_verdict["ok"] or len(new_verdict["issues"]) < len(verdict["issues"]):
+                        result, verdict = fixed, new_verdict
+                except Exception:
+                    pass
+        escalated = False
+        if self.escalation_llm is not None and router.should_escalate(
+                result.confidence, verdict["ok"], cfg):
+            try:
+                bigger = self.escalation_llm.generate_sql(SYSTEM_PROMPT, prompt)
+                bigger = self._with_sql(bigger, guardrails.validate_sql(bigger.sql))
+                if bigger.confidence >= result.confidence:
+                    result, escalated = bigger, True
+                    verdict = critic.verify_sql(result.sql, question, catalog,
+                                                matched_metrics)
+            except Exception:
+                pass
         if intent is not Intent.ANSWER:
             result = self._with_intent(result, intent)
-        warnings = guardrails.ocient_warnings(result.sql or "", catalog)
+        warnings = guardrails.ocient_warnings(result.sql or "", catalog) + verdict["warnings"]
         columns, rows = [], []
         if result.sql and result.intent is not Intent.SQL_ONLY:
             sql = guardrails.apply_limit(result.sql, self.config.row_limit,
@@ -85,14 +154,46 @@ class ChatEngine:
                     sql, self.config.row_limit, self.config.query_timeout_seconds)
                 result = corrected
         answer = self._answer(result, columns, rows)
-        chart = asdict(result.chart) if result.chart else self._auto_chart(result, columns, rows)
+        rows = [list(r) for r in rows]
+        masked = []
+        if cfg.ai_flag("privacy_masking", True):
+            rows, masked = critic.mask_rows(columns, rows, role, catalog)
+            if masked:
+                warnings.append(f"PII masked for role '{role}': {', '.join(masked)}")
+        chart = asdict(result.chart) if result.chart else None
+        if cfg.ai_flag("chart_recommender", True):
+            chart = insights.recommend_chart(columns, rows, result.intent.value,
+                                             question) or chart
+        chart = chart or self._auto_chart(result, columns, rows)
         if chart and chart.get("chart_type") == "bar" and columns and any(
                 w in columns[0].lower() for w in ("date", "ts", "time", "month", "day", "year")):
             chart["chart_type"] = "line"
-        return self._finish(question, result.intent, result.sql, answer, columns,
-                            [list(r) for r in rows], chart, warnings, started,
-                            explanation=result.explanation, confidence=result.confidence,
-                            assumptions=result.assumptions)
+        narration = insights.narrate(columns, rows, result.intent.value) \
+            if cfg.ai_flag("insights", True) else {"insights": [], "followups": []}
+        threshold = float(cfg.ai_flag("confidence_threshold", 0.55))
+        queued = None
+        if cfg.ai_flag("active_learning", True) and result.confidence < threshold:
+            queued = self.store.queue_active_learning(
+                question, result.sql, result.confidence,
+                "low confidence" + ("" if verdict["ok"] else "; critic: "
+                                    + "; ".join(verdict["issues"])))
+        out = self._finish(question, result.intent, result.sql, answer, columns,
+                           rows, chart, warnings, started,
+                           explanation=result.explanation,
+                           confidence=result.confidence,
+                           assumptions=result.assumptions,
+                           insights=narration["insights"],
+                           followups=narration["followups"],
+                           plan=plan, critic=verdict, entities=entities,
+                           metrics=[m["name"] for m in matched_metrics],
+                           language=language, followup=followup,
+                           escalated=escalated, active_learning_id=queued,
+                           masked_columns=masked, token_usage=token_usage)
+        if session_id and cfg.ai_flag("conversation_memory", True):
+            self.store.add_turn(session_id, question, result.sql, answer)
+        if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:
+            self.store.cache_put(cache_key, question, out)
+        return out
 
     # --- helpers ---
     @staticmethod

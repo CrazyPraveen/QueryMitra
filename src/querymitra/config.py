@@ -42,6 +42,10 @@ class AppConfig:
     audit_log: bool = True
     finetune: dict = None  # raw [finetune] table; training script reads it
     training_loop: dict = None  # raw [training_loop] table; retrain loop reads it
+    ai: dict = None  # raw [ai] table; enhancement layers read it
+
+    def ai_flag(self, name: str, default=True):
+        return (self.ai or {}).get(name, default)
 
 
 def load_config(path: str | Path = "config/app.toml") -> AppConfig:
@@ -85,4 +89,5 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         audit_log=bool(raw.get("security", {}).get("audit_log", True)),
         finetune=dict(raw.get("finetune", {})),
         training_loop=dict(raw.get("training_loop", {})),
+        ai=dict(raw.get("ai", {})),
     )
