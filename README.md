@@ -192,6 +192,16 @@ Run All when tables/columns were removed.
 
 Stdlib HTTP server by default; `pip install querymitra[api]` for FastAPI.
 
+## Future layers (v1.2, [future] config)
+Provenance on every answer, calibrated confidence with abstention, AST-style
+SQL verification, labelled forecasts, proactive anomaly alerts
+(`querymitra watch-anomalies`, `/api/alerts`), optional differential privacy,
+prompt-injection/feedback-poisoning defence, per-query cost/carbon estimates,
+offline template mode, canary rollout (`canary_percent`, rollback = 0),
+fairness warnings, Tamil/accessible UI, and an MCP stdio server
+(`querymitra mcp`) exposing ask/run_metadata/glossary/metrics tools.
+See FUTURE.md for what is done vs truly future.
+
 ## License
 
 Apache-2.0. See `LICENSE`.

@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.2.0 — FUTURE.md layers feasible now ([future] config)
+- **Provenance** on every answer: source tables/columns, SQL, model/provider,
+  catalog version, row count, timestamp (API + UI details).
+- **Calibrated confidence + abstention**: model+critic+scope+execution+
+  grounding signals blended; below `abstain_threshold` -> clarify, never guess.
+- **Formal-ish SQL verification**: qualified columns exist, join keys are
+  known catalog joins/PK-shaped, aggregation shape, exact metric-definition reuse.
+- **Forecast/causal basics**: labelled linear+moving-average forecast, period
+  comparison, anomaly explanation (correlation, not proven causation).
+- **Proactive anomaly watcher**: `querymitra watch-anomalies`,
+  `POST /api/anomaly-check`, `GET /api/alerts` (baseline in store).
+- **Differential privacy** (opt-in): Laplace noise (epsilon) on aggregates +
+  small-cell suppression.
+- **Injection/poisoning defence**: retrieved examples/values sanitised and
+  wrapped as untrusted data; feedback rate/duplicate/contradiction checks
+  quarantine poisoned feedback; red-team question set in code/tests.
+- **Cost/carbon accounting**: per-query tokens/rows/latency + rough CO2
+  estimate with budget alerts.
+- **Offline/degraded mode**: LLM unreachable -> deterministic template answers
+  with banner; metadata questions answered from cached catalog.
+- **Canary rollout**: deterministic session bucketing by `canary_percent`,
+  `querymitra canary`, `GET /api/canary`; rollback = percent 0.
+- **Accessibility + i18n**: ARIA labels/live regions, keyboard-friendly UI,
+  Tamil UI toggle.
+- **MCP server**: `querymitra mcp` stdio JSON-RPC exposing ask/run_metadata/
+  run_all/glossary/metrics/catalog/anomaly_check tools.
+- **Bias/fairness check**: warnings on sensitive-attribute grouping/filtering
+  without stated justification.
+
 ## Unreleased — scope guard, question log, live results, huge-table guards, selftest
 - **Scope guard before any DB/LLM work** (`[scope]` config): greetings,
   weather/news/general-knowledge/unrelated-coding and other out-of-scope

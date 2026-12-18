@@ -68,3 +68,25 @@ unmaintained adapters; eval sets that stop representing real questions.
 Config-only everything; ports/adapters; semantic layer as source of truth;
 verified pairs as compounding asset; eval gates; provenance/audit from day 1;
 open formats (SQL, JSONL, OSI semantic models); no hardcoding; tests in repo.
+
+
+## Status (v1.2) — done now vs truly future
+- [x] Provenance for every number (tables/columns/SQL/model/catalog version)
+- [x] Calibrated confidence + abstention
+- [x] Formal-ish SQL verification (AST checks; not a proof of intent)
+- [x] Forecasting + period comparison + anomaly explanation (labelled estimates)
+- [x] Proactive anomaly watcher + alert entries
+- [x] Differential privacy (opt-in epsilon) + small-cell suppression
+- [x] Injection/poisoning defence + red-team set
+- [x] Cost/carbon accounting + budget alerts
+- [x] Offline/degraded mode (templates + cached catalog)
+- [x] Canary deploys of model/prompt/config + instant rollback
+- [x] Accessibility (ARIA/keyboard) + Tamil UI toggle
+- [x] MCP server (stdio JSON-RPC tools)
+- [x] Bias/fairness checks on answers
+- [ ] Voice-first/AR/ambient interfaces, sign language
+- [ ] Multi-agent debate ensembles, program synthesis, true causal inference
+- [ ] Streaming/lakehouse/graph/multimodal unified querying, data mesh
+- [ ] Federated/continual learning, neuromorphic inference
+- [ ] Homomorphic/secure-enclave execution, quantum-ready crypto
+- [ ] Long-horizon autonomous analysis with human checkpoints

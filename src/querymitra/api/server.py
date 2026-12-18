@@ -106,12 +106,14 @@ def make_handler(app: App):
             if not security.check_api_key(app.config.api_key,
                                           security.extract_api_key(self.headers)):
                 status = 401
-                self._send({"error": "unauthorized"}, 401)
             elif not limiter.allow(client):
                 status = 429
-                self._send({"error": "rate limit exceeded"}, 429)
-            if app.config.audit_log:
+            if app.config.audit_log:  # audit BEFORE responding (no race)
                 app.store.add_audit(client, f"{self.command} {self.path}", status)
+            if status == 401:
+                self._send({"error": "unauthorized"}, 401)
+            elif status == 429:
+                self._send({"error": "rate limit exceeded"}, 429)
             return status == 200
 
         def _body(self) -> dict:
@@ -144,6 +146,21 @@ def make_handler(app: App):
                     self._send(app.store.active_learning_queue())
                 elif self.path == "/api/history/candidates":
                     self._send(app.store.history_candidates())
+                elif self.path == "/api/saved-questions":
+                    self._send(app.store.saved_questions())
+                elif self.path == "/api/digest":
+                    from querymitra.services.audit import report_digest
+                    self._send(report_digest(app.store, app.config))
+                elif self.path == "/api/glossary/conflicts":
+                    from querymitra.services.audit import synonym_conflicts
+                    self._send(synonym_conflicts(app.store.load_glossary(),
+                                                 app.store.load_metrics()))
+                elif self.path == "/api/osi":
+                    from querymitra.services.audit import export_osi_yaml
+                    self._send(export_osi_yaml(app.store.load_catalog(),
+                                               app.store.load_glossary(),
+                                               app.store.load_metrics()).encode(),
+                               content_type="text/yaml")
                 elif self.path == "/api/alerts":
                     self._send(app.store.alerts())
                 elif self.path.startswith("/api/canary"):
@@ -214,6 +231,15 @@ def make_handler(app: App):
                         result["spoken"] = tts.synthesise(
                             result["answer"], body.get("language", "en")).decode()
                         self._send(result)
+                elif self.path == "/api/saved-questions":
+                    body = self._body()
+                    self._send(app.store.save_question(
+                        body.get("name", body["question"][:60]),
+                        body["question"], body.get("sql", "")))
+                elif self.path == "/api/osi/import":
+                    from querymitra.services.audit import import_osi_yaml
+                    body = self._body()
+                    self._send(import_osi_yaml(body.get("yaml", "")))
                 elif self.path == "/api/feedback":
                     body = self._body()
                     verdict = {"ok": True, "flags": []}
