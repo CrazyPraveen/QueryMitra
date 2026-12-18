@@ -1,0 +1,121 @@
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _oa_helpers import env, raises, run_tests
+from ocientai.adapters import http_llm
+from ocientai.adapters.llm_common import SYSTEM_PROMPT, parse_structured
+from ocientai.adapters.mock_llm import MockLlmProvider
+from ocientai.config import LlmConfig
+from ocientai.domain.models import Intent
+
+CFG = LlmConfig("ollama", "http://localhost:11434", "m:3b", 0.0, 128, 5,
+                True, "r:3b")
+SCHEMA = ("SCHEMA:\nTABLE customers (customer_id INTEGER PK; city TEXT)\n"
+          "TABLE orders (order_id INTEGER PK; status TEXT; total_amount REAL)\n")
+
+
+def test_parse_structured_valid_and_embedded_json():
+    result = parse_structured(json.dumps({
+        "intent": "answer", "sql": "SELECT COUNT(*) FROM customers",
+        "explanation": "count", "assumptions": ["a"], "chart": None,
+        "confidence": 0.9}))
+    assert result.intent is Intent.ANSWER and result.confidence == 0.9
+    fenced = parse_structured("Here you go:\n```json\n" + json.dumps({
+        "intent": "chart", "sql": "SELECT status, COUNT(*) FROM orders",
+        "explanation": "", "chart": {"chart_type": "bar", "x": "status",
+                                     "y": "total", "title": "t"},
+        "confidence": 0.7}) + "\n```")
+    assert fenced.intent is Intent.CHART and fenced.chart.x == "status"
+    minimal = parse_structured('{"sql": "SELECT 1"}')
+    assert minimal.intent is Intent.ANSWER and minimal.confidence == 0.5
+
+
+def test_parse_structured_rejects_garbage_and_writes():
+    with raises(ValueError, "did not return JSON"):
+        parse_structured("no json at all")
+    with raises((ValueError, json.JSONDecodeError)):
+        parse_structured("{not json}")
+    with raises(ValueError, "read-only"):
+        parse_structured('{"intent": "answer", "sql": "DELETE FROM orders",'
+                         ' "confidence": 0.9}')
+    with raises(ValueError):
+        parse_structured('{"intent": "bogus", "sql": "SELECT 1"}')
+    assert "JSON" in SYSTEM_PROMPT and "SELECT" in SYSTEM_PROMPT
+
+
+def test_mock_llm_intents_and_shapes():
+    mock = MockLlmProvider()
+    count = mock.generate_sql("sys", SCHEMA + "\nQUESTION: how many customers?")
+    assert count.sql == "SELECT COUNT(*) AS total FROM customers"
+    grouped = mock.generate_sql("sys", SCHEMA + "\nQUESTION: orders revenue by status")
+    assert "SUM(total_amount)" in grouped.sql and "GROUP BY status" in grouped.sql
+    chart = mock.generate_sql("sys", SCHEMA + "\nQUESTION: chart orders by status")
+    assert chart.intent is Intent.CHART and chart.chart is not None
+    sql_only = mock.generate_sql(
+        "sys", SCHEMA + "\nQUESTION: give me sql for how many orders")
+    assert sql_only.intent is Intent.SQL_ONLY
+    clarify = mock.generate_sql("sys", "QUESTION: how many customers?")
+    assert clarify.intent is Intent.CLARIFY and clarify.sql is None
+    listing = mock.generate_sql("sys", SCHEMA + "\nQUESTION: show customers")
+    assert listing.sql.startswith("SELECT customer_id")
+
+
+def test_ollama_provider_payload_and_parse(monkeypatch=None):
+    calls = {}
+    original = http_llm._post
+    def fake_post(url, payload, timeout, headers=None):
+        calls.update(url=url, payload=payload, timeout=timeout)
+        return {"message": {"content": json.dumps({
+            "intent": "answer", "sql": "SELECT 1", "explanation": "one",
+            "confidence": 0.8})}}
+    http_llm._post = fake_post
+    try:
+        provider = http_llm.OllamaProvider(CFG)
+        result = provider.generate_sql("sys", "user")
+        assert result.sql == "SELECT 1"
+        assert calls["url"].endswith("/api/chat")
+        assert calls["payload"]["model"] == "m:3b"
+        assert calls["payload"]["format"] == "json"  # structured output
+        http_llm._post = lambda *a, **k: {"message": {"content": "  hi  "}}
+        assert provider.generate_text("sys", "user") == "hi"
+    finally:
+        http_llm._post = original
+
+
+def test_openai_compatible_provider_and_auth_header():
+    calls = {}
+    original = http_llm._post
+    def fake_post(url, payload, timeout, headers=None):
+        calls.update(url=url, payload=payload, headers=headers)
+        return {"choices": [{"message": {"content": json.dumps({
+            "intent": "answer", "sql": "SELECT 2", "confidence": 0.7})}}]}
+    http_llm._post = fake_post
+    try:
+        cfg = LlmConfig("openai_compatible", "http://localhost:8000", "m",
+                        0.0, 64, 5, True, "r")
+        provider = http_llm.OpenAiCompatibleProvider(cfg)
+        with env(OA_LLM_API_KEY="sekret"):
+            assert provider.generate_sql("s", "u").sql == "SELECT 2"
+        assert calls["url"].endswith("/v1/chat/completions")
+        assert calls["headers"]["Authorization"] == "Bearer sekret"
+        assert calls["payload"]["response_format"] == {"type": "json_object"}
+        with env(OA_LLM_API_KEY=None):
+            provider.generate_sql("s", "u")
+        assert "Authorization" not in calls["headers"]
+    finally:
+        http_llm._post = original
+
+
+def test_make_llm_provider_factory():
+    for provider, cls in (("ollama", http_llm.OllamaProvider),
+                          ("openai_compatible", http_llm.OpenAiCompatibleProvider),
+                          ("vllm", http_llm.OpenAiCompatibleProvider),
+                          ("mock", MockLlmProvider)):
+        cfg = LlmConfig(provider, "u", "m", 0.0, 1, 1, True, "r")
+        assert isinstance(http_llm.make_llm_provider(cfg), cls)
+    with raises(KeyError):
+        http_llm.make_llm_provider(LlmConfig("bogus", "u", "m", 0, 1, 1, True, "r"))
+
+
+if __name__ == "__main__":
+    run_tests(globals())
