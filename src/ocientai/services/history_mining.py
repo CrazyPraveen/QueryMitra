@@ -148,7 +148,7 @@ def mine_history(adapter, store, config, llm=None, rows: list[dict] | None = Non
     ranked.sort(key=lambda e: -e["score"])
 
     existing = {structure_key(e["sql"]) for e in store.examples()}
-    queued, candidates = 0, []
+    queued, auto_approved, candidates = 0, 0, []
     for entry in ranked[:max_candidates]:
         key = structure_key(entry["sql"])
         if key in existing:
@@ -161,14 +161,19 @@ def mine_history(adapter, store, config, llm=None, rows: list[dict] | None = Non
         if candidate_id is None:
             continue  # already queued/decided in an earlier run
         queued += 1
+        threshold = float(settings.get("auto_approve_threshold", 0) or 0)
+        auto = bool(settings.get("auto_approve", False)) or (
+            threshold > 0 and entry["score"] >= threshold)
         candidates.append({"id": candidate_id, "question": question,
                            "sql": entry["sql"], "tables": tables,
-                           "frequency": entry["frequency"], "score": entry["score"]})
-        if settings.get("auto_approve", False):
+                           "frequency": entry["frequency"], "score": entry["score"],
+                           "auto_approved": auto})
+        if auto:
             store.decide_history_candidate(candidate_id, approve=True)
+            auto_approved += 1
     store.log_run("history_mining", "ok",
                   f"{len(rows)} fetched, {kept} candidates, {queued} queued")
     return {"enabled": True, "fetched": len(rows), "kept": kept,
             "structures": len(structures), "queued": queued,
-            "auto_approved": bool(settings.get("auto_approve", False)),
+            "auto_approved": auto_approved,
             "candidates": candidates}

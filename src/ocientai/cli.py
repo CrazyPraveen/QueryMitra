@@ -15,7 +15,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ocientai")
     parser.add_argument("--config", default=env_get("CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject", "selftest", "question-analytics", "watch-anomalies", "canary", "mcp", "digest", "saved-questions", "osi-export", "hard-examples"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject", "selftest", "question-analytics", "watch-anomalies", "canary", "mcp", "digest", "saved-questions", "osi-export", "hard-examples", "bench", "backup", "restore", "schedule"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
@@ -41,6 +41,15 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "serve":
             p.add_argument("--host", default=None)
             p.add_argument("--port", type=int, default=None)
+        if name == "bench":
+            p.add_argument("--repeats", type=int, default=3)
+            p.add_argument("--no-profile", action="store_true")
+        if name in ("backup", "restore"):
+            p.add_argument("--out", default="data/ocientai-backup.db")
+            p.add_argument("--from", dest="source", default="data/ocientai-backup.db")
+        if name == "schedule":
+            p.add_argument("--run-due", action="store_true",
+                           help="run jobs due now (for system cron) instead of listing")
     refresh = sub.add_parser("refresh")
     refresh.add_argument("scope", choices=["table", "column", "values"])
     refresh.add_argument("table")
@@ -90,6 +99,27 @@ def main(argv=None) -> None:
                              else registry.data, indent=2, default=str))
         return
     app = App(config, args.db, args.adapter)
+    if args.command == "bench":
+        from ocientai.services.bench import run_bench
+        print(json.dumps(run_bench(app, repeats=args.repeats,
+                                   profile=not args.no_profile),
+                         indent=2, default=str))
+        return
+    if args.command == "backup":
+        print(json.dumps(app.store.backup(args.out), indent=2))
+        return
+    if args.command == "restore":
+        print(json.dumps(app.store.restore(args.source), indent=2))
+        return
+    if args.command == "schedule":
+        from ocientai.services.automation import build_scheduler
+        scheduler = build_scheduler(app)
+        if args.run_due:
+            print(json.dumps(scheduler.run_due(), indent=2, default=str))
+        else:
+            print(json.dumps({name: expr for name, (expr, _fn)
+                              in scheduler.jobs.items()}, indent=2))
+        return
     if args.command == "mcp":
         from ocientai.mcp_server import serve_stdio
         serve_stdio(app)

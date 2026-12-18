@@ -1,8 +1,10 @@
 """HTTP API (stdlib) + static frontend. FastAPI variant in fastapi_app.py."""
 import json
+import threading
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from ocientai.adapters.embeddings import make_embedder
 from ocientai.adapters.factory import make_db_adapter
@@ -31,10 +33,70 @@ class App:
         # an explicit local db path implies sqlite unless an adapter is named
         self.adapter = make_db_adapter(adapter_name or ("sqlite" if db_path else config.default_adapter),
                                        db_path)
+        from ocientai.adapters.pool import pooled_adapter
+        self.adapter = pooled_adapter(
+            self.adapter, int(config.perf_flag("pool_size", 4)),
+            float(config.perf_flag("pool_timeout_seconds", 10)))
+        embedder = make_embedder(config)
+        if embedder is not None:
+            embedder.batch_size = int(config.perf_flag("embedding_batch_size", 64))
         self.engine = ChatEngine(self.adapter, self.store,
                                  make_llm_provider(config.llm), config,
-                                 embedder=make_embedder(config),
+                                 embedder=embedder,
                                  escalation_llm=router_svc.make_escalation_llm(config))
+        # bounded chat concurrency: backpressure instead of thread pile-up
+        self._chat_slots = threading.BoundedSemaphore(
+            max(1, int(config.perf_flag("max_concurrent_questions", 8))))
+        self.scheduler = None
+        if config.perf_flag("prewarm", True):
+            log.info("prewarm %s", self.store.prewarm())
+
+    def chat(self, question: str, session_id: str = "", role=None,
+             page: int | None = None, page_size: int | None = None) -> dict:
+        with self._chat_slots:
+            result = self.engine.ask(question, session_id=session_id, role=role)
+        if page is not None and result.get("rows") is not None:
+            from ocientai.services.export import paginate
+            paged = paginate(result["rows"], page,
+                             page_size or int(self.config.perf_flag("page_size", 100)))
+            result = {**result, "rows": paged["rows"],
+                      "pagination": {k: v for k, v in paged.items() if k != "rows"}}
+        return result
+
+    def health(self) -> dict:
+        return {"status": "ok", "adapter": self.adapter.name,
+                "llm_provider": self.config.llm.provider,
+                "llm_model": self.config.llm.model}
+
+    def readiness(self) -> dict:
+        checks = {}
+        try:
+            self.store.conn.execute("SELECT 1").fetchone()
+            checks["store"] = True
+        except Exception:
+            checks["store"] = False
+        catalog = self.store.load_catalog()
+        checks["catalog"] = bool(catalog and catalog.tables)
+        checks["adapter"] = bool(getattr(self.adapter, "name", ""))
+        return {"ready": all(checks.values()), "checks": checks,
+                "catalog_version": self.store.catalog_version()}
+
+    def export_rows(self, body: dict):
+        """(columns, rows, format) for streaming export; SQL is validated
+        read-only and row-capped, or a question is answered first."""
+        fmt = body.get("format", "csv")
+        limit = int(self.config.perf_flag("export_row_limit", 100000))
+        if body.get("sql"):
+            from ocientai.services import guardrails
+            sql = guardrails.apply_limit(
+                guardrails.validate_sql(body["sql"]), limit,
+                getattr(self.adapter, "dialect", "ansi"))
+            columns, rows = self.adapter.execute_readonly(
+                sql, limit, self.config.query_timeout_seconds)
+            return columns, [list(r) for r in rows], fmt
+        result = self.chat(body["question"], session_id=body.get("session_id", ""),
+                           role=body.get("role"))
+        return result.get("columns", []), result.get("rows", []), fmt
 
     def run(self, kind: str) -> dict:
         if kind == "metadata":
@@ -102,7 +164,9 @@ def make_handler(app: App):
 
         def _gate(self) -> bool:
             """Auth + rate limit + audit for /api/* (health stays public)."""
-            if not self.path.startswith("/api/") or self.path == "/api/health":
+            path = urlparse(self.path).path
+            if path in ("/api/health", "/api/ready", "/metrics") or \
+                    not path.startswith("/api/"):
                 return True
             client = self.client_address[0]
             status = 200
@@ -126,13 +190,19 @@ def make_handler(app: App):
         def do_GET(self):
             if not self._gate():
                 return
+            self.path = urlparse(self.path).path
             try:
                 if self.path in ("/", "/index.html"):
                     self._send(STATIC.read_bytes(), content_type="text/html")
                 elif self.path == "/api/health":
-                    self._send({"status": "ok", "adapter": app.adapter.name,
-                                "llm_provider": app.config.llm.provider,
-                                "llm_model": app.config.llm.model})
+                    self._send(app.health())
+                elif self.path == "/api/ready":
+                    ready = app.readiness()
+                    self._send(ready, 200 if ready["ready"] else 503)
+                elif self.path == "/metrics":
+                    from ocientai.services.automation import prometheus_metrics
+                    self._send(prometheus_metrics(app.store, app.adapter.name).encode(),
+                               content_type="text/plain; version=0.0.4")
                 elif self.path == "/api/catalog":
                     self._send(app.catalog())
                 elif self.path == "/api/glossary":
@@ -187,9 +257,15 @@ def make_handler(app: App):
                     self._send(app.run(self.path.rsplit("/", 1)[-1]))
                 elif self.path == "/api/chat":
                     body = self._body()
-                    self._send(app.engine.ask(body["question"],
-                                              session_id=body.get("session_id", ""),
-                                              role=body.get("role")))
+                    self._send(app.chat(body["question"],
+                                        session_id=body.get("session_id", ""),
+                                        role=body.get("role"),
+                                        page=body.get("page"),
+                                        page_size=body.get("page_size")))
+                elif self.path == "/api/chat/stream":
+                    self._chat_stream(self._body())
+                elif self.path == "/api/export":
+                    self._export(self._body())
                 elif self.path.startswith("/api/refresh/"):
                     parts = [p for p in self.path.split("/") if p][2:]
                     # /api/refresh/table/{t} | /column/{t}/{c} | /values/{t}[/{c}]
@@ -262,6 +338,41 @@ def make_handler(app: App):
                 log.exception("request failed: %s %s", self.command, self.path)
                 self._send(error_payload(exc), 500)
 
+        def _chat_stream(self, body: dict):
+            """Server-Sent Events: status -> result -> done."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+
+            def emit(event, payload):
+                self.wfile.write(f"event: {event}\n".encode())
+                self.wfile.write(b"data: " + json.dumps(
+                    payload, default=str).encode() + b"\n\n")
+                self.wfile.flush()
+            emit("status", {"stage": "thinking"})
+            try:
+                result = app.chat(body["question"],
+                                  session_id=body.get("session_id", ""),
+                                  role=body.get("role"))
+                emit("result", result)
+            except Exception as exc:
+                emit("error", error_payload(exc))
+            emit("done", {})
+
+        def _export(self, body: dict):
+            from ocientai.services.export import EXPORTERS
+            columns, rows, fmt = app.export_rows(body)
+            exporter, content_type = EXPORTERS.get(fmt, EXPORTERS["csv"])
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="ocientai-export.{fmt}"')
+            self.end_headers()  # no Content-Length: streamed chunk by chunk
+            for chunk in exporter(columns, rows):
+                self.wfile.write(chunk.encode())
+                self.wfile.flush()
+
         def do_PUT(self):
             if not self._gate():
                 return
@@ -280,7 +391,11 @@ def make_handler(app: App):
 def serve(config: AppConfig, db_path: str | None, host: str, port: int,
           adapter_name: str | None = None) -> None:
     app = App(config, db_path, adapter_name)
+    if config.automation_flag("scheduler_enabled", False):
+        from ocientai.services.automation import build_scheduler
+        app.scheduler = build_scheduler(app).start()
     server = ThreadingHTTPServer((host, port), make_handler(app))
+    server.daemon_threads = True
     print(f"OcientAI on http://{host}:{port} (adapter={app.adapter.name}, "
           f"llm={config.llm.provider}/{config.llm.model})")
     server.serve_forever()

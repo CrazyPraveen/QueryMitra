@@ -63,6 +63,9 @@ def check_drift(adapter, store, config, auto_update: bool = True) -> dict:
                     pipeline.refresh_column(adapter, store, config, tname, cname)
                     refreshed["columns"].append(qualified)
             result.update(updated=True, mode="granular", refreshed=refreshed)
+        if config.automation_flag("auto_glossary_on_drift", True):
+            terms = pipeline.run_glossary(store, adapter=adapter, config=config)
+            result["glossary_refreshed"] = len(terms)
         store.log_run("drift", "updated", str({k: v for k, v in diff.items() if v})[:500])
     else:
         store.log_run("drift", "clean" if not diff["changed"] else "detected")
