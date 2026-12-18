@@ -48,5 +48,41 @@ def run_eval(app, golden: list[dict] | None = None) -> dict:
         except Exception as exc:
             results.append({"question": case["question"], "correct": False, "error": str(exc)})
     passed = sum(r["correct"] for r in results)
-    return {"execution_accuracy": round(passed / max(len(results), 1), 3),
+    report = {"execution_accuracy": round(passed / max(len(results), 1), 3),
             "passed": passed, "total": len(results), "results": results}
+    store = getattr(app, "store", None)
+    if store is not None:
+        model = getattr(getattr(app, "config", None), "llm", None)
+        store.record_eval(getattr(model, "model", "unknown"), report)
+    return report
+
+
+def grow_golden(store, base: list[dict] | None = None) -> list[dict]:
+    """Layer 14: golden set auto-grown from approved/feedback queries."""
+    golden = list(base or GOLDEN)
+    seen = {g["question"].lower() for g in golden}
+    for example in store.examples():
+        if example["question"].lower() not in seen and example["sql"]:
+            golden.append({"question": example["question"],
+                           "gold_sql": example["sql"]})
+            seen.add(example["question"].lower())
+    return golden
+
+
+def regression_report(store) -> dict:
+    """Per-model eval history + latest-vs-previous delta (regression gate)."""
+    history = store.eval_history()
+    by_model: dict[str, list] = {}
+    for run in history:
+        by_model.setdefault(run["model"], []).append(run)
+    summary = {}
+    for model, runs in by_model.items():
+        latest = runs[0]
+        previous = runs[1] if len(runs) > 1 else None
+        summary[model] = {
+            "runs": len(runs), "latest_accuracy": latest["accuracy"],
+            "delta_vs_previous": (round(latest["accuracy"] - previous["accuracy"], 3)
+                                  if previous else None),
+            "regression": bool(previous and latest["accuracy"] < previous["accuracy"]),
+        }
+    return {"models": summary, "total_runs": len(history)}

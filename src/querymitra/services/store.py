@@ -13,6 +13,12 @@ CREATE TABLE IF NOT EXISTS examples (id INTEGER PRIMARY KEY, question TEXT, sql 
 CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, question TEXT, intent TEXT, sql TEXT, answer TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, rating INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, kind TEXT, status TEXT, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS metrics (name TEXT PRIMARY KEY, payload TEXT, source TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY, session_id TEXT, question TEXT, sql TEXT, answer TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS active_learning (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, confidence REAL, reason TEXT, status TEXT DEFAULT 'pending', label_sql TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS semantic_cache (key TEXT PRIMARY KEY, question TEXT, payload TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS eval_runs (id INTEGER PRIMARY KEY, model TEXT, accuracy REAL, passed INTEGER, total INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
@@ -119,3 +125,105 @@ class Store:
         cols = ["question", "sql", "rating"]
         return [dict(zip(cols, r)) for r in self.conn.execute(
             "SELECT question, sql, rating FROM feedback ORDER BY id")]
+
+
+    # --- layer 3: semantic metrics (human definitions win) ---
+    def save_metrics(self, metrics: list[dict]) -> None:
+        for m in metrics:
+            existing = self.conn.execute(
+                "SELECT source FROM metrics WHERE name=?", (m["name"],)).fetchone()
+            if existing and existing[0] == "human" and m.get("source") == "auto":
+                continue
+            self.conn.execute(
+                "INSERT OR REPLACE INTO metrics (name, payload, source) VALUES (?,?,?)",
+                (m["name"], json.dumps(m), m.get("source", "auto")))
+        self.conn.commit()
+
+    def load_metrics(self) -> list[dict]:
+        return [json.loads(r[0]) for r in
+                self.conn.execute("SELECT payload FROM metrics ORDER BY name")]
+
+    def upsert_metric(self, metric: dict) -> dict:
+        metric = {**metric, "source": "human"}
+        self.save_metrics([metric])
+        return metric
+
+    # --- layer 7: conversation memory + preferences ---
+    def add_turn(self, session_id: str, question: str, sql, answer: str) -> None:
+        if not session_id:
+            return
+        self.conn.execute(
+            "INSERT INTO conversations (session_id, question, sql, answer) VALUES (?,?,?,?)",
+            (session_id, question, sql, answer))
+        self.conn.commit()
+
+    def conversation(self, session_id: str, limit: int = 10) -> list[dict]:
+        cols = ["question", "sql", "answer", "created_at"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT question, sql, answer, created_at FROM conversations "
+            "WHERE session_id=? ORDER BY id DESC LIMIT ?", (session_id, limit))]
+
+    def set_preference(self, key: str, value: str) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO preferences VALUES (?,?)", (key, value))
+        self.conn.commit()
+
+    def get_preference(self, key: str, default=None):
+        row = self.conn.execute("SELECT value FROM preferences WHERE key=?", (key,)).fetchone()
+        return row[0] if row else default
+
+    # --- layer 8: active learning queue ---
+    def queue_active_learning(self, question: str, sql, confidence: float, reason: str) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO active_learning (question, sql, confidence, reason) VALUES (?,?,?,?)",
+            (question, sql, confidence, reason))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def active_learning_queue(self, status: str = "pending") -> list[dict]:
+        cols = ["id", "question", "sql", "confidence", "reason", "status", "label_sql"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, question, sql, confidence, reason, status, label_sql "
+            "FROM active_learning WHERE status=? ORDER BY id", (status,))]
+
+    def label_active_learning(self, item_id: int, label_sql: str) -> dict:
+        row = self.conn.execute("SELECT question FROM active_learning WHERE id=?",
+                                (item_id,)).fetchone()
+        if not row:
+            raise ValueError(f"no active-learning item {item_id}")
+        self.conn.execute(
+            "UPDATE active_learning SET status='labelled', label_sql=? WHERE id=?",
+            (label_sql, item_id))
+        self.conn.commit()
+        self.add_example(row[0], label_sql, source="active_learning")
+        return {"id": item_id, "question": row[0], "label_sql": label_sql,
+                "status": "labelled"}
+
+    # --- layer 10: semantic cache ---
+    def cache_get(self, key: str, ttl_seconds: int):
+        import time as _time
+        row = self.conn.execute(
+            "SELECT payload, created_at FROM semantic_cache WHERE key=?", (key,)).fetchone()
+        if not row or _time.time() - row[1] > ttl_seconds:
+            return None
+        return json.loads(row[0])
+
+    def cache_put(self, key: str, question: str, payload: dict) -> None:
+        import time as _time
+        self.conn.execute(
+            "INSERT OR REPLACE INTO semantic_cache VALUES (?,?,?,?)",
+            (key, question, json.dumps(payload, default=str), _time.time()))
+        self.conn.commit()
+
+    # --- layer 14: eval runs / regression history ---
+    def record_eval(self, model: str, report: dict) -> None:
+        self.conn.execute(
+            "INSERT INTO eval_runs (model, accuracy, passed, total, detail) VALUES (?,?,?,?,?)",
+            (model, report.get("execution_accuracy", 0), report.get("passed", 0),
+             report.get("total", 0), json.dumps(report.get("results", []), default=str)[:8000]))
+        self.conn.commit()
+
+    def eval_history(self, limit: int = 50) -> list[dict]:
+        cols = ["id", "model", "accuracy", "passed", "total", "created_at"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, model, accuracy, passed, total, created_at FROM eval_runs "
+            "ORDER BY id DESC LIMIT ?", (limit,))]

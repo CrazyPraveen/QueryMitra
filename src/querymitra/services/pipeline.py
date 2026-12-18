@@ -134,6 +134,8 @@ def run_glossary(store, catalog: Catalog | None = None) -> list[GlossaryTerm]:
         raise RuntimeError("run metadata first")
     terms = generate_glossary(catalog)
     store.save_glossary(terms)
+    from querymitra.services.metrics import seed_metrics
+    store.save_metrics(seed_metrics(catalog))
     store.log_run("glossary", "ok", f"{len(terms)} terms")
     return store.load_glossary()
 
@@ -156,4 +158,5 @@ def run_all(adapter, store, config: AppConfig) -> dict:
             store.add_example(question, sql, source="seed")
     store.log_run("all", "ok")
     return {"tables": len(catalog.tables), "joins": len(catalog.joins),
-            "glossary_terms": len(glossary), "examples": len(store.examples())}
+            "glossary_terms": len(glossary), "examples": len(store.examples()),
+            "metrics": len(store.load_metrics())}
