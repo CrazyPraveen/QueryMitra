@@ -1,4 +1,4 @@
-# QueryMitra gap audit — loops, holes, missed-but-helpful
+# OcientAI gap audit — loops, holes, missed-but-helpful
 
 ## AI model / generation
 - [ ] Constrained decoding (grammar/JSON-schema enforced at token level)

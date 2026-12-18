@@ -1,11 +1,15 @@
-# QueryMitra
+# OcientAI
+
+> Renamed from QueryMitra (2026-12-19). The GitHub repo URL still uses the old
+> name until renamed in repo Settings; `OA_*` env vars are primary with legacy
+> `QM_*` fallback, and `querymitra` remains a CLI alias.
 
 Free, open-source, lightweight SQL chatbot. Connect any database (Ocient first),
 click **Run All**, then ask questions in plain language and get the right output —
 SQL only, a plain-text answer, a table, or a chart — based on intent.
 
 Everything is config-driven: change the LLM model/provider or database adapter in
-`config/app.toml` (or via `QM_*` environment variables). No hardcoding, strict
+`config/app.toml` (or via `OA_*` environment variables). No hardcoding, strict
 structured output, ports-and-adapters architecture, stdlib-first core.
 
 ## Quick start (no dependencies, no GPU)
@@ -21,9 +25,9 @@ make serve         # web UI + API on http://localhost:8765
 Or manually:
 
 ```bash
-PYTHONPATH=src python3 -m querymitra.cli init-sample --db data/sample.db
-PYTHONPATH=src QM_LLM_PROVIDER=mock python3 -m querymitra.cli run-all --db data/sample.db
-PYTHONPATH=src QM_LLM_PROVIDER=mock python3 -m querymitra.cli ask --db data/sample.db "how many customers are there?"
+PYTHONPATH=src python3 -m ocientai.cli init-sample --db data/sample.db
+PYTHONPATH=src OA_LLM_PROVIDER=mock python3 -m ocientai.cli run-all --db data/sample.db
+PYTHONPATH=src OA_LLM_PROVIDER=mock python3 -m ocientai.cli ask --db data/sample.db "how many customers are there?"
 ```
 
 ## Use a real open-source LLM
@@ -62,18 +66,18 @@ Adapters are config/env-selected; credentials come from the environment only,
 never from code or config files:
 
 ```bash
-pip install "querymitra[ocient]"     # or [postgres]/[mysql]/[db2]/[sqlserver]/[mongodb]
-export QM_DB_ADAPTER=ocient          # ocient|postgres|mysql|db2|sqlserver|mongodb|sqlite
-export QM_DB_DSN="<driver connection string>"
-export QM_DB_NAME="<database name>"
-PYTHONPATH=src python3 -m querymitra.cli run-all
-PYTHONPATH=src python3 -m querymitra.cli serve
+pip install "ocientai[ocient]"     # or [postgres]/[mysql]/[db2]/[sqlserver]/[mongodb]
+export OA_DB_ADAPTER=ocient          # ocient|postgres|mysql|db2|sqlserver|mongodb|sqlite
+export OA_DB_DSN="<driver connection string>"
+export OA_DB_NAME="<database name>"
+PYTHONPATH=src python3 -m ocientai.cli run-all
+PYTHONPATH=src python3 -m ocientai.cli serve
 ```
 
 Metadata/profiling/glossary then run against that database. Ocient extras
 (TimeKey / Clustering Key from the sys catalog) are read best-effort, and
 generated SQL is warned when a big-table query skips its TimeKey filter.
-Use a **read-only** database user — QueryMitra also enforces read-only SQL,
+Use a **read-only** database user — OcientAI also enforces read-only SQL,
 row limits and timeouts itself.
 
 ### Supported databases
@@ -81,7 +85,7 @@ row limits and timeouts itself.
 Structure varies per database, so each adapter reads that system's own
 catalog and speaks its dialect; everything downstream (profiling, glossary,
 retrieval, chat) works on one common catalog model. Switching database is
-config/env only (`QM_DB_ADAPTER` + `QM_DB_DSN`).
+config/env only (`OA_DB_ADAPTER` + `OA_DB_DSN`).
 
 | Adapter | Driver (extra) | Metadata source | Dialect handling |
 |---|---|---|---|
@@ -105,7 +109,7 @@ real read-only connection before production use.
 
 ## Security
 
-- Set `QM_API_KEY` (or `[security] api_key`) to require `X-API-Key` /
+- Set `OA_API_KEY` (or `[security] api_key`) to require `X-API-Key` /
   `Authorization: Bearer` on every `/api/*` route except `/api/health`.
   Empty key = open, local development only.
 - `[security] rate_limit_per_minute` caps requests per client IP (429s).
@@ -129,7 +133,7 @@ If the embedding endpoint is down, retrieval falls back to BM25 automatically.
 Approved queries and thumbs up/down become training data:
 
 ```bash
-querymitra export-sft && querymitra export-dpo
+ocientai export-sft && ocientai export-dpo
 python training/train_qlora.py --check
 ```
 
@@ -148,7 +152,7 @@ store = similarity, git files = versioned artefacts.
 
 ## Mine completed-query history as few-shot
 
-Real queries people already ran are the best few-shot examples. QueryMitra
+Real queries people already ran are the best few-shot examples. OcientAI
 mines them (config `[history_mining]`, on by default): Ocient reads
 `sys.completed_queries` + `sys.completed_queries_persistent` (sql is stored
 lowercase; visibility depends on your role — own queries, or all with
@@ -159,10 +163,10 @@ reverse-generated question (LLM or template), and queued for human approval —
 approved pairs become few-shot + training data tagged `source=history`.
 
 ```bash
-querymitra mine-history        # fetch + queue candidates
-querymitra history-queue       # review pending candidates
-querymitra history-approve 3   # approve -> few-shot example
-querymitra history-reject 4
+ocientai mine-history        # fetch + queue candidates
+ocientai history-queue       # review pending candidates
+ocientai history-approve 3   # approve -> few-shot example
+ocientai history-reject 4
 # API: POST /api/history/mine · GET /api/history/candidates
 #      POST /api/history/candidates/{id}/approve|reject
 ```
@@ -172,10 +176,10 @@ querymitra history-reject 4
 No need to re-run everything when one thing changes:
 
 ```bash
-querymitra refresh table orders            # metadata+profiling+glossary+examples, one table
-querymitra refresh column orders status    # one column's distinct/null/min/max/values
-querymitra refresh values orders channel   # values only (distinct/sample/min/max)
-querymitra refresh values orders           # values for every column of one table
+ocientai refresh table orders            # metadata+profiling+glossary+examples, one table
+ocientai refresh column orders status    # one column's distinct/null/min/max/values
+ocientai refresh values orders channel   # values only (distinct/sample/min/max)
+ocientai refresh values orders           # values for every column of one table
 # API: POST /api/refresh/table/{t} | /api/refresh/column/{t}/{c} | /api/refresh/values/{t}[/{c}]
 ```
 
@@ -190,16 +194,16 @@ Run All when tables/columns were removed.
 `POST /api/feedback` · `GET /api/history` · `GET /api/audit` ·
 `POST /api/refresh/{table|column|values}/{table}[/{column}]` · `POST /api/drift`
 
-Stdlib HTTP server by default; `pip install querymitra[api]` for FastAPI.
+Stdlib HTTP server by default; `pip install ocientai[api]` for FastAPI.
 
 ## Future layers (v1.2, [future] config)
 Provenance on every answer, calibrated confidence with abstention, AST-style
 SQL verification, labelled forecasts, proactive anomaly alerts
-(`querymitra watch-anomalies`, `/api/alerts`), optional differential privacy,
+(`ocientai watch-anomalies`, `/api/alerts`), optional differential privacy,
 prompt-injection/feedback-poisoning defence, per-query cost/carbon estimates,
 offline template mode, canary rollout (`canary_percent`, rollback = 0),
 fairness warnings, Tamil/accessible UI, and an MCP stdio server
-(`querymitra mcp`) exposing ask/run_metadata/glossary/metrics tools.
+(`ocientai mcp`) exposing ask/run_metadata/glossary/metrics tools.
 See FUTURE.md for what is done vs truly future.
 
 ## License

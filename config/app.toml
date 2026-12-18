@@ -1,4 +1,4 @@
-# QueryMitra configuration — change models/providers here only. No code changes.
+# OcientAI configuration — change models/providers here only. No code changes.
 [llm]
 provider = "ollama"            # ollama | vllm | openai_compatible | mock
 base_url = "http://localhost:11434"
@@ -40,19 +40,19 @@ self_correction_retries = 2
 self_consistency_votes = 1     # raise to 3+ for hard-question mode
 
 [store]
-path = "data/querymitra.db"    # metadata/glossary/examples/history store
+path = "data/ocientai.db"    # metadata/glossary/examples/history store
 
 [server]
 host = "127.0.0.1"
 port = 8765
 
 [security]
-api_key = ""                   # empty = open (local dev only); prefer QM_API_KEY env var
+api_key = ""                   # empty = open (local dev only); prefer OA_API_KEY env var
 rate_limit_per_minute = 120    # per client IP; 0 disables
 audit_log = true               # record every API action in the store
 
 [finetune]
-enabled = false                # QLoRA kit is opt-in; needs a GPU + pip install querymitra[finetune]
+enabled = false                # QLoRA kit is opt-in; needs a GPU + pip install ocientai[finetune]
 base_model = "Qwen/Qwen2.5-Coder-3B-Instruct"
 output_dir = "data/qlora-out"
 dataset = "training/data/synth_train.jsonl"
@@ -148,4 +148,4 @@ fairness_check = true          # warn on sensitive-attribute grouping/filtering
 # role_allow_columns = { analyst = ["orders.*", "customers.city"] }
 
 [logging]
-level = "INFO"                 # DEBUG | INFO | WARNING | ERROR (QM_LOG_LEVEL overrides)
+level = "INFO"                 # DEBUG | INFO | WARNING | ERROR (OA_LOG_LEVEL overrides)

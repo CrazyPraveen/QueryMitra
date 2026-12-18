@@ -1,6 +1,6 @@
-# QueryMitra build plan
+# OcientAI build plan
 
-Repo: CrazyPraveen/querymitra (private). Local workspace: ~/workspace/sql-chatbot
+Repo: CrazyPraveen/ocientai (private). Local workspace: ~/workspace/sql-chatbot
 Rules: config-only model/provider/DB changes; strict structured output; no hardcoding;
 tests with every module; push per completed module or at least hourly checkpoint;
 hourly runs stay silent in chat unless blocked/complete; daily summary 19:00 IST;

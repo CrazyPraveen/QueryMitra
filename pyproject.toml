@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "querymitra"
-version = "1.2.0"
+name = "ocientai"
+version = "1.3.0"
 description = "Free open-source lightweight SQL chatbot: any DB (Ocient first), auto metadata/profiling/glossary, config-driven open LLMs"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -28,7 +28,8 @@ finetune = ["torch>=2.2", "transformers>=4.40", "peft>=0.10", "trl>=0.8",
             "bitsandbytes>=0.43", "datasets>=2.19", "accelerate>=0.29"]
 
 [project.scripts]
-querymitra = "querymitra.cli:main"
+ocientai = "ocientai.cli:main"
+querymitra = "ocientai.cli:main"  # legacy alias (pre-rename name)
 
 [tool.setuptools.packages.find]
 where = ["src"]

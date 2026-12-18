@@ -1,6 +1,6 @@
-# QueryMitra specialised model — plan, timeline, cost
+# OcientAI specialised model — plan, timeline, cost
 
-Question: can we build an LLM *only* for QueryMitra (text-to-SQL,
+Question: can we build an LLM *only* for OcientAI (text-to-SQL,
 Ocient-first), and how long does it take?
 
 **Short answer: yes — by fine-tuning an open model, not from scratch.**
@@ -12,7 +12,7 @@ millions of dollars** and would still lose to Qwen on general SQL — not
 recommended at any point for this product.
 
 ## Phase 1 — done (this commit)
-- `src/querymitra/services/synthdata.py`: template families parameterised by
+- `src/ocientai/services/synthdata.py`: template families parameterised by
   profiled values (distinct values, ranges) from the sample schema + auto
   glossary; intents sql_only/answer/chart/table/clarify; joins (2–4 tables),
   aggregates, filters, HAVING, CTE/subquery, window, CASE, anti-join;
@@ -53,7 +53,7 @@ GPU at roughly $0.5–2.5/hour. A owned RTX 3090/4090 makes training free.
 3. **Phase 3 (1 day):** first QLoRA run (7B) on rented/owned GPU:
    `python training/train_qlora.py --dataset training/data/synth_train.jsonl`
    after setting `[finetune] enabled = true`; merge adapter → GGUF →
-   `ollama create querymitra-sql`; point `[llm] model` at it (config only).
+   `ollama create ocientai-sql`; point `[llm] model` at it (config only).
 4. **Phase 4 (2–5 days):** eval + error analysis + one DPO round on hard
    negatives; iterate data where the model actually fails.
 5. **Phase 5 (ongoing):** weekly retrain on accumulated approved queries;
@@ -62,7 +62,7 @@ GPU at roughly $0.5–2.5/hour. A owned RTX 3090/4090 makes training free.
 
 ## Eval gates (must all pass before replacing the base model in config)
 - Execution accuracy on `synth_val.jsonl` **and** the app golden set
-  (`querymitra eval`) ≥ base Qwen2.5-Coder-7B, ideally +5 points.
+  (`ocientai eval`) ≥ base Qwen2.5-Coder-7B, ideally +5 points.
 - Held-out *unseen-schema* set (never in training): no regression vs base —
   this is the anti-overfit gate.
 - Strict-JSON validity ≥ 99.5%; guardrail violations (writes, multi-
@@ -84,12 +84,12 @@ GPU at roughly $0.5–2.5/hour. A owned RTX 3090/4090 makes training free.
 Decision: small model, trained continuously. One command runs the cycle:
 
 ```bash
-make retrain        # or: querymitra retrain --db data/sample.db [--dry-run]
-querymitra model-status     # registry: versions + current
-querymitra model-rollback   # back to previous promoted version
+make retrain        # or: ocientai retrain --db data/sample.db [--dry-run]
+ocientai model-status     # registry: versions + current
+ocientai model-rollback   # back to previous promoted version
 ```
 
-Loop (`src/querymitra/services/retrain.py`, all thresholds in
+Loop (`src/ocientai/services/retrain.py`, all thresholds in
 `[training_loop]` config):
 1. **Collect** — approved/feedback queries from the store + regenerated
    execution-verified synthetic data; real feedback up-weighted 3x.

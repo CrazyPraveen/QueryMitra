@@ -5,4 +5,4 @@ COPY src ./src
 COPY config ./config
 RUN pip install --no-cache-dir . && mkdir -p data
 EXPOSE 8765
-CMD ["querymitra", "serve", "--db", "data/sample.db", "--port", "8765", "--host", "0.0.0.0"]
+CMD ["ocientai", "serve", "--db", "data/sample.db", "--port", "8765", "--host", "0.0.0.0"]

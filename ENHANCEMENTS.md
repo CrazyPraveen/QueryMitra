@@ -1,4 +1,4 @@
-# QueryMitra enhancement ideas — existing vs new AI layers
+# OcientAI enhancement ideas — existing vs new AI layers
 
 ## Storage decision (where things live)
 - **SQLite (metadata DB)** — catalog, profiling, glossary, examples, history,

@@ -1,10 +1,23 @@
 # Changelog
 
+## v1.3.0 — rename to OcientAI + full tests + sidebar UI
+- Renamed everything QueryMitra -> OcientAI: package `src/ocientai`, CLI
+  `ocientai` (`querymitra` alias kept), env `OA_*` primary with legacy `QM_*`
+  fallback, docs/UI/demo/tests. GitHub repo URL unchanged until renamed in
+  repo Settings.
+- Tests: 30 unit + 6 integration files added (226 test functions, ~1042
+  asserts) under tests/unit + tests/integration; `make test` runs all 53
+  files, stdlib coverage estimate 91.4%. Bugs found+fixed: log redaction
+  Bearer leak, metric seeding on junction table, history normalise `;`.
+- UI: collapsible sidebar (history, saved, tables, metrics, glossary,
+  pipeline, settings), mobile overlay, dark/light, Tamil toggle, typing
+  indicator, SQL copy; single-file vanilla JS/CSS (~37KB app, ~42KB demo).
+
 ## v1.2.1 — refactor: structure, logging, exceptions (no behaviour change)
 - Inventoried 318 functions across 51 files; split CLI `build_parser()` from
   `main()`, chat `_generate_with_correction()` / `_critic_round()` from `ask()`.
-- New `querymitra.core`: exception hierarchy (Config/Adapter/Guardrail/
-  Generation/Execution), structured logging (`[logging]` config, QM_LOG_LEVEL,
+- New `ocientai.core`: exception hierarchy (Config/Adapter/Guardrail/
+  Generation/Execution), structured logging (`[logging]` config, OA_LOG_LEVEL,
   secret/PII redaction), shared util helpers (error payloads, hashing, clamp).
 - Logging wired into chat/pipeline/API/CLI/adapters/history-mining; swallowed
   `except: pass` replaced with logged warnings; API errors return {error, code}
@@ -19,7 +32,7 @@
   known catalog joins/PK-shaped, aggregation shape, exact metric-definition reuse.
 - **Forecast/causal basics**: labelled linear+moving-average forecast, period
   comparison, anomaly explanation (correlation, not proven causation).
-- **Proactive anomaly watcher**: `querymitra watch-anomalies`,
+- **Proactive anomaly watcher**: `ocientai watch-anomalies`,
   `POST /api/anomaly-check`, `GET /api/alerts` (baseline in store).
 - **Differential privacy** (opt-in): Laplace noise (epsilon) on aggregates +
   small-cell suppression.
@@ -31,10 +44,10 @@
 - **Offline/degraded mode**: LLM unreachable -> deterministic template answers
   with banner; metadata questions answered from cached catalog.
 - **Canary rollout**: deterministic session bucketing by `canary_percent`,
-  `querymitra canary`, `GET /api/canary`; rollback = percent 0.
+  `ocientai canary`, `GET /api/canary`; rollback = percent 0.
 - **Accessibility + i18n**: ARIA labels/live regions, keyboard-friendly UI,
   Tamil UI toggle.
-- **MCP server**: `querymitra mcp` stdio JSON-RPC exposing ask/run_metadata/
+- **MCP server**: `ocientai mcp` stdio JSON-RPC exposing ask/run_metadata/
   run_all/glossary/metrics/catalog/anomaly_check tools.
 - **Bias/fairness check**: warnings on sensitive-attribute grouping/filtering
   without stated justification.
@@ -49,7 +62,7 @@
   outcome, latency, session, catalog version and feedback (optional literal
   redaction). Utilised: similar past questions reused as few-shot, repeated
   questions served from semantic cache, `GET /api/question-analytics` +
-  `querymitra question-analytics` for unanswered/out-of-scope analytics.
+  `ocientai question-analytics` for unanswered/out-of-scope analytics.
 - **Live results**: answers execute against the live DB at ask time
   (`live: true`); cache only within `cache_ttl_seconds`, key includes catalog
   version, and any refresh/drift save clears the cache — no stale answers.
@@ -61,7 +74,7 @@
   TimeKey/clustering/PK/index filter, plus an EXPLAIN estimated-rows cost
   gate where the adapter supports it. Row limit + timeout always apply.
 - **Tests in the repo, one command**: `make test` (zero installs),
-  `querymitra selftest` / `make selftest` (suite + demo + eval with pass/fail
+  `ocientai selftest` / `make selftest` (suite + demo + eval with pass/fail
   summary), optional pytest and coverage. See TESTING.md.
 
 ## Unreleased — per-table few-shot, granular refresh, history mining
@@ -79,7 +92,7 @@
   the store). Sample DB: 5 tables x 3 = 15 examples. Dynamic retrieval per
   question still takes `top_k_examples` (default 5) from the whole pool;
   feedback/approved examples are never overwritten by reseeding.
-- Granular refresh, other tables/columns untouched: `querymitra refresh
+- Granular refresh, other tables/columns untouched: `ocientai refresh
   table|column|values ...` and `POST /api/refresh/{scope}/{table}[/{column}]`
   (stdlib + FastAPI). Table = metadata+profiling+glossary+metrics+examples for
   that table; column = distinct/null/min/max/values for that column; values =
@@ -100,27 +113,27 @@
   from rows) + follow-up chips; chart recommender from data shape/intent.
 - Conversation memory + follow-up resolution, preferences; active-learning
   queue for low-confidence answers (label -> few-shot example automatically).
-- Schema drift watcher (`querymitra drift`, POST /api/drift): diff + auto
+- Schema drift watcher (`ocientai drift`, POST /api/drift): diff + auto
   re-profile/glossary/metrics on change.
 - Small-model-first routing with config escalation model; semantic cache
   (SQLite, TTL); privacy PII masking by role with explained guardrail blocks.
 - Voice hooks: STT/TTS adapter interfaces (mock default, Whisper optional),
   POST /api/voice. Multi-DB federation: DuckDB ATTACH when installed, else
   SQLite ATTACH, read-only. Vector store interface: embedded memory default,
-  LanceDB optional (`querymitra[vector]`).
+  LanceDB optional (`ocientai[vector]`).
 - Tokenizer + context budget: per-section token budgets, priority truncation,
   approx/tiktoken/transformers tokenizer, per-request token_usage reporting.
 - Eval expansion: golden set auto-grows from approved queries; eval runs
-  recorded per model with regression report (`querymitra eval-report`,
+  recorded per model with regression report (`ocientai eval-report`,
   GET /api/eval-report).
 
 ## Unreleased — specialised model: Phase 1 + continuous training
 - Small-model decision: base is Qwen2.5-Coder-3B-Instruct (7B stretch),
-  config-only. Continuous-training loop (`querymitra retrain` / `make
+  config-only. Continuous-training loop (`ocientai retrain` / `make
   retrain`): feedback+synthetic -> versioned dataset -> QLoRA -> eval gate
   (promote only on execution-accuracy improvement) -> registry/rollback
   (`model-status`, `model-rollback`).
-- Synthetic dataset generator (`querymitra gen-synth` / `make synth`):
+- Synthetic dataset generator (`ocientai gen-synth` / `make synth`):
   profile-parameterised question->SQL pairs across intents, joins,
   aggregates, TimeKey/Clustering-aware Ocient patterns, paraphrases and
   clarify hard negatives; execution-filtered read-only against the sample DB
@@ -128,13 +141,13 @@
   `training/data/`. See `MODEL_PLAN.md` for timeline/cost/eval gates.
 
 ## 1.0.0 — 2026-12-19
-- Hardening: API-key auth (`QM_API_KEY`, X-API-Key/Bearer), per-IP rate limiting,
+- Hardening: API-key auth (`OA_API_KEY`, X-API-Key/Bearer), per-IP rate limiting,
   audit log (`GET /api/audit`) on both stdlib and FastAPI layers.
 - Embeddings: optional config-gated hybrid BM25+dense retrieval with reranking
   (Ollama / OpenAI-compatible embedders, automatic BM25 fallback).
 - Fine-tuning kit (module 18): SFT + DPO dataset export from approved/feedback
   pairs, `training/train_qlora.py` (config-driven QLoRA, `--check` mode), CLI
-  `export-sft` / `export-dpo`, `querymitra[finetune]` extra.
+  `export-sft` / `export-dpo`, `ocientai[finetune]` extra.
 - Generic adapter: primary/foreign keys from information_schema, full column
   profiling (same shape as SQLite), dialect identifier quoting, Postgres
   statement timeout; fake DB-API tests for Ocient/Postgres/MySQL paths.

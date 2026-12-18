@@ -1,4 +1,4 @@
-# QueryMitra 2050/2100 — future-proofing map
+# OcientAI 2050/2100 — future-proofing map
 
 Premise: by 2050 the model is not the product. Databases, interfaces and
 regulations will change beyond recognition; the durable assets are the

@@ -1,4 +1,4 @@
-# QueryMitra — free, open-source, lightweight SQL chatbot
+# OcientAI — free, open-source, lightweight SQL chatbot
 
 Goal: connect any database (Ocient first), click Run All, then ask questions in plain language and get the right output: SQL only, a plain-text answer, a table, a chart, or an explanation — based on intent.
 
