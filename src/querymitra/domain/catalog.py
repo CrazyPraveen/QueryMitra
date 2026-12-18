@@ -18,6 +18,10 @@ class Column:
     max_value: object = None
     sample_values: list = field(default_factory=list)
     pii_tag: str = ""
+    entropy: float | None = None
+    cardinality_ratio: float | None = None
+    histogram: list = field(default_factory=list)
+    quality_score: float | None = None
 
 
 @dataclass
@@ -33,6 +37,8 @@ class Table:
     indexes: list[dict] = field(default_factory=list)
     profile_sampled: bool = False  # profiling used a sample, not a full scan
     profile_sample_size: int | None = None
+    quality_score: float | None = None
+    freshness: dict = field(default_factory=dict)
 
     @property
     def qualified(self) -> str:

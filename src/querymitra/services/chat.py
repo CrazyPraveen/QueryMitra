@@ -6,7 +6,7 @@ from dataclasses import asdict
 from querymitra.adapters.llm_common import SYSTEM_PROMPT
 from querymitra.config import AppConfig
 from querymitra.domain.models import Intent
-from querymitra.services import (critic, entity_link, future, guardrails, insights,
+from querymitra.services import (audit, critic, entity_link, future, guardrails, insights,
                                   metrics as metric_svc, planner, retrieval, router,
                                   scope as scope_svc, tokens)
 
@@ -45,6 +45,16 @@ class ChatEngine:
         if session_id and cfg.ai_flag("conversation_memory", True):
             question, followup = planner.resolve_followup(
                 question, self.store.conversation(session_id, limit=1))
+        sensitive = audit.detect_sensitive_literals(question)
+        if sensitive["found"]:
+            return self._finish(
+                sensitive["redacted_question"], Intent.CLARIFY, None,
+                "I detected a possible secret (" + ", ".join(sensitive["found"])
+                + ") in your question and did not run anything. "
+                "Never paste passwords, keys or card numbers into chat; "
+                "rotate that secret if it was real.",
+                [], [], None, [], started, scope="out_of_scope",
+                outcome="blocked_sensitive", session_id=session_id, live=False)
         catalog = self.store.load_catalog()
         if catalog is None:
             return self._finish(question, Intent.CLARIFY, None,
@@ -220,6 +230,16 @@ class ChatEngine:
         warnings = guardrails.ocient_warnings(result.sql or "", catalog) + verdict["warnings"]
         if cfg.future_flag("fairness_check", True):
             warnings += future.fairness_warnings(result.sql or "", question)
+        access = audit.column_access_check(result.sql or "", role, cfg)
+        if not access["ok"] and result.intent is not Intent.SQL_ONLY:
+            return self._finish(
+                question, Intent.CLARIFY, result.sql,
+                "Blocked by column access policy for role '" + role + "': "
+                + ", ".join(access["blocked"]),
+                [], [], None, warnings, started, scope="in_scope",
+                outcome="blocked_column_access", session_id=session_id,
+                catalog_version=catalog_version, live=False,
+                confidence=result.confidence)
         columns, rows = [], []
         live = False
         if result.sql and result.intent is not Intent.SQL_ONLY:
@@ -288,6 +308,13 @@ class ChatEngine:
                             "anomalies": future.anomaly_explanation(labels, values)}
         narration = insights.narrate(columns, rows, result.intent.value) \
             if cfg.ai_flag("insights", True) else {"insights": [], "followups": []}
+        output_check = audit.verify_narration_numbers(
+            [answer] + narration["insights"], rows)
+        if not output_check["ok"]:
+            narration = {"insights": [], "followups": narration["followups"]}
+            warnings.append("output guardrail removed narration with numbers "
+                            "not present in result rows: "
+                            + ", ".join(map(str, output_check["invented_numbers"])))
         threshold = float(cfg.ai_flag("confidence_threshold", 0.55))
         queued = None
         if cfg.ai_flag("active_learning", True) and result.confidence < threshold:
@@ -314,6 +341,7 @@ class ChatEngine:
                            live=live, cached=False,
                            calibrated_confidence=calibrated,
                            forecast=forecast, degraded=degraded,
+                           output_guardrail=output_check,
                            canary=future.canary_resolve(cfg, session_id),
                            provenance=future.provenance(
                                result.sql, catalog, model=cfg.llm.model,

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS eval_runs (id INTEGER PRIMARY KEY, model TEXT, accura
 CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS history_candidates (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, structure_key TEXT UNIQUE, tables TEXT, frequency INTEGER, score REAL, status TEXT DEFAULT 'pending', source TEXT DEFAULT 'history', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, metric TEXT, current REAL, baseline REAL, change_pct REAL, severity TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS saved_questions (id INTEGER PRIMARY KEY, name TEXT, question TEXT, sql TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
@@ -392,3 +393,18 @@ class Store:
         return [dict(zip(cols, r)) for r in self.conn.execute(
             "SELECT id, metric, current, baseline, change_pct, severity, message,"
             " created_at FROM alerts ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+    # --- saved questions (AUDIT.md product) ---
+    def save_question(self, name: str, question: str, sql: str = "") -> dict:
+        cur = self.conn.execute(
+            "INSERT INTO saved_questions (name, question, sql) VALUES (?,?,?)",
+            (name, question, sql))
+        self.conn.commit()
+        return {"id": cur.lastrowid, "name": name, "question": question, "sql": sql}
+
+    def saved_questions(self) -> list[dict]:
+        cols = ["id", "name", "question", "sql", "created_at"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, name, question, sql, created_at FROM saved_questions"
+            " ORDER BY id DESC")]

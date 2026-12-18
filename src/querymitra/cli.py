@@ -12,7 +12,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject", "selftest", "question-analytics", "watch-anomalies", "canary", "mcp"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth", "retrain", "model-status", "model-rollback", "drift", "eval-report", "mine-history", "history-queue", "history-approve", "history-reject", "selftest", "question-analytics", "watch-anomalies", "canary", "mcp", "digest", "saved-questions", "osi-export", "hard-examples"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
@@ -98,7 +98,19 @@ def main(argv=None) -> None:
             out["rollback"] = "set [future] canary_percent = 0 in config/app.toml (instant)"
         print(json.dumps(out, indent=2, default=str))
         return
-    if args.command == "mine-history":
+    if args.command == "digest":
+        from querymitra.services.audit import report_digest
+        print(report_digest(app.store, config)["digest_markdown"])
+    elif args.command == "saved-questions":
+        print(json.dumps(app.store.saved_questions(), indent=2, default=str))
+    elif args.command == "osi-export":
+        from querymitra.services.audit import export_osi_yaml
+        print(export_osi_yaml(app.store.load_catalog(), app.store.load_glossary(),
+                              app.store.load_metrics()))
+    elif args.command == "hard-examples":
+        from querymitra.services.audit import mine_hard_examples
+        print(json.dumps(mine_hard_examples(app.store), indent=2, default=str))
+    elif args.command == "mine-history":
         print(json.dumps(app.mine_history(), indent=2, default=str))
     elif args.command == "history-queue":
         print(json.dumps(app.store.history_candidates(), indent=2, default=str))

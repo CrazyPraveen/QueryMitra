@@ -101,6 +101,9 @@ def run_profiling(adapter, store, config: AppConfig) -> Catalog:
         if table.kind in ("table", "collection"):
             _profile_one(adapter, table, config)
     catalog.joins = _infer_joins(catalog)
+    from querymitra.services.audit import enrich_profile
+    for table in catalog.tables:
+        enrich_profile(table)
     store.save_catalog(catalog)
     store.log_run("profiling", "ok", f"{len(catalog.joins)} joins")
     return catalog
