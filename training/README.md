@@ -4,6 +4,14 @@ Fine-tune only after real usage: RAG + glossary + few-shot first, then train
 on your own verified queries. Everything is config-driven (`[finetune]` in
 `config/app.toml`); the base model is never hardcoded.
 
+## 0. Synthetic seed dataset (Phase 1, no GPU)
+```bash
+make synth   # -> training/data/synth_train.jsonl + synth_val.jsonl + synth_dpo.jsonl
+python training/train_qlora.py --check --dataset training/data/synth_train.jsonl
+```
+Execution-verified synthetic pairs (see MODEL_PLAN.md). Mix with real
+verified pairs below before trusting a fine-tune.
+
 ## 1. Export datasets (no GPU, no extra deps)
 
 ```bash
