@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QueryMitra</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+header{padding:16px 24px;background:#1e293b;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:20px;margin:0} button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+button.secondary{background:#334155} main{max-width:900px;margin:0 auto;padding:20px}
+#log{display:flex;flex-direction:column;gap:14px} .msg{background:#1e293b;border-radius:12px;padding:14px}
+.q{align-self:flex-end;background:#1d4ed8} pre{background:#020617;padding:10px;border-radius:8px;overflow:auto}
+table{border-collapse:collapse} td,th{border:1px solid #334155;padding:5px 9px;font-size:14px}
+#ask{display:flex;gap:10px;margin-top:18px} input{flex:1;padding:12px;border-radius:8px;border:1px solid #334155;background:#020617;color:#e2e8f0}
+.warn{color:#fbbf24} .meta{color:#94a3b8;font-size:13px}
+</style></head><body>
+<header><h1>🗄️ QueryMitra</h1>
+<button onclick="run('all')">▶ Run All</button>
+<button class="secondary" onclick="run('metadata')">Run Metadata</button>
+<button class="secondary" onclick="run('profiling')">Run Profiling</button>
+<button class="secondary" onclick="run('glossary')">Run Glossary</button>
+<span id="status" class="meta"></span></header>
+<main><div id="log"></div>
+<div id="ask"><input id="q" placeholder="Ask anything… e.g. total revenue by status / chart orders by channel / give me SQL for top customers"
+ onkeydown="if(event.key==='Enter')ask()"><button onclick="ask()">Ask</button></div></main>
+<script>
+const log=document.getElementById('log'), statusEl=document.getElementById('status');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function run(kind){statusEl.textContent='Running '+kind+'…';
+ const r=await fetch('/api/run/'+kind,{method:'POST'});const d=await r.json();
+ statusEl.textContent=d.error?('Error: '+d.error):(kind+' done: '+JSON.stringify(d));}
+function chart(rows){if(!rows.length||rows[0].length<2)return'';
+ const max=Math.max(...rows.map(r=>+r[1]||0),1);
+ return '<svg width="100%" height="'+(rows.length*26+10)+'">'+rows.slice(0,15).map((r,i)=>
+  `<text x="0" y="${i*26+16}" fill="#e2e8f0" font-size="13">${esc(r[0])}</text>
+   <rect x="160" y="${i*26+4}" width="${Math.max(2,(+r[1]||0)/max*420)}" height="16" fill="#38bdf8" rx="3"/>
+   <text x="${168+(+r[1]||0)/max*420}" y="${i*26+16}" fill="#94a3b8" font-size="13">${esc(r[1])}</text>`).join('')+'</svg>';}
+async function ask(){const q=document.getElementById('q').value.trim();if(!q)return;
+ log.innerHTML+=`<div class="msg q">${esc(q)}</div>`;document.getElementById('q').value='';
+ const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({question:q})});const d=await r.json();
+ let html=`<div class="msg"><div>${esc(d.answer||d.error||'')}</div>`;
+ if(d.chart)html+=chart(d.rows||[]);
+ if(d.rows&&d.rows.length)html+='<table><tr>'+d.columns.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>'+
+  d.rows.slice(0,20).map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</table>';
+ if(d.sql)html+=`<details><summary class="meta">SQL (${esc(d.intent)}, ${d.latency_ms}ms)</summary><pre>${esc(d.sql)}</pre></details>`;
+ (d.warnings||[]).forEach(w=>html+=`<div class="warn">⚠ ${esc(w)}</div>`);
+ html+=`<div class="meta"><button class="secondary" onclick="feedback('${esc(q)}',1)">👍</button>
+        <button class="secondary" onclick="feedback('${esc(q)}',-1)">👎</button></div></div>`;
+ log.innerHTML+=html;window.scrollTo(0,document.body.scrollHeight);}
+async function feedback(q,rating){await fetch('/api/feedback',{method:'POST',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,sql:'',rating})});}
+fetch('/api/health').then(r=>r.json()).then(d=>statusEl.textContent=
+ `${d.adapter} · ${d.llm_provider}/${d.llm_model}`);
+</script></body></html>
