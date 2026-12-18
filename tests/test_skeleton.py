@@ -4,9 +4,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.adapters.mock_llm import MockLlmProvider
-from querymitra.config import load_config
-from querymitra.domain.models import Intent, SqlResult
+from ocientai.adapters.mock_llm import MockLlmProvider
+from ocientai.config import load_config
+from ocientai.domain.models import Intent, SqlResult
 
 ROOT = Path(__file__).parents[1]
 
@@ -14,11 +14,11 @@ ROOT = Path(__file__).parents[1]
 def test_config_loads_and_model_is_config_only():
     cfg = load_config(ROOT / "config" / "app.toml")
     assert cfg.llm.model == "qwen2.5-coder:3b"
-    os.environ["QM_LLM_MODEL"] = "qwen2.5-coder:7b"   # swap model: env/config only
+    os.environ["OA_LLM_MODEL"] = "qwen2.5-coder:7b"   # swap model: env/config only
     try:
         assert load_config(ROOT / "config" / "app.toml").llm.model == "qwen2.5-coder:7b"
     finally:
-        del os.environ["QM_LLM_MODEL"]
+        del os.environ["OA_LLM_MODEL"]
 
 
 def test_mock_llm_returns_valid_structured_result():

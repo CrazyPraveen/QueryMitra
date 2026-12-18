@@ -5,17 +5,17 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
-os.environ["QM_LLM_PROVIDER"] = "mock"
+os.environ["OA_LLM_PROVIDER"] = "mock"
 
-from querymitra.adapters.federation import FederatedAdapter
-from querymitra.adapters.vector_store import make_vector_store
-from querymitra.adapters.voice import make_voice
-from querymitra.api.server import App
-from querymitra.config import load_config
-from querymitra.services import critic, drift, entity_link, insights, planner, router
-from querymitra.services.eval import grow_golden, regression_report, run_eval
-from querymitra.services.metrics import match_metrics, seed_metrics
-from querymitra.services.sample import create_sample_db
+from ocientai.adapters.federation import FederatedAdapter
+from ocientai.adapters.vector_store import make_vector_store
+from ocientai.adapters.voice import make_voice
+from ocientai.api.server import App
+from ocientai.config import load_config
+from ocientai.services import critic, drift, entity_link, insights, planner, router
+from ocientai.services.eval import grow_golden, regression_report, run_eval
+from ocientai.services.metrics import match_metrics, seed_metrics
+from ocientai.services.sample import create_sample_db
 
 ROOT = Path(__file__).parents[1]
 
@@ -189,7 +189,7 @@ def test_eval_expansion_and_regression():
 
 
 def test_tokenizer_and_context_budget():
-    from querymitra.services.tokens import TokenBudget, Tokenizer
+    from ocientai.services.tokens import TokenBudget, Tokenizer
     tok = Tokenizer()
     assert tok.count("") == 0 and tok.count("hello world") >= 2
     assert tok.count("x" * 400) >= 100

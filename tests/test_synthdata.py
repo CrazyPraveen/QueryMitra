@@ -8,10 +8,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.adapters.llm_common import parse_structured
-from querymitra.services import synthdata
-from querymitra.services.sample import create_sample_db
-from querymitra.services.guardrails import validate_sql
+from ocientai.adapters.llm_common import parse_structured
+from ocientai.services import synthdata
+from ocientai.services.sample import create_sample_db
+from ocientai.services.guardrails import validate_sql
 
 
 def _dataset(tmp):

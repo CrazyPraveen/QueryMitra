@@ -10,10 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.api.server import App, make_handler
-from querymitra.config import load_config
-from querymitra.services.sample import create_sample_db
-from querymitra.services.security import RateLimiter, check_api_key
+from ocientai.api.server import App, make_handler
+from ocientai.config import load_config
+from ocientai.services.sample import create_sample_db
+from ocientai.services.security import RateLimiter, check_api_key
 
 ROOT = Path(__file__).parents[1]
 

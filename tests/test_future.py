@@ -4,8 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.domain.catalog import Catalog, Column, Join, Table
-from querymitra.services import future
+from ocientai.domain.catalog import Catalog, Column, Join, Table
+from ocientai.services import future
 
 
 def catalog():

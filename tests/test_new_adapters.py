@@ -5,12 +5,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
 
-from querymitra.adapters.factory import make_db_adapter
-from querymitra.adapters.generic_dbapi import GenericDbApiAdapter
-from querymitra.adapters.mongo_db import (MongoAdapter, infer_columns,
+from ocientai.adapters.factory import make_db_adapter
+from ocientai.adapters.generic_dbapi import GenericDbApiAdapter
+from ocientai.adapters.mongo_db import (MongoAdapter, infer_columns,
                                           translate_sql, validate_pipeline)
-from querymitra.services.guardrails import apply_limit
-from querymitra.services.pipeline import generate_glossary
+from ocientai.services.guardrails import apply_limit
+from ocientai.services.pipeline import generate_glossary
 from test_adapters import FakeConn
 
 

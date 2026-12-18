@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.services import retrain
-from querymitra.services.sample import create_sample_db
-from querymitra.services.store import Store
+from ocientai.services import retrain
+from ocientai.services.sample import create_sample_db
+from ocientai.services.store import Store
 
 
 def _config(tmp):

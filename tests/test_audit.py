@@ -3,10 +3,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.config import load_config
-from querymitra.domain.catalog import Catalog, Column, GlossaryTerm, Table
-from querymitra.services import audit
-from querymitra.services.store import Store
+from ocientai.config import load_config
+from ocientai.domain.catalog import Catalog, Column, GlossaryTerm, Table
+from ocientai.services import audit
+from ocientai.services.store import Store
 
 ROOT = Path(__file__).parents[1]
 
@@ -97,7 +97,7 @@ def test_hard_examples_dpo_decontamination_digest_saved():
     saved = store.save_question("rev", "revenue by status", "SELECT ...")
     assert store.saved_questions()[0]["id"] == saved["id"]
     digest = audit.report_digest(store)
-    assert "QueryMitra digest" in digest["digest_markdown"]
+    assert "OcientAI digest" in digest["digest_markdown"]
 
 
 if __name__ == "__main__":

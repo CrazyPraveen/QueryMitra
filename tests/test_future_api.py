@@ -4,10 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.config import load_config
-from querymitra.mcp_server import handle
-from querymitra.services.store import Store
-from querymitra.services.watcher import check_anomalies
+from ocientai.config import load_config
+from ocientai.mcp_server import handle
+from ocientai.services.store import Store
+from ocientai.services.watcher import check_anomalies
 
 ROOT = Path(__file__).parents[1]
 
@@ -37,7 +37,7 @@ def test_anomaly_watcher_alerts_and_baseline():
 
 def test_mcp_protocol():
     init = handle(None, {"jsonrpc": "2.0", "id": 1, "method": "initialize"})
-    assert init["result"]["serverInfo"]["name"] == "querymitra"
+    assert init["result"]["serverInfo"]["name"] == "ocientai"
     tools = handle(None, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = [t["name"] for t in tools["result"]["tools"]]
     assert {"ask", "run_metadata", "glossary", "metrics"} <= set(names)
@@ -48,8 +48,8 @@ def test_mcp_protocol():
 
 
 def test_chat_response_has_provenance_and_cost():
-    from querymitra.api.server import App
-    from querymitra.services.sample import create_sample_db
+    from ocientai.api.server import App
+    from ocientai.services.sample import create_sample_db
     import tempfile, os
     tmp = tempfile.mkdtemp()
     cfg = load_config(ROOT / "config" / "app.toml")

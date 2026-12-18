@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.services import finetune
-from querymitra.services.store import Store
+from ocientai.services import finetune
+from ocientai.services.store import Store
 
 ROOT = Path(__file__).parents[1]
 

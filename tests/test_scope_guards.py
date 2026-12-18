@@ -6,16 +6,16 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
-os.environ["QM_LLM_PROVIDER"] = "mock"
+os.environ["OA_LLM_PROVIDER"] = "mock"
 
-from querymitra.adapters.mock_llm import MockLlmProvider
-from querymitra.adapters.sqlite_db import SqliteAdapter
-from querymitra.config import load_config
-from querymitra.domain.catalog import Catalog, Column, Table
-from querymitra.services import guardrails, pipeline, scope as scope_svc
-from querymitra.services.chat import ChatEngine
-from querymitra.services.sample import create_sample_db
-from querymitra.services.store import Store
+from ocientai.adapters.mock_llm import MockLlmProvider
+from ocientai.adapters.sqlite_db import SqliteAdapter
+from ocientai.config import load_config
+from ocientai.domain.catalog import Catalog, Column, Table
+from ocientai.services import guardrails, pipeline, scope as scope_svc
+from ocientai.services.chat import ChatEngine
+from ocientai.services.sample import create_sample_db
+from ocientai.services.store import Store
 
 ROOT = Path(__file__).parents[1]
 
@@ -171,7 +171,7 @@ def test_sampled_profiling_labels_approx():
 def test_selftest_wiring_and_docs():
     assert (ROOT / "TESTING.md").exists()
     assert "selftest" in (ROOT / "Makefile").read_text()
-    from querymitra.services.selftest import run_selftest
+    from ocientai.services.selftest import run_selftest
     assert callable(run_selftest)
 
 

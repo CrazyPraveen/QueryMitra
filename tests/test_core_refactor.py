@@ -1,12 +1,12 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
-from querymitra.core import GuardrailError, QueryMitraError, redact, setup_logging
-from querymitra.core.util import clamp, content_hash, error_payload, safe_json_loads
-from querymitra.cli import build_parser
+from ocientai.core import GuardrailError, OcientAIError, redact, setup_logging
+from ocientai.core.util import clamp, content_hash, error_payload, safe_json_loads
+from ocientai.cli import build_parser
 
 def test_exception_hierarchy():
-    assert issubclass(GuardrailError, QueryMitraError)
+    assert issubclass(GuardrailError, OcientAIError)
     assert error_payload(GuardrailError("no")) == {"error": "no", "code": "guardrail_error"}
     assert error_payload(ValueError("x"))["code"] == "internal_error"
 
@@ -21,7 +21,7 @@ def test_util_helpers():
 
 def test_logging_setup_and_cli_parser():
     setup_logging("WARNING")
-    assert build_parser().prog == "querymitra"
+    assert build_parser().prog == "ocientai"
 
 if __name__ == "__main__":
     test_exception_hierarchy(); test_redact_hides_secrets_and_email()

@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.adapters.generic_dbapi import GenericDbApiAdapter
+from ocientai.adapters.generic_dbapi import GenericDbApiAdapter
 
 
 class FakeCursor:
@@ -96,12 +96,12 @@ def test_mysql_profile_quoting_and_shape():
 
 
 def test_missing_dsn_is_clear_error():
-    adapter = GenericDbApiAdapter("ocient", dsn_env="QM_DB_DSN_NOT_SET_XYZ")
+    adapter = GenericDbApiAdapter("ocient", dsn_env="OA_DB_DSN_NOT_SET_XYZ")
     try:
         adapter.fetch_catalog()
         raise AssertionError("expected RuntimeError")
     except RuntimeError as exc:
-        assert "QM_DB_DSN_NOT_SET_XYZ" in str(exc)
+        assert "OA_DB_DSN_NOT_SET_XYZ" in str(exc)
 
 
 if __name__ == "__main__":

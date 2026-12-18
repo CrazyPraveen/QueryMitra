@@ -5,14 +5,14 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
-os.environ["QM_LLM_PROVIDER"] = "mock"
+os.environ["OA_LLM_PROVIDER"] = "mock"
 
-from querymitra.adapters.generic_dbapi import GenericDbApiAdapter
-from querymitra.api.server import App
-from querymitra.config import load_config
-from querymitra.services import history_mining as hm
-from querymitra.services.sample import create_sample_db
-from querymitra.services.store import Store
+from ocientai.adapters.generic_dbapi import GenericDbApiAdapter
+from ocientai.api.server import App
+from ocientai.config import load_config
+from ocientai.services import history_mining as hm
+from ocientai.services.sample import create_sample_db
+from ocientai.services.store import Store
 
 ROOT = Path(__file__).parents[1]
 

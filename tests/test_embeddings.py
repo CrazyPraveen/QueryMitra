@@ -5,10 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from querymitra.adapters.embeddings import blend, cosine, dense_scores, make_embedder
-from querymitra.config import load_config
-from querymitra.domain.catalog import Catalog, Column, Table
-from querymitra.services import retrieval
+from ocientai.adapters.embeddings import blend, cosine, dense_scores, make_embedder
+from ocientai.config import load_config
+from ocientai.domain.catalog import Catalog, Column, Table
+from ocientai.services import retrieval
 
 ROOT = Path(__file__).parents[1]
 VOCAB = ["orders", "revenue", "customers", "city", "products", "price", "events"]
