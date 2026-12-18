@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OcientAI</title>
+<script>
+/* apply saved theme/sidebar before first paint (no flash) */
+try{var t=localStorage.getItem('oa-theme');if(t)document.documentElement.dataset.theme=t;
+var s=localStorage.getItem('oa-sidebar');
+document.documentElement.dataset.sb=s||(matchMedia('(max-width:820px)').matches?'closed':'open');
+}catch(e){document.documentElement.dataset.sb='open';}
+</script>
+<style>
+:root{
+ --bg:#f4f6fb;--surface:#fff;--surface2:#eef1f8;--text:#17203a;--muted:#5b6a8c;
+ --border:#d7deee;--accent:#2563eb;--accent-text:#fff;--user:#2563eb;--user-text:#fff;
+ --code:#0f172a;--code-text:#e2e8f0;--warn-bg:#fef3c7;--warn-text:#92400e;--warn-border:#f59e0b;
+ --ok:#15803d;--shadow:0 8px 30px rgba(15,23,42,.18);--radius:12px;--sb-w:302px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+ --bg:#0f172a;--surface:#1e293b;--surface2:#16213a;--text:#e2e8f0;--muted:#94a3b8;
+ --border:#334155;--accent:#3b82f6;--user:#1d4ed8;--code:#020617;
+ --warn-bg:#3a2a08;--warn-text:#fcd34d;--ok:#4ade80;--shadow:0 8px 30px rgba(0,0,0,.5);
+}}
+:root[data-theme="dark"]{
+ --bg:#0f172a;--surface:#1e293b;--surface2:#16213a;--text:#e2e8f0;--muted:#94a3b8;
+ --border:#334155;--accent:#3b82f6;--user:#1d4ed8;--code:#020617;
+ --warn-bg:#3a2a08;--warn-text:#fcd34d;--ok:#4ade80;--shadow:0 8px 30px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+ background:var(--bg);color:var(--text);line-height:1.45}
+button{font:inherit;cursor:pointer;border:1px solid var(--border);background:var(--surface2);
+ color:var(--text);border-radius:8px;padding:7px 12px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-9999px;top:0;background:var(--accent);color:#fff;padding:10px 16px;z-index:100}
+.skip:focus{left:8px;top:8px}
+#app{display:flex;height:100dvh;overflow:hidden}
+/* ---------- sidebar ---------- */
+#sidebar{width:var(--sb-w);flex:0 0 var(--sb-w);background:var(--surface);
+ border-right:1px solid var(--border);overflow-y:auto;overscroll-behavior:contain;
+ padding:14px 14px 28px;transition:margin-left .28s ease,transform .28s ease,visibility 0s}
+html[data-sb="closed"] #sidebar{margin-left:calc(-1 * var(--sb-w));visibility:hidden;
+ transition:margin-left .28s ease,transform .28s ease,visibility 0s .28s}
+#backdrop{display:none}
+.sb-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.sb-head h2{font-size:15px;margin:0}
+.icon-btn{padding:5px 10px;line-height:1}
+details.panel{border-top:1px solid var(--border);padding:10px 0 4px}
+details.panel>summary{cursor:pointer;font-weight:650;font-size:14px;padding:4px 2px;list-style:none}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::before{content:"▸ ";color:var(--muted)}
+details.panel[open]>summary::before{content:"▾ "}
+.panel-body{padding:6px 2px 10px;font-size:13.5px}
+.muted{color:var(--muted);font-size:13px}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.list li{display:flex;gap:4px;align-items:stretch}
+.item{flex:1;text-align:left;background:none;border:0;border-radius:8px;padding:7px 9px;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item:hover{background:var(--surface2)}
+.item small{display:block;color:var(--muted);white-space:normal}
+.mini{padding:4px 8px;font-size:12.5px;align-self:center}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:13.5px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;overflow-wrap:anywhere}
+.run-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.run-grid .primary{grid-column:1/-1}
+table.cols{width:100%;border-collapse:collapse;font-size:12.5px;margin:4px 0 8px}
+table.cols td{border-top:1px solid var(--border);padding:4px 6px;vertical-align:top}
+.col-name{background:none;border:0;padding:0;color:var(--accent);font-weight:600;text-align:left}
+.tag{font-size:11px;border:1px solid var(--border);border-radius:999px;padding:0 6px;color:var(--muted)}
+.search{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;
+ background:var(--bg);color:var(--text);font:inherit;margin-bottom:6px}
+details.tbl>summary{cursor:pointer;padding:6px 4px;font-weight:600;font-size:13.5px}
+details.tbl>summary .muted{font-weight:400}
+/* ---------- main column ---------- */
+#col{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);
+ border-bottom:1px solid var(--border);flex-wrap:wrap}
+header h1{font-size:19px;margin:0;white-space:nowrap}
+#status{flex:1;min-width:120px;color:var(--muted);font-size:13px;overflow:hidden;
+ text-overflow:ellipsis;white-space:nowrap}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.wrap{max-width:920px;margin:0 auto;padding:20px 18px 8px}
+#log{display:flex;flex-direction:column;gap:14px}
+.msg{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+ padding:14px 16px;max-width:92%;align-self:flex-start;overflow-wrap:anywhere}
+.msg.q{align-self:flex-end;background:var(--user);color:var(--user-text);border-color:transparent;
+ white-space:pre-wrap}
+.msg .answer{white-space:pre-wrap}
+.msg pre{background:var(--code);color:var(--code-text);padding:11px;border-radius:8px;
+ overflow:auto;font-size:13px;margin:8px 0}
+.sql-head{display:flex;align-items:center;gap:8px;margin-top:10px}
+.sql-head summary{cursor:pointer;color:var(--muted);font-size:13px}
+.table-wrap{overflow-x:auto;margin:10px 0}
+.msg table.data{border-collapse:collapse;font-size:14px;min-width:50%}
+.msg table.data th,.msg table.data td{border:1px solid var(--border);padding:5px 10px;text-align:left}
+.msg table.data th{background:var(--surface2)}
+.chart-btns{display:flex;gap:6px;margin:10px 0 2px}
+.chart-btns button[aria-pressed="true"]{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.banner{background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--warn-border);
+ border-radius:8px;padding:9px 12px;margin:10px 0;font-size:14px}
+.warn{color:var(--warn-text);margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.chip{border-radius:999px;padding:6px 13px;font-size:13.5px}
+.msg-foot{display:flex;gap:6px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.msg-foot button[aria-pressed="true"]{background:var(--accent);color:var(--accent-text)}
+details.prov{margin-top:8px} details.prov summary{cursor:pointer;color:var(--muted);font-size:13px}
+.empty{text-align:center;color:var(--muted);padding:36px 10px}
+.empty .chips{justify-content:center}
+.typing{display:inline-flex;gap:5px;align-items:center;padding:4px 2px}
+.typing i{width:8px;height:8px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+#composer{border-top:1px solid var(--border);background:var(--surface);padding:12px 16px}
+#composer form{display:flex;gap:10px;max-width:920px;margin:0 auto;align-items:flex-end}
+#q{flex:1;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);
+ color:var(--text);font:inherit;resize:none;max-height:140px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+a{color:var(--accent)}
+/* ---------- mobile overlay ---------- */
+@media (max-width:820px){
+ #sidebar{position:fixed;inset:0 auto 0 0;z-index:60;box-shadow:var(--shadow);
+  transition:transform .28s ease,visibility 0s}
+ html[data-sb="closed"] #sidebar{margin-left:0;transform:translateX(-105%);visibility:hidden;
+  transition:transform .28s ease,visibility 0s .28s}
+ #backdrop{display:block;position:fixed;inset:0;z-index:55;background:rgba(2,6,23,.55);
+  opacity:1;transition:opacity .28s ease}
+ html[data-sb="closed"] #backdrop{opacity:0;pointer-events:none}
+ .msg{max-width:100%}
+ header h1{font-size:17px}
+}
+@media (prefers-reduced-motion:reduce){
+ *,*::before,*::after{transition:none!important;animation:none!important}
+ .typing i{opacity:.7}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#q" data-i18n="skip">Skip to question box</a>
+<div id="app">
+ <div id="backdrop" hidden></div>
+ <nav id="sidebar" aria-label="Panels">
+  <div class="sb-head"><h2 data-i18n="panels">Panels</h2>
+   <button type="button" class="icon-btn" id="refreshBtn" aria-label="Refresh panels" title="Refresh panels">↻</button></div>
+
+  <details class="panel" open>
+   <summary data-i18n="history">History</summary>
+   <div class="panel-body">
+    <ul class="list" id="historyList"></ul>
+    <p class="muted" id="historyEmpty" data-i18n="noHistory">No questions yet.</p>
+    <button type="button" class="mini" id="clearHistory" data-i18n="clear">Clear history</button>
+   </div>
+  </details>
+
+  <details class="panel" open>
+   <summary data-i18n="saved">Saved questions</summary>
+   <div class="panel-body">
+    <ul class="list" id="savedList"></ul>
+    <p class="muted" id="savedEmpty" data-i18n="noSaved">Nothing saved yet.</p>
+    <button type="button" class="mini" id="saveCurrent" data-i18n="saveCurrent">★ Save last question</button>
+   </div>
+  </details>
+
+  <details class="panel" open>
+   <summary data-i18n="tables">Tables</summary>
+   <div class="panel-body" id="tablesBody"><p class="muted">…</p></div>
+  </details>
+
+  <details class="panel">
+   <summary data-i18n="metrics">Metrics</summary>
+   <div class="panel-body" id="metricsBody"><p class="muted">…</p></div>
+  </details>
+
+  <details class="panel">
+   <summary data-i18n="glossary">Glossary</summary>
+   <div class="panel-body">
+    <label class="sr-only" for="glossSearch">Filter glossary</label>
+    <input class="search" id="glossSearch" type="search" placeholder="Filter terms…">
+    <div id="glossaryBody"><p class="muted">…</p></div>
+   </div>
+  </details>
+
+  <details class="panel">
+   <summary data-i18n="insights">Insights &amp; alerts</summary>
+   <div class="panel-body" id="insightsBody"><p class="muted">…</p></div>
+  </details>
+
+  <details class="panel" open>
+   <summary data-i18n="pipeline">Pipeline</summary>
+   <div class="panel-body">
+    <div class="run-grid" role="group" aria-label="Pipeline actions">
+     <button type="button" class="primary" data-run="all" data-i18n="runAll">▶ Run All</button>
+     <button type="button" data-run="metadata" data-i18n="runMetadata">Run Metadata</button>
+     <button type="button" data-run="profiling" data-i18n="runProfiling">Run Profiling</button>
+     <button type="button" data-run="glossary" data-i18n="runGlossary">Run Glossary</button>
+    </div>
+    <p class="muted" id="runStatus" role="status"></p>
+   </div>
+  </details>
+
+  <details class="panel" open>
+   <summary data-i18n="settings">Settings</summary>
+   <div class="panel-body">
+    <dl class="kv" id="settingsBody"><dt>…</dt><dd></dd></dl>
+    <p>
+     <button type="button" id="themeBtn" aria-label="Toggle light or dark theme">◐ <span data-i18n="theme">Theme</span></button>
+     <button type="button" id="langToggle" aria-label="Switch language English Tamil">தமிழ்</button>
+    </p>
+   </div>
+  </details>
+ </nav>
+
+ <div id="col">
+  <header>
+   <button type="button" class="icon-btn" id="toggleBtn" aria-expanded="true"
+    aria-controls="sidebar" aria-label="Toggle sidebar">☰</button>
+   <h1>🗄️ OcientAI</h1>
+   <span id="status" role="status" aria-live="polite"></span>
+  </header>
+  <main id="main" aria-label="Chat">
+   <div class="wrap">
+
+    <div id="log" role="log" aria-label="Conversation" aria-live="polite"></div>
+   </div>
+  </main>
+  <div id="composer">
+   <form id="askForm">
+    <label class="sr-only" for="q" data-i18n="askLabel">Question</label>
+    <textarea id="q" rows="1" aria-label="Ask a question about your database"
+     placeholder="Ask anything… e.g. total revenue by status / chart orders by channel / give me SQL for top customers"></textarea>
+    <button type="submit" class="primary" id="askBtn" data-i18n="ask">Ask</button>
+   </form>
+  </div>
+ </div>
+</div>
+<p class="sr-only" id="live" role="status" aria-live="polite"></p>
+<script>
+'use strict';
+const DEMO=false;
+const $=id=>document.getElementById(id);
+const log=$('log'),statusEl=$('status'),live=$('live'),qEl=$('q');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
+ set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+function announce(m){live.textContent=m;}
+function setStatus(m){statusEl.textContent=m;}
+
+/* ---------- i18n (English / Tamil) ---------- */
+const I18N={
+en:{skip:'Skip to question box',panels:'Panels',history:'History',noHistory:'No questions yet.',
+ clear:'Clear history',saved:'Saved questions',noSaved:'Nothing saved yet.',saveCurrent:'★ Save last question',
+ tables:'Tables',metrics:'Metrics',glossary:'Glossary',insights:'Insights & alerts',pipeline:'Pipeline',
+ runAll:'▶ Run All',runMetadata:'Run Metadata',runProfiling:'Run Profiling',runGlossary:'Run Glossary',
+ settings:'Settings',theme:'Theme',ask:'Ask',askLabel:'Question',
+ placeholder:'Ask anything… e.g. total revenue by status / chart orders by channel / give me SQL for top customers',
+ empty:'Ask a question about your database, or try one of these:'},
+ta:{skip:'கேள்விப் பெட்டிக்குச் செல்',panels:'பலகைகள்',history:'வரலாறு',noHistory:'இன்னும் கேள்விகள் இல்லை.',
+ clear:'வரலாற்றை அழி',saved:'சேமித்த கேள்விகள்',noSaved:'இன்னும் எதுவும் சேமிக்கப்படவில்லை.',
+ saveCurrent:'★ கடைசி கேள்வியைச் சேமி',tables:'அட்டவணைகள்',metrics:'அளவீடுகள்',glossary:'சொல்லகராதி',
+ insights:'நுண்ணறிவு & எச்சரிக்கைகள்',pipeline:'பைப்லைன்',runAll:'▶ அனைத்தையும் இயக்கு',
+ runMetadata:'மெட்டாடேட்டா',runProfiling:'ப்ரொஃபைலிங்',runGlossary:'சொல்லகராதி',
+ settings:'அமைப்புகள்',theme:'தீம்',ask:'கேள்',askLabel:'கேள்வி',
+ placeholder:'எதையும் கேளுங்கள்… எ.கா. நிலை வாரியாக மொத்த வருமானம்',
+ empty:'உங்கள் தரவுத்தளம் பற்றி கேளுங்கள், அல்லது இவற்றில் ஒன்றை முயற்சிக்கவும்:'}};
+let lang=localStorage.getItem('oa-lang')||'en';
+function applyLang(){document.documentElement.lang=lang;
+ document.querySelectorAll('[data-i18n]').forEach(el=>{const v=I18N[lang][el.dataset.i18n];
+  if(v)el.textContent=v;});
+ qEl.placeholder=I18N[lang].placeholder;
+ $('langToggle').textContent=lang==='en'?'தமிழ்':'English';}
+$('langToggle').addEventListener('click',()=>{lang=lang==='en'?'ta':'en';
+ localStorage.setItem('oa-lang',lang);applyLang();});
+
+/* ---------- theme ---------- */
+$('themeBtn').addEventListener('click',()=>{
+ const dark=document.documentElement.dataset.theme==='dark'||
+  (!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);
+ const next=dark?'light':'dark';document.documentElement.dataset.theme=next;
+ localStorage.setItem('oa-theme',next);announce(next+' theme');});
+
+/* ---------- sidebar toggle / overlay ---------- */
+const toggleBtn=$('toggleBtn'),sidebar=$('sidebar'),backdrop=$('backdrop');
+const isMobile=()=>matchMedia('(max-width:820px)').matches;
+function sidebarOpen(){return document.documentElement.dataset.sb!=='closed';}
+function setSidebar(open,focusBack){
+ document.documentElement.dataset.sb=open?'open':'closed';
+ localStorage.setItem('oa-sidebar',open?'open':'closed');
+ toggleBtn.setAttribute('aria-expanded',String(open));
+ backdrop.hidden=!(open&&isMobile());
+ if(focusBack)toggleBtn.focus();}
+toggleBtn.addEventListener('click',()=>setSidebar(!sidebarOpen()));
+backdrop.addEventListener('click',()=>setSidebar(false,true));
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&sidebarOpen()&&isMobile())setSidebar(false,true);
+ /* focus trap-lite: keep Tab inside the overlay sidebar on mobile */
+ if(e.key==='Tab'&&sidebarOpen()&&isMobile()&&sidebar.contains(document.activeElement)){
+  const f=[...sidebar.querySelectorAll('button,input,summary,a[href]')]
+   .filter(el=>el.offsetParent!==null);
+  if(!f.length)return;
+  const first=f[0],last=f[f.length-1];
+  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
+matchMedia('(max-width:820px)').addEventListener('change',()=>setSidebar(sidebarOpen()));
+setSidebar(sidebarOpen());
+function closeOnMobile(){if(isMobile()&&sidebarOpen())setSidebar(false);}
+/* ---------- charts (inline SVG: bar / line / pie) ---------- */
+const COLORS=['#38bdf8','#a78bfa','#34d399','#fbbf24','#f87171','#60a5fa','#f472b6','#4ade80'];
+let chartSeq=0;const chartData={};
+function chartBlock(spec,rows){
+ if(!rows||!rows.length||!rows[0]||rows[0].length<2)return'';
+ const id='chart'+(++chartSeq);chartData[id]=rows;
+ const type=(spec&&spec.chart_type)||'bar';
+ return '<div class="chart-btns" role="group" aria-label="Chart type">'+
+  ['bar','line','pie'].map(t=>'<button type="button" data-chart="'+id+'" data-type="'+t+
+   '" aria-pressed="'+(t===type)+'">'+t+'</button>').join('')+
+  '</div><div id="'+id+'" role="img" aria-label="'+esc(type)+' chart">'+renderChart(type,rows)+'</div>';}
+function renderChart(type,rows){
+ const data=rows.slice(0,15).map(r=>[String(r[0]),+r[1]||0]);
+ if(!data.length)return'';
+ const txt='style="fill:var(--text)"',mut='style="fill:var(--muted)"';
+ if(type==='line'){const max=Math.max(...data.map(d=>d[1]),1),W=640,H=220,P=36;
+  const pts=data.map((d,i)=>[P+i*(W-2*P)/Math.max(data.length-1,1),H-P-(d[1]/max)*(H-2*P)]);
+  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%"><polyline fill="none" stroke="#38bdf8" '+
+   'stroke-width="2.5" points="'+pts.map(p=>p.join(',')).join(' ')+'"/>'+
+   pts.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3.5" fill="#a78bfa"/>'+
+    '<text x="'+p[0]+'" y="'+(H-10)+'" '+mut+' font-size="11" text-anchor="middle">'+esc(data[i][0])+'</text>'+
+    '<text x="'+p[0]+'" y="'+(p[1]-8)+'" '+txt+' font-size="11" text-anchor="middle">'+esc(data[i][1])+'</text>').join('')+'</svg>';}
+ if(type==='pie'){const total=data.reduce((a,d)=>a+Math.max(d[1],0),0)||1;
+  let angle=-Math.PI/2;const cx=110,cy=110,r=95;let paths='',legend='';
+  data.forEach((d,i)=>{const frac=Math.max(d[1],0)/total,step=frac*2*Math.PI;
+   const x1=cx+r*Math.cos(angle),y1=cy+r*Math.sin(angle);angle+=step;
+   const x2=cx+r*Math.cos(angle),y2=cy+r*Math.sin(angle);
+   paths+='<path d="M'+cx+','+cy+' L'+x1+','+y1+' A'+r+','+r+' 0 '+(step>Math.PI?1:0)+
+    ' 1 '+x2+','+y2+' Z" fill="'+COLORS[i%COLORS.length]+'"/>';
+   legend+='<text x="230" y="'+(30+i*20)+'" '+txt+' font-size="13"><tspan fill="'+
+    COLORS[i%COLORS.length]+'">■</tspan> '+esc(d[0])+' — '+esc(d[1])+
+    ' ('+Math.round(frac*100)+'%)</text>';});
+  return '<svg viewBox="0 0 640 230" width="100%">'+paths+legend+'</svg>';}
+ const max=Math.max(...data.map(d=>d[1]),1);
+ return '<svg width="100%" height="'+(data.length*26+10)+'">'+data.map((d,i)=>
+  '<text x="0" y="'+(i*26+16)+'" '+txt+' font-size="13">'+esc(d[0])+'</text>'+
+  '<rect x="160" y="'+(i*26+4)+'" width="'+Math.max(2,d[1]/max*420)+'" height="16" fill="'+
+  COLORS[i%COLORS.length]+'" rx="3"/><text x="'+(168+d[1]/max*420)+'" y="'+(i*26+16)+
+  '" '+mut+' font-size="13">'+esc(d[1])+'</text>').join('')+'</svg>';}
+
+/* ---------- chat rendering ---------- */
+const EXAMPLES=['How many customers?','Chart orders by channel','Revenue by status',
+ 'Revenue by city','Top 5 customers','Top 5 products','Average order value','Total revenue'];
+let lastQA=null,busy=false;
+function scrollChat(){$('main').scrollTop=$('main').scrollHeight;}
+function addUser(q){const d=document.createElement('div');d.className='msg q';d.textContent=q;
+ log.appendChild(d);scrollChat();}
+function addTyping(){const d=document.createElement('div');d.className='msg';d.id='typing';
+ d.setAttribute('aria-label','Thinking');
+ d.innerHTML='<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>';
+ log.appendChild(d);scrollChat();}
+function answerHtml(q,d){
+ let h='<div class="answer">'+esc(d.answer||d.error||'(no answer)')+'</div>';
+ if(d.degraded)h+='<div class="banner" role="alert">⚠ Offline/degraded mode: '+esc(d.degraded)+
+  ' — deterministic template answer.</div>';
+ if(d.chart)h+=chartBlock(d.chart,d.rows||[]);
+ if(d.rows&&d.rows.length&&d.columns&&d.columns.length){
+  h+='<div class="table-wrap"><table class="data"><caption class="sr-only">Result rows</caption><thead><tr>'+
+   d.columns.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+
+   d.rows.slice(0,20).map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+
+   '</tbody></table></div>';
+  if(d.rows.length>20)h+='<p class="muted">Showing 20 of '+d.rows.length+' rows.</p>';}
+ if(d.sql)h+='<details class="sql" open><summary>SQL'+(d.intent?' ('+esc(d.intent)+
+  (d.latency_ms!=null?', '+esc(d.latency_ms)+'ms':'')+')':'')+'</summary>'+
+  '<div class="sql-head"><button type="button" class="mini" data-copy aria-label="Copy SQL">⧉ Copy</button></div>'+
+  '<pre><code>'+esc(d.sql)+'</code></pre></details>';
+ if(d.forecast&&d.forecast.forecast)
+  h+='<p class="muted">Forecast (estimate): '+esc(JSON.stringify(d.forecast.forecast.forecast||[]))+'</p>';
+ (d.insights||[]).forEach(i=>{h+='<div>💡 '+esc(i)+'</div>';});
+ (d.warnings||[]).forEach(w=>{h+='<div class="warn">⚠ '+esc(w)+'</div>';});
+ if(d.provenance||d.calibrated_confidence||d.cost){
+  const bits=[];
+  if(d.calibrated_confidence&&d.calibrated_confidence.score!=null)
+   bits.push('confidence '+d.calibrated_confidence.score);
+  if(d.cost)bits.push('cost '+(d.cost.tokens??'')+' tokens / '+
+   (d.cost.estimated_co2_grams??'')+'g CO₂ (est.)');
+  h+='<details class="prov"><summary>Provenance'+(bits.length?' · '+esc(bits.join(' · ')):'')+
+   '</summary><pre>'+esc(JSON.stringify(d.provenance||{},null,2))+'</pre></details>';}
+ if(d.followups&&d.followups.length)
+  h+='<div class="chips">'+d.followups.map(f=>'<button type="button" class="chip" data-ask="'+
+   esc(f)+'">'+esc(f)+'</button>').join('')+'</div>';
+ h+='<div class="msg-foot"><button type="button" class="mini" data-feedback="1" aria-pressed="false" '+
+  'aria-label="Good answer">👍</button><button type="button" class="mini" data-feedback="-1" '+
+  'aria-pressed="false" aria-label="Bad answer">👎</button>'+
+  '<button type="button" class="mini" data-save aria-label="Save this question">★ Save</button></div>';
+ return h;}
+function addAnswer(q,d){const el=document.createElement('div');el.className='msg';
+ el.dataset.question=q;el.dataset.sql=d.sql||'';el.innerHTML=answerHtml(q,d);
+ log.appendChild(el);scrollChat();return el;}
+function showEmpty(){if(log.children.length)return;
+ const d=document.createElement('div');d.className='empty';d.id='emptyState';
+ d.innerHTML='<p>'+esc(I18N[lang].empty)+'</p><div class="chips">'+
+  EXAMPLES.map(c=>'<button type="button" class="chip" data-ask="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
+ log.appendChild(d);}
+
+/* ---------- history (localStorage) ---------- */
+let history=store.get('oa-history',[]);
+function renderHistory(){
+ $('historyEmpty').style.display=history.length?'none':'';
+ $('historyList').innerHTML=history.map((h,i)=>'<li><button type="button" class="item" data-restore="'+i+
+  '" title="Restore: '+esc(h.q)+'">'+esc(h.q)+'</button>'+
+  '<button type="button" class="mini" data-reask="'+i+'" aria-label="Ask again: '+esc(h.q)+'" title="Ask again">↻</button></li>').join('');}
+function pushHistory(q,d){
+ const slim={answer:d.answer,sql:d.sql,columns:d.columns,rows:(d.rows||[]).slice(0,20),
+  chart:d.chart,intent:d.intent,latency_ms:d.latency_ms,warnings:d.warnings,
+  degraded:d.degraded,followups:d.followups,insights:d.insights,
+  calibrated_confidence:d.calibrated_confidence,cost:d.cost};
+ history=[{q,ts:Date.now(),d:slim},...history.filter(h=>h.q!==q)].slice(0,50);
+ store.set('oa-history',history);renderHistory();}
+$('clearHistory').addEventListener('click',()=>{history=[];store.set('oa-history',history);
+ renderHistory();announce('History cleared');});
+
+/* ---------- API / demo data layer ---------- */
+async function api(path,opts){
+ const r=await fetch(path,opts);let d=null;
+ try{d=await r.json();}catch(e){}
+ if(!r.ok)throw new Error((d&&d.error)||('HTTP '+r.status));
+ return d;}
+const postJson=(path,body)=>api(path,{method:'POST',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function askBackend(q){
+ if(DEMO){await new Promise(r=>setTimeout(r,350));const d=answer(q);
+  return{answer:d.a,sql:d.sql,columns:d.c,rows:d.r,intent:d.intent,
+   chart:d.chart?{chart_type:'bar'}:null,latency_ms:1};}
+ return postJson('/api/chat',{question:q});}
+async function ask(text){
+ const q=String(text??qEl.value).trim();if(!q||busy)return;
+ busy=true;$('askBtn').disabled=true;
+ const empty=$('emptyState');if(empty)empty.remove();
+ addUser(q);qEl.value='';qEl.style.height='auto';addTyping();announce('Thinking…');
+ try{const d=await askBackend(q);
+  const t=$('typing');if(t)t.remove();
+  addAnswer(q,d);lastQA={q,sql:d.sql||''};pushHistory(q,d);
+  announce('Answer ready');}
+ catch(err){const t=$('typing');if(t)t.remove();
+  addAnswer(q,{answer:'Error: '+err.message});announce('Error: '+err.message);}
+ finally{busy=false;$('askBtn').disabled=false;qEl.focus();}}
+$('askForm').addEventListener('submit',e=>{e.preventDefault();ask();});
+qEl.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask();}});
+qEl.addEventListener('input',()=>{qEl.style.height='auto';
+ qEl.style.height=Math.min(qEl.scrollHeight,140)+'px';});
+
+/* ---------- saved questions ---------- */
+let savedDemo=store.get('oa-saved-demo',[]);
+async function loadSaved(){
+ let items;
+ if(DEMO)items=savedDemo;
+ else items=await api('/api/saved-questions');
+ $('savedEmpty').style.display=items.length?'none':'';
+ $('savedList').innerHTML=items.map(s=>'<li><button type="button" class="item" data-ask="'+
+  esc(s.question)+'" title="'+esc(s.question)+'">'+esc(s.name||s.question)+
+  (s.name&&s.name!==s.question?'<small>'+esc(s.question)+'</small>':'')+'</button></li>').join('');}
+async function saveQuestion(q,sql){
+ if(!q){announce('Ask a question first');setStatus('Ask a question first, then save it.');return;}
+ if(DEMO){savedDemo=[{name:q.slice(0,60),question:q,sql:sql||''},
+   ...savedDemo.filter(s=>s.question!==q)];store.set('oa-saved-demo',savedDemo);}
+ else await postJson('/api/saved-questions',{name:q.slice(0,60),question:q,sql:sql||''});
+ await loadSaved();announce('Saved');setStatus('★ Saved: '+q);}
+$('saveCurrent').addEventListener('click',()=>
+ saveQuestion(lastQA?lastQA.q:qEl.value.trim(),lastQA?lastQA.sql:'')
+  .catch(e=>setStatus('Save failed: '+e.message)));
+
+/* ---------- sidebar panels ---------- */
+const panelErr=(el,e)=>{el.innerHTML='<p class="muted">Unavailable ('+esc(e.message)+
+ '). Run the pipeline or check the server.</p>';};
+function renderTables(tables,joins){
+ if(!tables.length){$('tablesBody').innerHTML=
+  '<p class="muted">No catalog yet — run Metadata.</p>';return;}
+ $('tablesBody').innerHTML=tables.map(t=>'<details class="tbl"><summary>'+esc(t.name)+
+  ' <span class="muted">'+(t.row_count!=null?Number(t.row_count).toLocaleString()+' rows · ':'')+
+  (t.columns||[]).length+' cols</span></summary>'+
+  '<table class="cols"><tbody>'+(t.columns||[]).map(c=>'<tr><td>'+
+   '<button type="button" class="col-name" data-insert="'+esc(t.name+'.'+c.name)+
+   '" title="Insert into question">'+esc(c.name)+'</button>'+
+   (c.is_primary_key?' <span class="tag">PK</span>':'')+
+   (c.pii_tag?' <span class="tag">'+esc(c.pii_tag)+'</span>':'')+'</td><td class="muted">'+
+   esc(c.data_type||'')+(c.null_pct!=null?'<br>'+esc(c.null_pct)+'% null':'')+
+   (c.distinct_count!=null?'<br>'+esc(c.distinct_count)+' distinct':'')+'</td></tr>').join('')+
+  '</tbody></table><button type="button" class="mini" data-ask="How many rows in '+
+  esc(t.name)+' table?">Ask about '+esc(t.name)+'</button></details>').join('')+
+  (joins&&joins.length?'<p class="muted">'+joins.length+' join(s) detected.</p>':'');}
+function renderMetrics(metrics){
+ $('metricsBody').innerHTML=metrics.length?'<ul class="list">'+metrics.map(m=>
+  '<li><button type="button" class="item" data-ask="What is '+
+  esc(String(m.name).replace(/_/g,' '))+'?" title="'+esc(m.definition||'')+'">'+
+  esc(m.name)+'<small>'+esc(m.expression||'')+'</small></button></li>').join('')+'</ul>'
+  :'<p class="muted">No metrics yet — run Glossary.</p>';}
+let glossaryTerms=[];
+function renderGlossary(){
+ const f=($('glossSearch').value||'').toLowerCase();
+ const terms=glossaryTerms.filter(t=>!f||JSON.stringify(t).toLowerCase().includes(f));
+ $('glossaryBody').innerHTML=terms.length?'<ul class="list">'+terms.slice(0,60).map(t=>
+  '<li><button type="button" class="item" data-ask="What is '+esc(t.term)+
+  '?" title="'+esc(t.definition||'')+'">'+esc(t.term)+
+  (t.maps_to?'<small>→ '+esc(t.maps_to)+'</small>':'')+
+  (t.definition?'<small>'+esc(t.definition)+'</small>':'')+'</button></li>').join('')+'</ul>'+
+  (terms.length>60?'<p class="muted">…and '+(terms.length-60)+' more (filter to narrow).</p>':'')
+  :'<p class="muted">No glossary terms yet — run Glossary.</p>';}
+$('glossSearch').addEventListener('input',renderGlossary);
+function renderInsights(analytics,alerts){
+ let h='';
+ if(analytics)h+='<dl class="kv"><dt>Questions</dt><dd>'+esc(analytics.total??0)+'</dd>'+
+  '<dt>Avg latency</dt><dd>'+(analytics.avg_latency_ms!=null?
+   Math.round(analytics.avg_latency_ms)+' ms':'—')+'</dd></dl>';
+ if(alerts&&alerts.length)h+='<ul class="list">'+alerts.slice(0,8).map(a=>
+  '<li><span class="item" title="'+esc(a.created_at||'')+'">⚠ '+esc(a.message||a.metric||'alert')+
+  '</span></li>').join('')+'</ul>';
+ else h+='<p class="muted">No active alerts.</p>';
+ if(analytics&&analytics.top_repeated&&analytics.top_repeated.length)
+  h+='<p class="muted">Most asked:</p><ul class="list">'+analytics.top_repeated.slice(0,5).map(t=>
+   '<li><button type="button" class="item" data-ask="'+esc(t.question)+'">'+esc(t.question)+
+   ' <span class="muted">('+esc(t.count)+'×)</span></button></li>').join('')+'</ul>';
+ $('insightsBody').innerHTML=h||'<p class="muted">No insights yet.</p>';}
+function renderSettings(rows){
+ $('settingsBody').innerHTML=rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join('');}
+
+async function loadPanels(){
+ if(DEMO){
+  setStatus('demo · in-browser sample DB (200 customers, 1,030 orders)');
+  renderSettings([['Mode','Live demo'],['Adapter','in-browser sample DB'],
+   ['LLM','deterministic demo engine'],['Data','200 customers · 1,030 orders']]);
+  renderTables(Object.entries(DB).map(([name,rows])=>({name,row_count:rows.length,
+   columns:Object.keys(rows[0]||{}).map(c=>({name:c,data_type:typeof rows[0][c]}))})),[]);
+  renderMetrics([
+   {name:'revenue',expression:'SUM(orders.total_amount)',definition:'Excluding cancelled'},
+   {name:'average_order_value',expression:'AVG(orders.total_amount)',definition:'AOV'},
+   {name:'order_count',expression:'COUNT(orders.id)',definition:''},
+   {name:'customer_count',expression:'COUNT(customers.id)',definition:''}]);
+  glossaryTerms=[
+   {term:'revenue',definition:'Sum of order totals, excluding cancelled',maps_to:'orders.total_amount'},
+   {term:'channel',definition:'Sales channel: web, mobile, store, partner',maps_to:'orders.channel'},
+   {term:'status',definition:'delivered, shipped, pending, cancelled',maps_to:'orders.status'},
+   {term:'category',definition:'Product category',maps_to:'order_items.category'}];
+  renderGlossary();
+  renderInsights({total:history.length,avg_latency_ms:1,top_repeated:[]},[]);
+  loadSaved();return;}
+ const jobs=[
+  api('/api/health').then(d=>{setStatus(d.adapter+' · '+d.llm_provider+'/'+d.llm_model);
+   renderSettings([['Status',d.status],['Adapter',d.adapter],
+    ['LLM provider',d.llm_provider],['LLM model',d.llm_model]]);})
+   .catch(e=>{setStatus('Server unreachable: '+e.message);
+    renderSettings([['Status','unreachable'],['Error',e.message]]);}),
+  api('/api/catalog').then(d=>renderTables(d.tables||[],d.joins||[]))
+   .catch(e=>panelErr($('tablesBody'),e)),
+  api('/api/metrics').then(renderMetrics).catch(e=>panelErr($('metricsBody'),e)),
+  api('/api/glossary').then(d=>{glossaryTerms=d||[];renderGlossary();})
+   .catch(e=>panelErr($('glossaryBody'),e)),
+  loadSaved().catch(e=>{$('savedList').innerHTML=
+   '<li class="muted">Unavailable ('+esc(e.message)+')</li>';}),
+  Promise.allSettled([api('/api/question-analytics'),api('/api/alerts')])
+   .then(([a,al])=>renderInsights(a.status==='fulfilled'?a.value:null,
+    al.status==='fulfilled'?al.value:[]))];
+ await Promise.allSettled(jobs);}
+$('refreshBtn').addEventListener('click',()=>{loadPanels();announce('Panels refreshed');});
+
+/* ---------- pipeline run buttons ---------- */
+async function run(kind){
+ const rs=$('runStatus');rs.textContent='Running '+kind+'…';announce('Running '+kind);
+ document.querySelectorAll('[data-run]').forEach(b=>b.disabled=true);
+ try{
+  if(DEMO){await new Promise(r=>setTimeout(r,500));
+   rs.textContent=kind+' done: 4 tables · 29 glossary terms · 3 examples (demo)';
+   const d=document.createElement('div');d.className='msg';
+   d.innerHTML='✅ <b>Run '+esc(kind)+'</b> complete — metadata, profiling (distinct values, '+
+    'null %, PII tags) and glossary are ready. Ask a question below.';
+   const empty=$('emptyState');if(empty)empty.remove();
+   log.appendChild(d);scrollChat();}
+  else{const d=await api('/api/run/'+kind,{method:'POST'});
+   rs.textContent=kind+' done: '+JSON.stringify(d);}
+  announce(kind+' done');await loadPanels();}
+ catch(e){rs.textContent='Error: '+e.message;announce('Run failed: '+e.message);}
+ finally{document.querySelectorAll('[data-run]').forEach(b=>b.disabled=false);}}
+
+/* ---------- delegated clicks ---------- */
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('[data-ask],[data-restore],[data-reask],[data-chart],'+
+  '[data-copy],[data-feedback],[data-save],[data-insert],[data-run]');
+ if(!el)return;
+ if(el.dataset.run){run(el.dataset.run);return;}
+ if(el.dataset.ask){closeOnMobile();ask(el.dataset.ask);return;}
+ if(el.dataset.restore!=null){const h=history[+el.dataset.restore];if(!h)return;
+  closeOnMobile();const empty=$('emptyState');if(empty)empty.remove();
+  addUser(h.q);addAnswer(h.q,h.d||{answer:'(no cached answer)'});lastQA={q:h.q,sql:(h.d||{}).sql||''};
+  announce('Restored from history');return;}
+ if(el.dataset.reask!=null){const h=history[+el.dataset.reask];
+  if(h){closeOnMobile();ask(h.q);}return;}
+ if(el.dataset.chart){const id=el.dataset.chart;
+  $(id).innerHTML=renderChart(el.dataset.type,chartData[id]);
+  $(id).setAttribute('aria-label',el.dataset.type+' chart');
+  el.parentElement.querySelectorAll('button').forEach(b=>
+   b.setAttribute('aria-pressed',String(b===el)));return;}
+ if(el.dataset.insert){qEl.value+=(qEl.value&&!qEl.value.endsWith(' ')?' ':'')+el.dataset.insert+' ';
+  closeOnMobile();qEl.focus();return;}
+ const msg=el.closest('.msg');
+ if(el.hasAttribute('data-copy')&&msg){
+  const sql=msg.dataset.sql||'';
+  try{await navigator.clipboard.writeText(sql);}
+  catch(err){const ta=document.createElement('textarea');ta.value=sql;
+   document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}
+  el.textContent='✓ Copied';setTimeout(()=>el.textContent='⧉ Copy',1500);
+  announce('SQL copied');return;}
+ if(el.dataset.feedback&&msg){
+  msg.querySelectorAll('[data-feedback]').forEach(b=>
+   b.setAttribute('aria-pressed',String(b===el)));
+  if(!DEMO){try{await postJson('/api/feedback',{question:msg.dataset.question,
+    sql:msg.dataset.sql||'',rating:+el.dataset.feedback});}catch(err){}}
+  announce('Thanks for the feedback');setStatus('Thanks for the feedback.');return;}
+ if(el.hasAttribute('data-save')&&msg){
+  saveQuestion(msg.dataset.question,msg.dataset.sql||'')
+   .catch(err=>setStatus('Save failed: '+err.message));return;}});
+
+/* ---------- init ---------- */
+applyLang();renderHistory();showEmpty();loadPanels();
+
+</script>
+</body>
+</html>
