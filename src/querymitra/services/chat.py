@@ -48,7 +48,8 @@ class ChatEngine:
         examples = retrieval.retrieve_examples(question, self.store.examples(),
                                                self.config.top_k_examples,
                                                embedder=self.embedder)
-        prompt = self._prompt(question, intent, tables, catalog, glossary, grounded, examples)
+        prompt = self._prompt(question, intent, tables, catalog, glossary, grounded,
+                              examples, getattr(self.adapter, 'dialect', 'ansi'))
         result, error = None, None
         for _attempt in range(self.config.self_correction_retries + 1):
             try:
@@ -69,7 +70,8 @@ class ChatEngine:
         warnings = guardrails.ocient_warnings(result.sql or "", catalog)
         columns, rows = [], []
         if result.sql and result.intent is not Intent.SQL_ONLY:
-            sql = guardrails.apply_limit(result.sql, self.config.row_limit)
+            sql = guardrails.apply_limit(result.sql, self.config.row_limit,
+                                        getattr(self.adapter, 'dialect', 'ansi'))
             try:
                 columns, rows = self.adapter.execute_readonly(
                     sql, self.config.row_limit, self.config.query_timeout_seconds)
@@ -77,7 +79,8 @@ class ChatEngine:
                 corrected = self.llm.generate_sql(
                     SYSTEM_PROMPT, prompt + f"\nEXECUTION ERROR: {exc}\nReturn corrected JSON only.")
                 sql = guardrails.apply_limit(guardrails.validate_sql(corrected.sql),
-                                             self.config.row_limit)
+                                             self.config.row_limit,
+                                             getattr(self.adapter, 'dialect', 'ansi'))
                 columns, rows = self.adapter.execute_readonly(
                     sql, self.config.row_limit, self.config.query_timeout_seconds)
                 result = corrected
@@ -93,8 +96,9 @@ class ChatEngine:
 
     # --- helpers ---
     @staticmethod
-    def _prompt(question, intent, tables, catalog, glossary, grounded, examples) -> str:
-        parts = [f"INTENT: {intent.value}",
+    def _prompt(question, intent, tables, catalog, glossary, grounded, examples,
+                dialect: str = 'ansi') -> str:
+        parts = [f"INTENT: {intent.value}", f"DIALECT: {dialect}",
                  "SCHEMA:\n" + retrieval.schema_prompt(tables, catalog, glossary)]
         if grounded:
             parts.append("GROUNDED VALUES: " + "; ".join(

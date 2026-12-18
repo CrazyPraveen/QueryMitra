@@ -67,7 +67,7 @@ def _infer_joins(catalog: Catalog) -> list[Join]:
 def run_profiling(adapter, store, config: AppConfig) -> Catalog:
     catalog = store.load_catalog() or run_metadata(adapter, store)
     for table in catalog.tables:
-        if table.kind != "table":
+        if table.kind not in ("table", "collection"):
             continue
         profile = adapter.profile_table(table.name, config.sample_rows,
                                         columns=[c.name for c in table.columns])
@@ -113,7 +113,7 @@ def generate_glossary(catalog: Catalog) -> list[GlossaryTerm]:
             terms.append(GlossaryTerm(term=_humanise(col.name), definition=definition + ".",
                                       synonyms=synonyms, maps_to=f"{table.name}.{col.name}"))
             if any(w in col.name for w in ("amount", "price", "revenue", "total")) and \
-                    any(t in col.data_type.upper() for t in ("INT", "REAL", "DECIMAL", "FLOAT", "NUMERIC", "")):
+                    any(t in col.data_type.upper() for t in ("INT", "REAL", "DECIMAL", "FLOAT", "NUMERIC", "DOUBLE", "LONG", "")):
                 terms.append(GlossaryTerm(
                     term=f"total {_humanise(col.name)}", kind="metric",
                     definition=f"Sum of {col.name} across {table.name}.",

@@ -33,8 +33,21 @@ def validate_sql(sql: str) -> str:
     return cleaned
 
 
-def apply_limit(sql: str, row_limit: int) -> str:
-    if re.search(r"\bLIMIT\s+\d+", sql, re.I):
+def apply_limit(sql: str, row_limit: int, dialect: str = "ansi") -> str:
+    """Inject a dialect-correct row cap if the query has none.
+
+    SQL Server: SELECT TOP n ...  |  Db2: ... FETCH FIRST n ROWS ONLY
+    everything else: ... LIMIT n  (MongoDB translation handles its own)
+    """
+    if re.search(r"\b(LIMIT\s+\d+|TOP\s+\(?\d+|FETCH\s+FIRST\s+\d+)", sql, re.I):
+        return sql
+    if dialect == "tsql":
+        return re.sub(r"\bSELECT\s+(DISTINCT\s+)?",
+                      lambda m: f"SELECT {m.group(1) or ''}TOP {int(row_limit)} ",
+                      sql, count=1, flags=re.I)
+    if dialect == "db2":
+        return f"{sql} FETCH FIRST {int(row_limit)} ROWS ONLY"
+    if dialect == "mongodb":
         return sql
     return f"{sql} LIMIT {row_limit}"
 
