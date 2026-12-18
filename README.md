@@ -57,8 +57,8 @@ Adapters are config/env-selected; credentials come from the environment only,
 never from code or config files:
 
 ```bash
-pip install "querymitra[ocient]"     # or [postgres] / [mysql] / [duckdb]
-export QM_DB_ADAPTER=ocient          # ocient | postgres | mysql | sqlite
+pip install "querymitra[ocient]"     # or [postgres]/[mysql]/[db2]/[sqlserver]/[mongodb]
+export QM_DB_ADAPTER=ocient          # ocient|postgres|mysql|db2|sqlserver|mongodb|sqlite
 export QM_DB_DSN="<driver connection string>"
 export QM_DB_NAME="<database name>"
 PYTHONPATH=src python3 -m querymitra.cli run-all
@@ -70,6 +70,33 @@ Metadata/profiling/glossary then run against that database. Ocient extras
 generated SQL is warned when a big-table query skips its TimeKey filter.
 Use a **read-only** database user — QueryMitra also enforces read-only SQL,
 row limits and timeouts itself.
+
+### Supported databases
+
+Structure varies per database, so each adapter reads that system's own
+catalog and speaks its dialect; everything downstream (profiling, glossary,
+retrieval, chat) works on one common catalog model. Switching database is
+config/env only (`QM_DB_ADAPTER` + `QM_DB_DSN`).
+
+| Adapter | Driver (extra) | Metadata source | Dialect handling |
+|---|---|---|---|
+| `ocient` | pyocient (`[ocient]`) | information_schema + sys catalog | ANSI SQL, TimeKey/Clustering warnings |
+| `postgres` | psycopg (`[postgres]`) | information_schema | `LIMIT`, statement timeout |
+| `mysql` | PyMySQL (`[mysql]`) | information_schema | backtick quoting, `LIMIT` |
+| `db2` | ibm_db (`[db2]`) | SYSCAT catalog (columns/keys/indexes) | `FETCH FIRST n ROWS ONLY` |
+| `sqlserver` | pyodbc (`[sqlserver]`) | information_schema + sys.indexes | `[bracket]` quoting, `SELECT TOP n` |
+| `mongodb` | pymongo (`[mongodb]`) | schema inferred by sampling documents (nested fields, types) | SQL subset translated to aggregation pipelines; read-only stage allow-list |
+| `sqlite` / `duckdb` | stdlib / duckdb (`[duckdb]`) | PRAGMA / information_schema | `LIMIT` |
+
+MongoDB has no fixed schema: Run Metadata samples documents per collection
+and infers fields (including nested `address.city` paths), types and
+nullability; profiling/glossary then work as usual, and generated SQL
+(SELECT/WHERE/GROUP BY/ORDER BY/LIMIT, COUNT/SUM/AVG/MIN/MAX) is translated
+to an aggregation pipeline. Raw JSON pipelines are accepted as
+`collection:[{...}]` if every stage is read-only (`$out`/`$merge` rejected).
+
+Adapters other than SQLite are unit-tested with fakes; live-test against a
+real read-only connection before production use.
 
 ## Security
 

@@ -18,7 +18,7 @@ model = "bge-small-en-v1.5"
 base_url = "http://localhost:11434"
 
 [database]
-default_adapter = "ocient"     # ocient | postgres | mysql | sqlite | duckdb | snowflake | bigquery
+default_adapter = "ocient"     # ocient | postgres | mysql | db2 | sqlserver | mongodb | sqlite | duckdb
 read_only = true
 row_limit = 1000
 query_timeout_seconds = 30

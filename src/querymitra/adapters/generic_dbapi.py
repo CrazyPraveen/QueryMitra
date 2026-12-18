@@ -1,4 +1,4 @@
-"""Generic DB-API 2.0 adapter: Ocient (pyocient), Postgres (psycopg), MySQL (PyMySQL).
+"""Generic DB-API 2.0 adapter: Ocient, Postgres, MySQL, IBM Db2, SQL Server.
 
 Metadata comes from information_schema (columns, primary keys, foreign
 keys); Ocient additionally reads its sys catalog for TimeKeys / Clustering
@@ -6,7 +6,7 @@ Keys when present. Profiling runs the same aggregate queries as the SQLite
 reference adapter, with dialect-correct identifier quoting. Connection
 details come from config/env only — never hardcoded, never logged.
 
-Not live-tested against real Ocient/Postgres/MySQL (no connection available
+Not live-tested against real servers (no connection available
 in dev); covered by fake DB-API unit tests in tests/test_adapters.py.
 """
 import importlib
@@ -14,19 +14,24 @@ import os
 
 from querymitra.domain.catalog import Catalog, Column, Join, Table
 
-DRIVERS = {"ocient": "pyocient", "postgres": "psycopg", "mysql": "pymysql"}
+DRIVERS = {"ocient": "pyocient", "postgres": "psycopg", "mysql": "pymysql",
+           "db2": "ibm_db_dbi", "sqlserver": "pyodbc"}
+ALIASES = {"mssql": "sqlserver", "sql_server": "sqlserver", "ibm_db2": "db2"}
+DIALECTS = {"ocient": "ansi", "postgres": "postgres", "mysql": "mysql",
+            "db2": "db2", "sqlserver": "tsql"}
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "sys", "mysql",
-                  "performance_schema"}
+                  "performance_schema", "syscat", "sysibm", "sysstat",
+                  "sysibmadm", "systools", "guest", "db_owner"}
 
 
 class GenericDbApiAdapter:
     def __init__(self, adapter: str, dsn_env: str = "QM_DB_DSN", database: str = "",
                  connect=None):
+        adapter = ALIASES.get(adapter.lower(), adapter.lower())
         if adapter not in DRIVERS:
             raise ValueError(f"unsupported adapter: {adapter}")
         self.name = adapter
-        self.dialect = {"ocient": "ansi", "postgres": "postgres",
-                        "mysql": "mysql"}[adapter]
+        self.dialect = DIALECTS[adapter]
         self.dsn_env = dsn_env
         self.database = database
         self._connect_override = connect  # injectable for tests
@@ -45,7 +50,17 @@ class GenericDbApiAdapter:
     def _q(self, identifier: str) -> str:
         if self.dialect == "mysql":
             return "`" + identifier.replace("`", "``") + "`"
-        return '"' + identifier.replace('"', '""') + '"'
+        if self.dialect == "tsql":            # SQL Server bracket quoting
+            return "[" + identifier.replace("]", "]]") + "]"
+        return '"' + identifier.replace('"', '""') + '"'   # ANSI / Db2 / Postgres
+
+    def _limit(self, sql: str, n: int) -> str:
+        """Dialect row-cap for profiling queries: TOP / FETCH FIRST / LIMIT."""
+        if self.dialect == "tsql":
+            return sql.replace("SELECT ", f"SELECT TOP {int(n)} ", 1)
+        if self.dialect == "db2":
+            return f"{sql} FETCH FIRST {int(n)} ROWS ONLY"
+        return f"{sql} LIMIT {int(n)}"
 
     # --- catalog ---
     def fetch_catalog(self) -> Catalog:
@@ -53,10 +68,18 @@ class GenericDbApiAdapter:
         try:
             cur = conn.cursor()
             catalog = Catalog(database=self.database, adapter=self.name)
-            cur.execute(
-                "SELECT table_schema, table_name, column_name, data_type, is_nullable "
-                "FROM information_schema.columns "
-                "ORDER BY table_schema, table_name, ordinal_position")
+            if self.name == "db2":
+                # Db2 catalog lives in SYSCAT, not information_schema
+                cur.execute(
+                    "SELECT TRIM(tabschema), TRIM(tabname), TRIM(colname), "
+                    "TRIM(typename), nulls FROM syscat.columns "
+                    "WHERE tabschema NOT LIKE 'SYS%' "
+                    "ORDER BY tabschema, tabname, colno")
+            else:
+                cur.execute(
+                    "SELECT table_schema, table_name, column_name, data_type, is_nullable "
+                    "FROM information_schema.columns "
+                    "ORDER BY table_schema, table_name, ordinal_position")
             tables: dict[tuple, Table] = {}
             for schema, tname, cname, dtype, nullable in cur.fetchall():
                 if str(schema).lower() in SYSTEM_SCHEMAS:
@@ -69,6 +92,7 @@ class GenericDbApiAdapter:
             catalog.tables = list(tables.values())
             self._primary_keys(cur, catalog)
             catalog.joins = self._foreign_keys(cur, catalog)
+            self._indexes(cur, catalog)
             if self.name == "ocient":
                 self._ocient_extras(cur, catalog)
             return catalog
@@ -77,13 +101,19 @@ class GenericDbApiAdapter:
 
     def _primary_keys(self, cur, catalog: Catalog) -> None:
         try:
-            cur.execute(
-                "SELECT tc.table_name, kcu.column_name "
-                "FROM information_schema.table_constraints tc "
-                "JOIN information_schema.key_column_usage kcu "
-                "ON tc.constraint_name = kcu.constraint_name "
-                "AND tc.table_schema = kcu.table_schema "
-                "WHERE tc.constraint_type = 'PRIMARY KEY'")
+            if self.name == "db2":
+                cur.execute(
+                    "SELECT TRIM(k.tabname), TRIM(k.colname) FROM syscat.keycoluse k "
+                    "JOIN syscat.tabconst c ON k.constname = c.constname "
+                    "AND k.tabschema = c.tabschema WHERE c.type = 'P'")
+            else:
+                cur.execute(
+                    "SELECT tc.table_name, kcu.column_name "
+                    "FROM information_schema.table_constraints tc "
+                    "JOIN information_schema.key_column_usage kcu "
+                    "ON tc.constraint_name = kcu.constraint_name "
+                    "AND tc.table_schema = kcu.table_schema "
+                    "WHERE tc.constraint_type = 'PRIMARY KEY'")
             for tname, cname in cur.fetchall():
                 table = catalog.table(str(tname))
                 if table:
@@ -96,6 +126,17 @@ class GenericDbApiAdapter:
 
     def _foreign_keys(self, cur, catalog: Catalog) -> list[Join]:
         try:
+            if self.name == "db2":
+                cur.execute(
+                    "SELECT TRIM(k.tabname), TRIM(k.colname), "
+                    "TRIM(r.reftabname), TRIM(rk.colname) "
+                    "FROM syscat.references r "
+                    "JOIN syscat.keycoluse k ON k.constname = r.constname "
+                    "JOIN syscat.keycoluse rk ON rk.constname = r.refkeyname "
+                    "AND rk.colseq = k.colseq")
+                return [Join(str(a), str(b), str(c), str(d), source="declared")
+                        for a, b, c, d in cur.fetchall()
+                        if catalog.table(str(a)) and catalog.table(str(c))]
             cur.execute(
                 "SELECT kcu.table_name, kcu.column_name, "
                 "ccu.table_name, ccu.column_name "
@@ -110,6 +151,29 @@ class GenericDbApiAdapter:
                     if catalog.table(str(a)) and catalog.table(str(c))]
         except Exception:
             return []
+
+    def _indexes(self, cur, catalog: Catalog) -> None:
+        """Best-effort index list (Db2 SYSCAT / SQL Server sys.indexes)."""
+        queries = {
+            "db2": "SELECT TRIM(tabname), TRIM(indname), TRIM(colnames) "
+                   "FROM syscat.indexes WHERE tabschema NOT LIKE 'SYS%'",
+            "sqlserver": "SELECT t.name, i.name, c.name FROM sys.indexes i "
+                         "JOIN sys.tables t ON i.object_id = t.object_id "
+                         "JOIN sys.index_columns ic ON ic.object_id = i.object_id "
+                         "AND ic.index_id = i.index_id "
+                         "JOIN sys.columns c ON c.object_id = ic.object_id "
+                         "AND c.column_id = ic.column_id WHERE i.name IS NOT NULL",
+        }
+        if self.name not in queries:
+            return
+        try:
+            cur.execute(queries[self.name])
+            for tname, iname, cols in cur.fetchall():
+                table = catalog.table(str(tname))
+                if table:
+                    table.indexes.append({"name": str(iname), "columns": str(cols)})
+        except Exception:
+            pass
 
     def _ocient_extras(self, cur, catalog: Catalog) -> None:
         """Best-effort: TimeKey / Clustering Key from the sys catalog."""
@@ -155,9 +219,13 @@ class GenericDbApiAdapter:
             cur.execute(f"SELECT COUNT(*) FROM {quoted}")
             total = cur.fetchone()[0]
             if columns is None:
-                cur.execute(
-                    "SELECT column_name FROM information_schema.columns "
-                    f"WHERE table_name = '{table}' ORDER BY ordinal_position")
+                if self.name == "db2":
+                    cur.execute("SELECT TRIM(colname) FROM syscat.columns "
+                                f"WHERE TRIM(tabname) = '{table}' ORDER BY colno")
+                else:
+                    cur.execute(
+                        "SELECT column_name FROM information_schema.columns "
+                        f"WHERE table_name = '{table}' ORDER BY ordinal_position")
                 columns = [r[0] for r in cur.fetchall()]
             profile = {"row_count": total, "columns": {}}
             for col in columns:
@@ -167,11 +235,11 @@ class GenericDbApiAdapter:
                     f"SUM(CASE WHEN {qc} IS NULL THEN 1 ELSE 0 END), "
                     f"MIN({qc}), MAX({qc}) FROM {quoted}")
                 distinct, nulls, mn, mx = cur.fetchone()
-                cur.execute(f"SELECT DISTINCT {qc} FROM {quoted} "
-                            f"WHERE {qc} IS NOT NULL LIMIT 500")
+                cur.execute(self._limit(
+                    f"SELECT DISTINCT {qc} FROM {quoted} WHERE {qc} IS NOT NULL", 500))
                 values = [r[0] for r in cur.fetchall()]
-                cur.execute(f"SELECT {qc} FROM {quoted} "
-                            f"WHERE {qc} IS NOT NULL LIMIT 5")
+                cur.execute(self._limit(
+                    f"SELECT {qc} FROM {quoted} WHERE {qc} IS NOT NULL", 5))
                 samples = [r[0] for r in cur.fetchall()]
                 profile["columns"][col] = {
                     "distinct_count": distinct,

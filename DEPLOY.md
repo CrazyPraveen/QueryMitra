@@ -35,3 +35,18 @@ QM_LLM_MODEL=qwen2.5-coder:7b make serve
 No model at all? `QM_LLM_PROVIDER=mock` runs the built-in heuristic provider
 (demo/eval only). Glossary + schema linking + few-shot examples carry much of
 the accuracy, which is why smaller models stay usable.
+
+## Supported databases (adapter matrix)
+
+Set `QM_DB_ADAPTER` + `QM_DB_DSN` (+ `QM_DB_NAME`); install the matching
+extra. Full details in README "Supported databases".
+
+| Adapter | Extra | Notes |
+|---|---|---|
+| ocient | `[ocient]` | information_schema + sys catalog, TimeKey warnings |
+| postgres | `[postgres]` | information_schema, LIMIT |
+| mysql | `[mysql]` | information_schema, backtick quoting |
+| db2 | `[db2]` | SYSCAT catalog, FETCH FIRST |
+| sqlserver | `[sqlserver]` | information_schema + sys.indexes, TOP, [brackets] |
+| mongodb | `[mongodb]` | schema inferred from sampled documents; SQL→aggregation translation, read-only |
+| sqlite/duckdb | — / `[duckdb]` | local file |
