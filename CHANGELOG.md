@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.4.0 — speed, scale, automations (see IMPROVEMENTS.md)
+- Performance: DB connection pooling, parallel + incremental profiling
+  (fingerprint skip), WAL + indexes + in-memory store caches, BM25
+  inverted index + cache, batch embeddings, bounded chat concurrency,
+  SSE streaming (`/api/chat/stream`), result pagination, streaming
+  CSV/JSON export (`/api/export`), startup pre-warm, `make bench`.
+- Data scale: partition-aware sampling (newest TimeKey first), pushdown
+  aggregates, approximate counts from catalog stats, per-size sampling
+  strategy (exact/sample/sqrt-scaled huge).
+- Automations: in-app cron scheduler ([automation]: nightly Run All,
+  drift, anomaly, digest, retrain-check; `ocientai schedule`), history
+  auto-approve threshold, auto-glossary on drift, generic alert
+  webhooks, `/api/ready`, Prometheus `/metrics`, backup/restore CLI.
+- Config: new [performance] + [automation] sections; defaults safe
+  (scheduler/webhooks off, auto-approve threshold off).
+
 ## v1.3.0 — rename to OcientAI + full tests + sidebar UI
 - Renamed everything to OcientAI: package `src/ocientai`, CLI `ocientai`
   (legacy alias kept), env `OA_*` primary with legacy-prefix fallback,

@@ -221,3 +221,5 @@ any refresh/drift. Huge tables (100M+ rows) are profiled from a bounded
 sample with approximate distinct counts labelled as such, distinct values are
 stored only under a cap, and queries are blocked for `SELECT *` or missing
 TimeKey/clustering/index filters, with an EXPLAIN cost gate (`[guards]`).
+
+See `IMPROVEMENTS.md` for the v1.4 speed/scale/automation audit (done vs deferred), `make bench` for latency/profiling numbers, and `[performance]`/`[automation]` in `config/app.toml`.

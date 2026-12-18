@@ -1,7 +1,7 @@
 PYTHON ?= python3
 export PYTHONPATH := src
 
-.PHONY: test test-unit test-integration demo serve eval synth retrain selftest coverage
+.PHONY: test test-unit test-integration demo serve eval synth retrain selftest coverage bench
 test:
 	@for t in tests/test_*.py tests/unit/test_*.py tests/integration/test_*.py; do echo $$t; OA_LLM_PROVIDER=mock $(PYTHON) $$t || exit 1; done
 
@@ -40,3 +40,6 @@ coverage:
 		echo "running stdlib-only coverage estimate instead:"; \
 		$(PYTHON) scripts/coverage_stdlib.py; \
 	fi
+
+bench:
+	OA_LLM_PROVIDER=mock $(PYTHON) -m ocientai.cli bench --db data/sample.db

@@ -43,7 +43,19 @@ def create_app(db_path: str = "data/sample.db", config_path: str = "config/app.t
 
     @api.get("/api/health")
     def health():
-        return {"status": "ok", "adapter": core.adapter.name}
+        return core.health()
+
+    @api.get("/api/ready")
+    def ready():
+        return core.readiness()
+
+    @api.get("/metrics")
+    def metrics():
+        from fastapi.responses import PlainTextResponse
+        from ocientai.services.automation import prometheus_metrics
+        return PlainTextResponse(
+            prometheus_metrics(core.store, core.adapter.name),
+            media_type="text/plain; version=0.0.4")
 
     @api.post("/api/run/{kind}")
     def run(kind: str):
@@ -72,7 +84,7 @@ def create_app(db_path: str = "data/sample.db", config_path: str = "config/app.t
 
     @api.post("/api/chat")
     def chat(request: ChatRequest):
-        return core.engine.ask(request.question)
+        return core.chat(request.question)
 
     @api.get("/api/history")
     def history():

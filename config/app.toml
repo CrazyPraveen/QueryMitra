@@ -105,6 +105,7 @@ min_frequency = 1              # structure must appear at least this often
 max_candidates = 50            # approval-queue candidates per mining run
 redact_literals = true         # parameterise literals for privacy before storing
 auto_approve = false           # false = human approval queue (recommended)
+auto_approve_threshold = 0     # >0: auto-approve candidates scoring >= this (0 = off)
 
 [scope]
 enabled = true                 # classify greeting/out-of-scope BEFORE any DB/LLM SQL work
@@ -149,3 +150,25 @@ fairness_check = true          # warn on sensitive-attribute grouping/filtering
 
 [logging]
 level = "INFO"                 # DEBUG | INFO | WARNING | ERROR (OA_LOG_LEVEL overrides)
+
+[performance]
+profile_workers = 4            # parallel profiling threads (1 = sequential)
+incremental_profiling = true   # skip tables whose fingerprint is unchanged
+pool_size = 4                  # DB connection pool size (1 = connect per query)
+pool_timeout_seconds = 10
+max_concurrent_questions = 8   # API chat concurrency cap (backpressure)
+prewarm = true                 # warm catalog/glossary/example caches at startup
+embedding_batch_size = 64      # texts per embedding request
+export_row_limit = 100000      # max rows for CSV/JSON export
+page_size = 100                # default result page size
+
+[automation]
+scheduler_enabled = false      # in-app cron scheduler (serve mode)
+run_all_schedule = "0 2 * * *"         # nightly 02:00 metadata+profiling+glossary
+drift_schedule = "30 2 * * *"          # nightly schema-drift check (+auto glossary)
+anomaly_schedule = "0 * * * *"         # hourly metric anomaly check
+digest_schedule = "0 7 * * *"          # daily 07:00 digest
+retrain_check_schedule = "0 3 * * 1"   # weekly retrain-readiness check
+auto_glossary_on_drift = true  # refresh glossary/metrics after drift update
+webhook_url = ""               # generic alert webhook (HTTP POST JSON); empty = off
+webhook_timeout_seconds = 5

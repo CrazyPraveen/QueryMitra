@@ -61,11 +61,24 @@ def make_embedder(config):
     return cls(config.embeddings_base_url, config.embeddings_model)
 
 
+def embed_batched(embedder, texts: list[str],
+                  batch_size: int = 64) -> list[list[float]] | None:
+    """Embed in bounded batches (endpoint payload limits, memory)."""
+    vectors: list = []
+    for start in range(0, len(texts), max(1, batch_size)):
+        chunk = embedder.embed(texts[start:start + batch_size])
+        if not chunk:
+            return None
+        vectors.extend(chunk)
+    return vectors if len(vectors) == len(texts) else None
+
+
 def dense_scores(embedder, query: str, documents: list[str]) -> list[float] | None:
     """Cosine similarity of query vs each document, or None on any failure."""
     if embedder is None or not documents:
         return None
-    vectors = embedder.embed([query] + documents)
+    vectors = embed_batched(embedder, [query] + documents,
+                            getattr(embedder, "batch_size", 64))
     if not vectors:
         return None
     return [cosine(vectors[0], v) for v in vectors[1:]]

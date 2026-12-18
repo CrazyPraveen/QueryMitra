@@ -212,8 +212,54 @@ class GenericDbApiAdapter:
         finally:
             conn.close()
 
+    # approximate row counts from catalog statistics (no table scan)
+    _APPROX_COUNT = {
+        "postgres": "SELECT reltuples::bigint FROM pg_class WHERE relname = '{t}'",
+        "mysql": "SELECT table_rows FROM information_schema.tables "
+                 "WHERE table_name = '{t}'",
+        "sqlserver": "SELECT SUM(p.rows) FROM sys.partitions p "
+                     "JOIN sys.tables t ON p.object_id = t.object_id "
+                     "WHERE t.name = '{t}' AND p.index_id IN (0, 1)",
+        "db2": "SELECT CARD FROM syscat.tables WHERE TRIM(tabname) = '{t}'",
+    }
+
+    def approx_row_count(self, table: str):
+        query = self._APPROX_COUNT.get(self.name)
+        if not query:
+            return None  # Ocient: fall back to exact COUNT(*) / fingerprint
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(query.format(t=table.replace("'", "''")))
+            row = cur.fetchone()
+            return int(row[0]) if row and row[0] is not None and row[0] >= 0 else None
+        except Exception as exc:
+            log.debug("approx count unavailable: %s", exc)
+            return None
+        finally:
+            conn.close()
+
+    def table_fingerprint(self, table: str, key_column: str = "") -> dict:
+        """Change signal: approx/exact count + MAX(TimeKey) pushdown."""
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            total = self.approx_row_count(table)
+            if total is None:
+                cur.execute(f"SELECT COUNT(*) FROM {self._q(table)}")
+                total = cur.fetchone()[0]
+            marker = None
+            if key_column:
+                cur.execute(f"SELECT MAX({self._q(key_column)}) "
+                            f"FROM {self._q(table)}")
+                marker = cur.fetchone()[0]
+            return {"row_count": total, "max_key": marker}
+        finally:
+            conn.close()
+
     def profile_table(self, table: str, sample_rows: int,
-                      columns: list[str] | None = None) -> dict:
+                      columns: list[str] | None = None,
+                      partition_column: str = "") -> dict:
         """Same profile shape as the SQLite reference adapter."""
         conn = self._connect()
         try:
@@ -233,7 +279,11 @@ class GenericDbApiAdapter:
             sampled = bool(sample_rows and total and total > sample_rows)
             sample_n = min(total, sample_rows) if sampled else total
             # bounded sample subquery: stats never full-scan a huge table
-            source = (f"({self._limit(f'SELECT * FROM {quoted}', int(sample_rows))}) oa_sample"
+            # partition-aware: sample newest TimeKey partitions first
+            inner = f"SELECT * FROM {quoted}" + (
+                f" ORDER BY {self._q(partition_column)} DESC"
+                if partition_column else "")
+            source = (f"({self._limit(inner, int(sample_rows))}) oa_sample"
                       if sampled else quoted)
             profile = {"row_count": total, "sampled": sampled,
                        "sample_size": sample_n, "columns": {}}

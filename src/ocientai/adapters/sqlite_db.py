@@ -17,8 +17,9 @@ class SqliteAdapter:
 
     def _connect(self, readonly: bool = True) -> sqlite3.Connection:
         if readonly and self.path != ":memory:":
-            return sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
-        return sqlite3.connect(self.path)
+            return sqlite3.connect(f"file:{self.path}?mode=ro", uri=True,
+                                   check_same_thread=False)
+        return sqlite3.connect(self.path, check_same_thread=False)
 
     def fetch_catalog(self) -> Catalog:
         conn = self._connect()
@@ -59,7 +60,34 @@ class SqliteAdapter:
         finally:
             conn.close()
 
-    def profile_table(self, table: str, sample_rows: int, columns=None) -> dict:
+    def approx_row_count(self, table: str):
+        """Cheap count from sqlite_stat1 when ANALYZE has run, else None."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT stat FROM sqlite_stat1 WHERE tbl=? LIMIT 1",
+                (table,)).fetchone()
+            return int(str(row[0]).split()[0]) if row else None
+        except Exception:
+            return None
+        finally:
+            conn.close()
+
+    def table_fingerprint(self, table: str, key_column: str = "") -> dict:
+        """Cheap change signal for incremental profiling: count + max key."""
+        conn = self._connect()
+        try:
+            total = conn.execute(f"SELECT COUNT(*) FROM {_q(table)}").fetchone()[0]
+            marker = None
+            if key_column:
+                marker = conn.execute(
+                    f"SELECT MAX({_q(key_column)}) FROM {_q(table)}").fetchone()[0]
+            return {"row_count": total, "max_key": marker}
+        finally:
+            conn.close()
+
+    def profile_table(self, table: str, sample_rows: int, columns=None,
+                      partition_column: str = "") -> dict:
         """Profile from a bounded sample when the table is bigger than
         sample_rows (never a full scan for stats); distinct counts from a
         sample are scaled estimates labelled distinct_approx."""
@@ -67,7 +95,10 @@ class SqliteAdapter:
         total = conn.execute(f"SELECT COUNT(*) FROM {_q(table)}").fetchone()[0]
         cols = columns or [r[1] for r in conn.execute(f"PRAGMA table_info({_q(table)})")]
         sampled = bool(sample_rows and total > sample_rows)
-        source = (f"(SELECT * FROM {_q(table)} LIMIT {int(sample_rows)})"
+        # partition-aware sample: newest partitions first when a
+        # TimeKey/date column is known, so stats reflect recent data
+        order = f" ORDER BY {_q(partition_column)} DESC" if partition_column else ""
+        source = (f"(SELECT * FROM {_q(table)}{order} LIMIT {int(sample_rows)})"
                   if sampled else _q(table))
         sample_n = min(total, sample_rows) if sampled else total
         profile = {"row_count": total, "sampled": sampled,
