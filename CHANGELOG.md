@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — specialised model Phase 1
+- Synthetic dataset generator (`querymitra gen-synth` / `make synth`):
+  profile-parameterised question->SQL pairs across intents, joins,
+  aggregates, TimeKey/Clustering-aware Ocient patterns, paraphrases and
+  clarify hard negatives; execution-filtered read-only against the sample DB
+  (852 candidates -> 815 kept, 736 train / 79 val, 200 DPO pairs) in
+  `training/data/`. See `MODEL_PLAN.md` for timeline/cost/eval gates.
+
 ## 1.0.0 — 2026-12-19
 - Hardening: API-key auth (`QM_API_KEY`, X-API-Key/Bearer), per-IP rate limiting,
   audit log (`GET /api/audit`) on both stdlib and FastAPI layers.

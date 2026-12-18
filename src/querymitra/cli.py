@@ -1,4 +1,4 @@
-"""QueryMitra CLI: init-sample | run-all | run | ask | serve | eval | export-sft | export-dpo."""
+"""QueryMitra CLI: init-sample | run-all | run | ask | serve | eval | export-sft | export-dpo | gen-synth."""
 import argparse
 import json
 import os
@@ -12,7 +12,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo", "gen-synth"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
@@ -20,6 +20,9 @@ def main(argv=None) -> None:
             p.add_argument("question")
         if name in ("export-sft", "export-dpo"):
             p.add_argument("--out", default=None)
+        if name == "gen-synth":
+            p.add_argument("--out-dir", default="training/data")
+            p.add_argument("--seed", type=int, default=42)
         if name == "serve":
             p.add_argument("--host", default=None)
             p.add_argument("--port", type=int, default=None)
@@ -36,6 +39,10 @@ def main(argv=None) -> None:
     if args.command == "serve":
         serve(config, args.db, args.host or config.server_host,
               args.port or config.server_port, args.adapter)
+        return
+    if args.command == "gen-synth":
+        from querymitra.services.synthdata import generate_dataset
+        print(json.dumps(generate_dataset(args.db, args.out_dir, args.seed), indent=2))
         return
     app = App(config, args.db, args.adapter)
     if args.command in ("run-all", "run"):

@@ -1,7 +1,7 @@
 PYTHON ?= python3
 export PYTHONPATH := src
 
-.PHONY: test demo serve eval
+.PHONY: test demo serve eval synth
 test:
 	@for t in tests/test_*.py; do echo $$t; $(PYTHON) $$t || exit 1; done
 
@@ -15,3 +15,6 @@ eval:
 
 serve:
 	$(PYTHON) -m querymitra.cli serve --db data/sample.db --port 8765
+
+synth:
+	$(PYTHON) -m querymitra.cli gen-synth --db data/sample.db

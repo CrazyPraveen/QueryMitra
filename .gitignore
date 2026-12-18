@@ -8,3 +8,8 @@ dist/
 build/
 *.egg-info/
 .pytest_cache/
+
+# synthetic training dataset is a deliverable, keep it in git
+!training/data/
+!training/data/*.jsonl
+!training/data/*.json
