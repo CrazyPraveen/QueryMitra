@@ -33,12 +33,33 @@ class Store:
         cols = [r[1] for r in self.conn.execute("PRAGMA table_info(examples)")]
         if "table_name" not in cols:  # migration: per-table few-shot tag
             self.conn.execute("ALTER TABLE examples ADD COLUMN table_name TEXT DEFAULT ''")
-            self.conn.commit()
+        # migration: enriched question log (scope/outcome/latency/feedback)
+        hcols = [r[1] for r in self.conn.execute("PRAGMA table_info(history)")]
+        for col, ddl in (("scope", "TEXT DEFAULT ''"), ("outcome", "TEXT DEFAULT ''"),
+                         ("latency_ms", "INTEGER"), ("feedback", "INTEGER"),
+                         ("session_id", "TEXT DEFAULT ''"),
+                         ("catalog_version", "INTEGER DEFAULT 0")):
+            if col not in hcols:
+                self.conn.execute(f"ALTER TABLE history ADD COLUMN {col} {ddl}")
+        self.conn.execute("CREATE TABLE IF NOT EXISTS meta "
+                          "(key TEXT PRIMARY KEY, value TEXT)")
+        self.conn.commit()
 
     # --- catalog ---
+    def catalog_version(self) -> int:
+        row = self.conn.execute(
+            "SELECT value FROM meta WHERE key='catalog_version'").fetchone()
+        return int(row[0]) if row else 0
+
     def save_catalog(self, catalog: Catalog) -> None:
         self.conn.execute("INSERT OR REPLACE INTO catalog (id, payload) VALUES (1, ?)",
                           (json.dumps(asdict(catalog), default=str),))
+        # every refresh/drift save bumps the version -> semantic cache keys
+        # change, so stale answers are never served after a refresh
+        self.conn.execute(
+            "INSERT OR REPLACE INTO meta VALUES ('catalog_version', ?)",
+            (str(self.catalog_version() + 1),))
+        self.conn.execute("DELETE FROM semantic_cache")
         self.conn.commit()
 
     def load_catalog(self) -> Catalog | None:
@@ -120,20 +141,74 @@ class Store:
         self.conn.commit()
         return removed
 
-    def add_history(self, question: str, intent: str, sql: str | None, answer: str) -> None:
-        self.conn.execute("INSERT INTO history (question, intent, sql, answer) VALUES (?,?,?,?)",
-                          (question, intent, sql, answer))
+    def add_history(self, question: str, intent: str, sql: str | None, answer: str,
+                    scope: str = "", outcome: str = "", latency_ms: int | None = None,
+                    session_id: str = "", catalog_version: int = 0) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO history (question, intent, sql, answer, scope, outcome, "
+            "latency_ms, session_id, catalog_version) VALUES (?,?,?,?,?,?,?,?,?)",
+            (question, intent, sql, answer, scope, outcome, latency_ms,
+             session_id, catalog_version))
         self.conn.commit()
+        return cur.lastrowid
 
     def history(self, limit: int = 50) -> list[dict]:
-        cols = ["id", "question", "intent", "sql", "answer", "created_at"]
+        cols = ["id", "question", "intent", "sql", "answer", "scope", "outcome",
+                "latency_ms", "feedback", "session_id", "catalog_version", "created_at"]
         return [dict(zip(cols, r)) for r in self.conn.execute(
-            "SELECT id, question, intent, sql, answer, created_at FROM history ORDER BY id DESC LIMIT ?",
+            f"SELECT {', '.join(cols)} FROM history ORDER BY id DESC LIMIT ?",
             (limit,))]
+
+    def similar_questions(self, question: str, limit: int = 3) -> list[dict]:
+        """Past successful in-scope questions similar to this one (few-shot reuse)."""
+        rows = [dict(zip(["question", "sql", "intent"], r)) for r in self.conn.execute(
+            "SELECT question, sql, intent FROM history WHERE scope='in_scope' "
+            "AND outcome='answered' AND sql IS NOT NULL AND sql != '' "
+            "ORDER BY id DESC LIMIT 500")]
+        if not rows or limit <= 0:
+            return []
+        from querymitra.services.retrieval import BM25
+        scores = BM25([r["question"] for r in rows]).scores(question)
+        ranked = sorted(zip(scores, rows), key=lambda p: -p[0])
+        seen, out = set(), []
+        for score, row in ranked:
+            key = row["question"].lower()
+            if score <= 0 or key in seen or key == question.lower():
+                continue
+            seen.add(key)
+            out.append({**row, "score": round(score, 3)})
+            if len(out) >= limit:
+                break
+        return out
+
+    def question_analytics(self) -> dict:
+        """Unanswered / out-of-scope / repeated-question analytics."""
+        def counts(sql):
+            return {k or "unknown": n for k, n in self.conn.execute(sql)}
+        return {
+            "total": self.conn.execute("SELECT COUNT(*) FROM history").fetchone()[0],
+            "by_scope": counts("SELECT scope, COUNT(*) FROM history GROUP BY scope"),
+            "by_outcome": counts("SELECT outcome, COUNT(*) FROM history GROUP BY outcome"),
+            "by_intent": counts("SELECT intent, COUNT(*) FROM history GROUP BY intent"),
+            "avg_latency_ms": self.conn.execute(
+                "SELECT AVG(latency_ms) FROM history WHERE latency_ms IS NOT NULL"
+            ).fetchone()[0],
+            "top_repeated": [{"question": q, "count": n} for q, n in self.conn.execute(
+                "SELECT question, COUNT(*) n FROM history GROUP BY lower(question) "
+                "ORDER BY n DESC LIMIT 10")],
+            "recent_unanswered": [dict(zip(["question", "scope", "outcome", "created_at"], r))
+                                  for r in self.conn.execute(
+                "SELECT question, scope, outcome, created_at FROM history "
+                "WHERE outcome IN ('out_of_scope','ambiguous','error','clarify') "
+                "ORDER BY id DESC LIMIT 20")],
+        }
 
     def add_feedback(self, question: str, sql: str, rating: int) -> None:
         self.conn.execute("INSERT INTO feedback (question, sql, rating) VALUES (?,?,?)",
                           (question, sql, rating))
+        self.conn.execute(
+            "UPDATE history SET feedback=? WHERE id=(SELECT MAX(id) FROM history "
+            "WHERE lower(question)=lower(?))", (rating, question))
         if rating > 0 and sql:
             self.add_example(question, sql, source="feedback")
         self.conn.commit()

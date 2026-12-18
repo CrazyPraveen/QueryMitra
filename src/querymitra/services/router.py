@@ -3,9 +3,12 @@ import hashlib
 import re
 
 
-def cache_key(question: str, adapter_name: str, role: str) -> str:
+def cache_key(question: str, adapter_name: str, role: str,
+              catalog_version: int = 0) -> str:
+    """Semantic-cache key; catalog version makes refresh/drift invalidate."""
     normalised = re.sub(r"\s+", " ", question.strip().lower())
-    return hashlib.sha256(f"{adapter_name}|{role}|{normalised}".encode()).hexdigest()
+    return hashlib.sha256(
+        f"{adapter_name}|{role}|v{catalog_version}|{normalised}".encode()).hexdigest()
 
 
 def should_escalate(confidence: float, critic_ok: bool, config) -> bool:
