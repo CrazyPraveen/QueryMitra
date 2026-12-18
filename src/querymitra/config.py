@@ -1,0 +1,74 @@
+"""Typed configuration loaded from TOML. Changing model/provider = config only."""
+import os
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class LlmConfig:
+    provider: str
+    base_url: str
+    model: str
+    temperature: float
+    max_tokens: int
+    timeout_seconds: int
+    structured_output: bool
+    router_model: str
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    llm: LlmConfig
+    default_adapter: str
+    read_only: bool
+    row_limit: int
+    distinct_value_cap: int
+    self_correction_retries: int
+    store_path: str = "data/querymitra.db"
+    sample_rows: int = 100000
+    store_pii_values: bool = False
+    top_k_tables: int = 8
+    top_k_examples: int = 5
+    query_timeout_seconds: int = 30
+    server_host: str = "127.0.0.1"
+    server_port: int = 8765
+    embeddings_model: str = "bge-small-en-v1.5"
+    embeddings_base_url: str = "http://localhost:11434"
+
+
+def load_config(path: str | Path = "config/app.toml") -> AppConfig:
+    raw = tomllib.loads(Path(path).read_text())
+    llm = raw["llm"]
+    # Environment overrides config file (12-factor), e.g. QM_LLM_MODEL=qwen2.5-coder:7b
+    model = os.environ.get("QM_LLM_MODEL", llm["model"])
+    provider = os.environ.get("QM_LLM_PROVIDER", llm["provider"])
+    if provider not in ("ollama", "vllm", "openai_compatible", "mock"):
+        raise ValueError(f"unknown llm provider: {provider}")
+    return AppConfig(
+        llm=LlmConfig(
+            provider=provider,
+            base_url=os.environ.get("QM_LLM_BASE_URL", llm["base_url"]),
+            model=model,
+            temperature=float(llm["temperature"]),
+            max_tokens=int(llm["max_tokens"]),
+            timeout_seconds=int(llm["timeout_seconds"]),
+            structured_output=bool(llm["structured_output"]),
+            router_model=llm["router"]["model"],
+        ),
+        default_adapter=raw["database"]["default_adapter"],
+        read_only=bool(raw["database"]["read_only"]),
+        row_limit=int(raw["database"]["row_limit"]),
+        distinct_value_cap=int(raw["profiling"]["distinct_value_cap"]),
+        self_correction_retries=int(raw["generation"]["self_correction_retries"]),
+        store_path=os.environ.get("QM_STORE_PATH", raw.get("store", {}).get("path", "data/querymitra.db")),
+        sample_rows=int(raw["profiling"].get("sample_rows", 100000)),
+        store_pii_values=bool(raw["profiling"].get("store_pii_values", False)),
+        top_k_tables=int(raw.get("retrieval", {}).get("top_k_tables", 8)),
+        top_k_examples=int(raw.get("retrieval", {}).get("top_k_examples", 5)),
+        query_timeout_seconds=int(raw["database"].get("query_timeout_seconds", 30)),
+        server_host=raw.get("server", {}).get("host", "127.0.0.1"),
+        server_port=int(raw.get("server", {}).get("port", 8765)),
+        embeddings_model=raw.get("embeddings", {}).get("model", "bge-small-en-v1.5"),
+        embeddings_base_url=raw.get("embeddings", {}).get("base_url", "http://localhost:11434"),
+    )

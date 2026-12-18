@@ -1,0 +1,49 @@
+"""QueryMitra CLI: init-sample | run-all | run | ask | serve | eval."""
+import argparse
+import json
+import os
+
+from querymitra.api.server import App, serve
+from querymitra.config import load_config
+from querymitra.services.sample import create_sample_db
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(prog="querymitra")
+    parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("init-sample", "run-all", "ask", "serve", "eval"):
+        p = sub.add_parser(name)
+        p.add_argument("--db", default="data/sample.db")
+        p.add_argument("--adapter", default=None)
+        if name == "ask":
+            p.add_argument("question")
+        if name == "serve":
+            p.add_argument("--host", default=None)
+            p.add_argument("--port", type=int, default=None)
+    run = sub.add_parser("run")
+    run.add_argument("kind", choices=["metadata", "profiling", "glossary", "all"])
+    run.add_argument("--db", default="data/sample.db")
+    run.add_argument("--adapter", default=None)
+    args = parser.parse_args(argv)
+    config = load_config(args.config)
+
+    if args.command == "init-sample":
+        print("sample db:", create_sample_db(args.db))
+        return
+    if args.command == "serve":
+        serve(config, args.db, args.host or config.server_host,
+              args.port or config.server_port, args.adapter)
+        return
+    app = App(config, args.db, args.adapter)
+    if args.command in ("run-all", "run"):
+        print(json.dumps(app.run("all" if args.command == "run-all" else args.kind), indent=2))
+    elif args.command == "ask":
+        print(json.dumps(app.engine.ask(args.question), indent=2, default=str))
+    elif args.command == "eval":
+        from querymitra.services.eval import run_eval
+        print(json.dumps(run_eval(app), indent=2, default=str))
+
+
+if __name__ == "__main__":
+    main()

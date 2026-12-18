@@ -1,0 +1,126 @@
+"""HTTP API (stdlib) + static frontend. FastAPI variant in fastapi_app.py."""
+import json
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from querymitra.adapters.factory import make_db_adapter
+from querymitra.adapters.http_llm import make_llm_provider
+from querymitra.config import AppConfig
+from querymitra.domain.catalog import GlossaryTerm
+from querymitra.services import pipeline
+from querymitra.services.chat import ChatEngine
+from querymitra.services.store import Store
+
+STATIC = Path(__file__).parent.parent / "static" / "index.html"
+
+
+class App:
+    """Framework-free application core; both HTTP layers call this."""
+
+    def __init__(self, config: AppConfig, db_path: str | None = None, adapter_name: str | None = None):
+        self.config = config
+        self.store = Store(config.store_path)
+        # an explicit local db path implies sqlite unless an adapter is named
+        self.adapter = make_db_adapter(adapter_name or ("sqlite" if db_path else config.default_adapter),
+                                       db_path)
+        self.engine = ChatEngine(self.adapter, self.store,
+                                 make_llm_provider(config.llm), config)
+
+    def run(self, kind: str) -> dict:
+        if kind == "metadata":
+            catalog = pipeline.run_metadata(self.adapter, self.store)
+            return {"tables": len(catalog.tables)}
+        if kind == "profiling":
+            catalog = pipeline.run_profiling(self.adapter, self.store, self.config)
+            return {"tables": len(catalog.tables), "joins": len(catalog.joins)}
+        if kind == "glossary":
+            return {"glossary_terms": len(pipeline.run_glossary(self.store))}
+        if kind == "all":
+            return pipeline.run_all(self.adapter, self.store, self.config)
+        raise ValueError(f"unknown run kind: {kind}")
+
+    def catalog(self) -> dict:
+        catalog = self.store.load_catalog()
+        return asdict(catalog) if catalog else {"tables": [], "joins": []}
+
+    def glossary(self) -> list[dict]:
+        return [asdict(t) for t in self.store.load_glossary()]
+
+    def upsert_term(self, payload: dict) -> dict:
+        term = GlossaryTerm(term=payload["term"], definition=payload.get("definition", ""),
+                            synonyms=payload.get("synonyms", []),
+                            maps_to=payload.get("maps_to", ""), kind=payload.get("kind", "term"))
+        return asdict(self.store.upsert_term(term))
+
+
+def make_handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def _send(self, payload, status=200, content_type="application/json"):
+            body = payload if isinstance(payload, bytes) else json.dumps(payload, default=str).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _body(self) -> dict:
+            length = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(length) or b"{}")
+
+        def do_GET(self):
+            try:
+                if self.path in ("/", "/index.html"):
+                    self._send(STATIC.read_bytes(), content_type="text/html")
+                elif self.path == "/api/health":
+                    self._send({"status": "ok", "adapter": app.adapter.name,
+                                "llm_provider": app.config.llm.provider,
+                                "llm_model": app.config.llm.model})
+                elif self.path == "/api/catalog":
+                    self._send(app.catalog())
+                elif self.path == "/api/glossary":
+                    self._send(app.glossary())
+                elif self.path == "/api/history":
+                    self._send(app.store.history())
+                else:
+                    self._send({"error": "not found"}, 404)
+            except Exception as exc:
+                self._send({"error": str(exc)}, 500)
+
+        def do_POST(self):
+            try:
+                if self.path.startswith("/api/run/"):
+                    self._send(app.run(self.path.rsplit("/", 1)[-1]))
+                elif self.path == "/api/chat":
+                    self._send(app.engine.ask(self._body()["question"]))
+                elif self.path == "/api/feedback":
+                    body = self._body()
+                    app.store.add_feedback(body["question"], body.get("sql", ""), int(body["rating"]))
+                    self._send({"status": "ok"})
+                else:
+                    self._send({"error": "not found"}, 404)
+            except Exception as exc:
+                self._send({"error": str(exc)}, 500)
+
+        def do_PUT(self):
+            try:
+                if self.path == "/api/glossary":
+                    self._send(app.upsert_term(self._body()))
+                else:
+                    self._send({"error": "not found"}, 404)
+            except Exception as exc:
+                self._send({"error": str(exc)}, 500)
+
+    return Handler
+
+
+def serve(config: AppConfig, db_path: str | None, host: str, port: int,
+          adapter_name: str | None = None) -> None:
+    app = App(config, db_path, adapter_name)
+    server = ThreadingHTTPServer((host, port), make_handler(app))
+    print(f"QueryMitra on http://{host}:{port} (adapter={app.adapter.name}, "
+          f"llm={config.llm.provider}/{config.llm.model})")
+    server.serve_forever()
