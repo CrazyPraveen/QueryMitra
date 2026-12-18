@@ -1,4 +1,4 @@
-"""QueryMitra CLI: init-sample | run-all | run | ask | serve | eval."""
+"""QueryMitra CLI: init-sample | run-all | run | ask | serve | eval | export-sft | export-dpo."""
 import argparse
 import json
 import os
@@ -12,12 +12,14 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="querymitra")
     parser.add_argument("--config", default=os.environ.get("QM_CONFIG", "config/app.toml"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init-sample", "run-all", "ask", "serve", "eval"):
+    for name in ("init-sample", "run-all", "ask", "serve", "eval", "export-sft", "export-dpo"):
         p = sub.add_parser(name)
         p.add_argument("--db", default="data/sample.db")
         p.add_argument("--adapter", default=None)
         if name == "ask":
             p.add_argument("question")
+        if name in ("export-sft", "export-dpo"):
+            p.add_argument("--out", default=None)
         if name == "serve":
             p.add_argument("--host", default=None)
             p.add_argument("--port", type=int, default=None)
@@ -40,6 +42,16 @@ def main(argv=None) -> None:
         print(json.dumps(app.run("all" if args.command == "run-all" else args.kind), indent=2))
     elif args.command == "ask":
         print(json.dumps(app.engine.ask(args.question), indent=2, default=str))
+    elif args.command in ("export-sft", "export-dpo"):
+        from querymitra.services import finetune
+        if args.command == "export-sft":
+            out = args.out or "data/sft.jsonl"
+            count = finetune.export_sft_dataset(app.store, out)
+        else:
+            out = args.out or "data/dpo.jsonl"
+            count = finetune.export_dpo_dataset(app.store, out)
+        print(json.dumps({"dataset": out, "rows": count,
+                          **finetune.dataset_stats(out)}, indent=2))
     elif args.command == "eval":
         from querymitra.services.eval import run_eval
         print(json.dumps(run_eval(app), indent=2, default=str))

@@ -18,6 +18,8 @@ mysql = ["PyMySQL>=1.1"]
 duckdb = ["duckdb>=0.10"]
 ocient = ["pyocient"]
 dev = ["pytest>=8"]
+finetune = ["torch>=2.2", "transformers>=4.40", "peft>=0.10", "trl>=0.8",
+            "bitsandbytes>=0.43", "datasets>=2.19", "accelerate>=0.29"]
 
 [project.scripts]
 querymitra = "querymitra.cli:main"
