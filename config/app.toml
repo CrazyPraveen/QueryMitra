@@ -12,7 +12,8 @@ structured_output = true       # strict JSON schema enforced on every response
 model = "qwen2.5:3b"          # small fast model for intent routing / summaries
 
 [embeddings]
-provider = "ollama"
+enabled = false                # true = hybrid BM25+dense retrieval + rerank
+provider = "ollama"            # ollama | openai_compatible
 model = "bge-small-en-v1.5"
 base_url = "http://localhost:11434"
 
@@ -43,3 +44,18 @@ path = "data/querymitra.db"    # metadata/glossary/examples/history store
 [server]
 host = "127.0.0.1"
 port = 8765
+
+[security]
+api_key = ""                   # empty = open (local dev only); prefer QM_API_KEY env var
+rate_limit_per_minute = 120    # per client IP; 0 disables
+audit_log = true               # record every API action in the store
+
+[finetune]
+enabled = false                # QLoRA kit is opt-in; needs a GPU + pip install querymitra[finetune]
+base_model = "Qwen/Qwen2.5-Coder-14B-Instruct"
+output_dir = "data/qlora-out"
+dataset = "data/sft.jsonl"
+epochs = 2
+learning_rate = 0.0002
+lora_rank = 16
+max_seq_len = 2048

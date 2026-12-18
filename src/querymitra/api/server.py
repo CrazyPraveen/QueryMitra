@@ -10,6 +10,7 @@ from querymitra.config import AppConfig
 from querymitra.domain.catalog import GlossaryTerm
 from querymitra.services import pipeline
 from querymitra.services.chat import ChatEngine
+from querymitra.services import security
 from querymitra.services.store import Store
 
 STATIC = Path(__file__).parent.parent / "static" / "index.html"
@@ -55,6 +56,8 @@ class App:
 
 
 def make_handler(app: App):
+    limiter = security.RateLimiter(app.config.rate_limit_per_minute)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
@@ -67,11 +70,30 @@ def make_handler(app: App):
             self.end_headers()
             self.wfile.write(body)
 
+        def _gate(self) -> bool:
+            """Auth + rate limit + audit for /api/* (health stays public)."""
+            if not self.path.startswith("/api/") or self.path == "/api/health":
+                return True
+            client = self.client_address[0]
+            status = 200
+            if not security.check_api_key(app.config.api_key,
+                                          security.extract_api_key(self.headers)):
+                status = 401
+                self._send({"error": "unauthorized"}, 401)
+            elif not limiter.allow(client):
+                status = 429
+                self._send({"error": "rate limit exceeded"}, 429)
+            if app.config.audit_log:
+                app.store.add_audit(client, f"{self.command} {self.path}", status)
+            return status == 200
+
         def _body(self) -> dict:
             length = int(self.headers.get("Content-Length") or 0)
             return json.loads(self.rfile.read(length) or b"{}")
 
         def do_GET(self):
+            if not self._gate():
+                return
             try:
                 if self.path in ("/", "/index.html"):
                     self._send(STATIC.read_bytes(), content_type="text/html")
@@ -83,6 +105,8 @@ def make_handler(app: App):
                     self._send(app.catalog())
                 elif self.path == "/api/glossary":
                     self._send(app.glossary())
+                elif self.path == "/api/audit":
+                    self._send(app.store.audit())
                 elif self.path == "/api/history":
                     self._send(app.store.history())
                 else:
@@ -91,6 +115,8 @@ def make_handler(app: App):
                 self._send({"error": str(exc)}, 500)
 
         def do_POST(self):
+            if not self._gate():
+                return
             try:
                 if self.path.startswith("/api/run/"):
                     self._send(app.run(self.path.rsplit("/", 1)[-1]))
@@ -106,6 +132,8 @@ def make_handler(app: App):
                 self._send({"error": str(exc)}, 500)
 
         def do_PUT(self):
+            if not self._gate():
+                return
             try:
                 if self.path == "/api/glossary":
                     self._send(app.upsert_term(self._body()))

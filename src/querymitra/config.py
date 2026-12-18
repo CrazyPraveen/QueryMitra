@@ -35,6 +35,12 @@ class AppConfig:
     server_port: int = 8765
     embeddings_model: str = "bge-small-en-v1.5"
     embeddings_base_url: str = "http://localhost:11434"
+    embeddings_enabled: bool = False
+    embeddings_provider: str = "ollama"
+    api_key: str = ""
+    rate_limit_per_minute: int = 120
+    audit_log: bool = True
+    finetune: dict = None  # raw [finetune] table; training script reads it
 
 
 def load_config(path: str | Path = "config/app.toml") -> AppConfig:
@@ -71,4 +77,10 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         server_port=int(raw.get("server", {}).get("port", 8765)),
         embeddings_model=raw.get("embeddings", {}).get("model", "bge-small-en-v1.5"),
         embeddings_base_url=raw.get("embeddings", {}).get("base_url", "http://localhost:11434"),
+        embeddings_enabled=bool(raw.get("embeddings", {}).get("enabled", False)),
+        embeddings_provider=raw.get("embeddings", {}).get("provider", "ollama"),
+        api_key=os.environ.get("QM_API_KEY", raw.get("security", {}).get("api_key", "")),
+        rate_limit_per_minute=int(raw.get("security", {}).get("rate_limit_per_minute", 120)),
+        audit_log=bool(raw.get("security", {}).get("audit_log", True)),
+        finetune=dict(raw.get("finetune", {})),
     )

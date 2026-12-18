@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS examples (id INTEGER PRIMARY KEY, question TEXT, sql 
 CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, question TEXT, intent TEXT, sql TEXT, answer TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, rating INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, kind TEXT, status TEXT, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
 
@@ -101,3 +102,20 @@ class Store:
         self.conn.execute("INSERT INTO runs (kind, status, detail) VALUES (?,?,?)",
                           (kind, status, detail))
         self.conn.commit()
+
+    # --- audit log / preference data ---
+    def add_audit(self, actor: str, action: str, status: int, detail: str = "") -> None:
+        self.conn.execute("INSERT INTO audit (actor, action, status, detail) VALUES (?,?,?,?)",
+                          (actor, action, status, detail[:500]))
+        self.conn.commit()
+
+    def audit(self, limit: int = 50) -> list[dict]:
+        cols = ["id", "actor", "action", "status", "detail", "created_at"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, actor, action, status, detail, created_at FROM audit ORDER BY id DESC LIMIT ?",
+            (limit,))]
+
+    def feedback_rows(self) -> list[dict]:
+        cols = ["question", "sql", "rating"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT question, sql, rating FROM feedback ORDER BY id")]

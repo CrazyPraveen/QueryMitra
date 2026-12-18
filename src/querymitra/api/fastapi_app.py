@@ -10,6 +10,29 @@ def create_app(db_path: str = "data/sample.db", config_path: str = "config/app.t
     core = App(load_config(config_path), db_path)
     api = FastAPI(title="QueryMitra")
 
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
+
+    from querymitra.services import security
+    limiter = security.RateLimiter(core.config.rate_limit_per_minute)
+
+    @api.middleware("http")
+    async def gate(request: Request, call_next):
+        if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+            client = request.client.host if request.client else "?"
+            if not security.check_api_key(core.config.api_key,
+                                          security.extract_api_key(request.headers)):
+                if core.config.audit_log:
+                    core.store.add_audit(client, f"{request.method} {request.url.path}", 401)
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            if not limiter.allow(client):
+                if core.config.audit_log:
+                    core.store.add_audit(client, f"{request.method} {request.url.path}", 429)
+                return JSONResponse({"error": "rate limit exceeded"}, status_code=429)
+            if core.config.audit_log:
+                core.store.add_audit(client, f"{request.method} {request.url.path}", 200)
+        return await call_next(request)
+
     class ChatRequest(BaseModel):
         question: str
 
