@@ -8,9 +8,29 @@ details come from config/env only — never hardcoded, never logged.
 
 Not live-tested against real servers (no connection available
 in dev); covered by fake DB-API unit tests in tests/test_adapters.py.
+
+Prepared-statement / query-plan cache: repeated normalised SQL reuses
+a cached entry. Where the driver exposes ``prepare()`` (cursor or
+connection) the prepared handle is cached -- scoped to that connection,
+since handles die with it -- and Postgres (psycopg) executions of a
+previously-seen statement use ``prepare=True``. Drivers without either
+still get plan-metadata caching (statement kind, tables, placeholders).
+Every prepare failure degrades to plain ``cursor.execute`` with a log
+line; the cache can never change query semantics or mask SQL errors.
+Disable via ``prepared_cache_enabled=False`` or ``OA_PREPARED_CACHE=0``
+(config: ``[scale] prepared_cache``).
 """
+from __future__ import annotations
+
+import hashlib
 import importlib
 import os
+import re
+import threading
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from typing import Any
 
 from ocientai.domain.catalog import Catalog, Column, Join, Table
 from ocientai.core.logging_setup import get_logger
@@ -26,10 +46,174 @@ SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "sys", "mysql",
                   "performance_schema", "syscat", "sysibm", "sysstat",
                   "sysibmadm", "systools", "guest", "db_owner"}
 
+_WS = re.compile(r"\s+")
+_TABLE_REF = re.compile(r"\b(?:from|join)\s+[\"`\[]?([A-Za-z_][\w.]*)", re.I)
+_PLACEHOLDERS = (re.compile(r"\?"), re.compile(r"%s"),
+                 re.compile(r"\$\d+"), re.compile(r":[A-Za-z_]\w*"))
+
+
+def normalize_sql(sql: str) -> str:
+    """Cache-key normalisation: collapse whitespace, drop trailing ';'.
+
+    Case/literals preserved -- the normalised form is a key (and the
+    text handed to ``prepare()``), never a semantic rewrite.
+    """
+    return _WS.sub(" ", sql.strip()).rstrip(";").strip()
+
+
+def plan_metadata(sql: str) -> dict[str, Any]:
+    """Cheap static plan facts cached alongside a prepared handle."""
+    normalized = normalize_sql(sql)
+    head = normalized.lstrip("(").split(None, 1)
+    return {
+        "kind": head[0].upper() if head else "",
+        "tables": sorted({t.lower() for t in _TABLE_REF.findall(normalized)}),
+        "placeholders": sum(len(p.findall(normalized)) for p in _PLACEHOLDERS),
+        "length": len(normalized),
+        "hash": hashlib.sha256(normalized.encode()).hexdigest()[:16],
+    }
+
+
+@dataclass
+class PreparedEntry:
+    key: str
+    sql: str                                   # normalised SQL
+    plan: dict[str, Any] = field(default_factory=dict)
+    handle: Any = None                         # driver prepared handle, if any
+    connection_id: int | None = None           # handle is valid only here
+    prepare_supported: bool | None = None      # None = driver offers no prepare
+    hits: int = 0
+    created_at: float = field(default_factory=time.monotonic)
+    last_used_at: float = field(default_factory=time.monotonic)
+    metadata_counted: bool = False
+
+
+class PreparedStatementCache:
+    """LRU cache: normalised SQL -> prepared handle / plan metadata."""
+
+    def __init__(self, maxsize: int = 128, enabled: bool = True) -> None:
+        if maxsize <= 0:
+            raise ValueError("maxsize must be positive")
+        self.maxsize = maxsize
+        self.enabled = bool(enabled)
+        self._entries: OrderedDict[str, PreparedEntry] = OrderedDict()
+        self._lock = threading.Lock()
+        self._stats = {"hits": 0, "misses": 0, "evictions": 0, "prepares": 0,
+                       "prepare_failures": 0, "metadata_only": 0,
+                       "stale_handles": 0}
+
+    @staticmethod
+    def _key(normalized: str) -> str:
+        return hashlib.sha256(normalized.encode()).hexdigest()
+
+    def get_or_prepare(self, sql: str, conn: Any = None,
+                       cursor: Any = None) -> PreparedEntry | None:
+        """Cached entry for ``sql`` (preparing on this connection if able).
+
+        Returns None when disabled. Never raises for prepare problems:
+        the entry simply falls back to plan-metadata-only.
+        """
+        if not self.enabled:
+            return None
+        normalized = normalize_sql(sql)
+        key = self._key(normalized)
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None:
+                self._entries.move_to_end(key)
+                entry.hits += 1
+                entry.last_used_at = time.monotonic()
+                self._stats["hits"] += 1
+            else:
+                entry = PreparedEntry(key=key, sql=normalized,
+                                      plan=plan_metadata(normalized))
+                self._entries[key] = entry
+                self._stats["misses"] += 1
+                while len(self._entries) > self.maxsize:
+                    _, evicted = self._entries.popitem(last=False)
+                    self._stats["evictions"] += 1
+                    self._close_handle(evicted)
+            self._ensure_handle(entry, conn, cursor)
+            return entry
+
+    def _ensure_handle(self, entry: PreparedEntry, conn: Any,
+                       cursor: Any) -> None:
+        """Attach a prepared handle for this connection when supported."""
+        if conn is None and cursor is None:
+            return
+        conn_id = id(conn) if conn is not None else None
+        if entry.handle is not None and entry.connection_id == conn_id:
+            return  # live handle on this very connection
+        if entry.handle is not None:  # prepared on a now-dead connection
+            log.debug("prepared handle for %s is stale (new connection); "
+                      "re-preparing", entry.plan.get("hash"))
+            self._stats["stale_handles"] += 1
+            entry.handle = None
+            entry.connection_id = None
+            entry.prepare_supported = None
+        if entry.prepare_supported is False:
+            return  # known metadata-only; do not retry every execution
+        prepare = None
+        for owner in (cursor, conn):
+            candidate = getattr(owner, "prepare", None) if owner is not None else None
+            if callable(candidate):
+                prepare = candidate
+                break
+        if prepare is None:
+            entry.prepare_supported = None  # e.g. pymysql/pyodbc: metadata only
+            if not entry.metadata_counted:
+                entry.metadata_counted = True
+                self._stats["metadata_only"] += 1
+            return
+        try:
+            handle = prepare(entry.sql)
+        except Exception as exc:
+            # Invalid SQL also lands here; plain execute() will surface
+            # the real error, so only log and mark metadata-only.
+            log.debug("prepare() failed for %s (%s); metadata-only entry",
+                      entry.plan.get("hash"), exc)
+            entry.prepare_supported = False
+            self._stats["prepare_failures"] += 1
+            return
+        entry.handle = handle
+        entry.connection_id = conn_id
+        entry.prepare_supported = True
+        self._stats["prepares"] += 1
+
+    @staticmethod
+    def _close_handle(entry: PreparedEntry) -> None:
+        close = getattr(entry.handle, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception as exc:
+                log.debug("prepared handle close failed: %s", exc)
+        entry.handle = None
+        entry.connection_id = None
+
+    def clear(self) -> None:
+        with self._lock:
+            for entry in self._entries.values():
+                self._close_handle(entry)
+            self._entries.clear()
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    def stats(self) -> dict[str, Any]:
+        with self._lock:
+            total = self._stats["hits"] + self._stats["misses"]
+            return {"enabled": self.enabled, "size": len(self._entries),
+                    "maxsize": self.maxsize,
+                    "hit_rate": round(self._stats["hits"] / total, 4) if total else 0.0,
+                    **self._stats}
+
 
 class GenericDbApiAdapter:
     def __init__(self, adapter: str, dsn_env: str = "OA_DB_DSN", database: str = "",
-                 connect=None):
+                 connect=None, prepared_cache_enabled: bool | None = None,
+                 prepared_cache_size: int = 128):
         adapter = ALIASES.get(adapter.lower(), adapter.lower())
         if adapter not in DRIVERS:
             raise ValueError(f"unsupported adapter: {adapter}")
@@ -38,6 +222,18 @@ class GenericDbApiAdapter:
         self.dsn_env = dsn_env
         self.database = database
         self._connect_override = connect  # injectable for tests
+        if prepared_cache_enabled is None:  # [scale] prepared_cache / env
+            prepared_cache_enabled = str(
+                env_get("PREPARED_CACHE", "1")).lower() not in (
+                    "0", "false", "no", "off")
+        self.prepared_cache = PreparedStatementCache(
+            maxsize=prepared_cache_size, enabled=prepared_cache_enabled)
+
+    def prepared_cache_stats(self) -> dict[str, Any]:
+        return self.prepared_cache.stats()
+
+    def clear_prepared_cache(self) -> None:
+        self.prepared_cache.clear()
 
     # --- connection / quoting ---
     def _connect(self):
@@ -152,7 +348,8 @@ class GenericDbApiAdapter:
             return [Join(str(a), str(b), str(c), str(d), source="declared")
                     for a, b, c, d in cur.fetchall()
                     if catalog.table(str(a)) and catalog.table(str(c))]
-        except Exception:
+        except Exception as exc:
+            log.warning('FK fetch failed, continuing without joins: %s', exc)
             return []
 
     def _indexes(self, cur, catalog: Catalog) -> None:
@@ -175,8 +372,8 @@ class GenericDbApiAdapter:
                 table = catalog.table(str(tname))
                 if table:
                     table.indexes.append({"name": str(iname), "columns": str(cols)})
-        except Exception:
-            pass
+        except Exception as exc:
+            log.debug('index fetch unavailable: %s', exc)
 
     def _ocient_extras(self, cur, catalog: Catalog) -> None:
         """Best-effort: TimeKey / Clustering Key from the sys catalog."""
@@ -196,6 +393,30 @@ class GenericDbApiAdapter:
                 log.debug('Ocient extras unavailable: %s', exc)
 
     # --- execution / profiling ---
+    def _execute_cached(self, cur, conn, sql: str) -> None:
+        """Execute via the prepared/plan cache, plain execute as fallback."""
+        entry = self.prepared_cache.get_or_prepare(sql, conn=conn, cursor=cur)
+        # psycopg prepares server-side with prepare=True; only worth it
+        # for a statement seen before (entry.hits >= 1), and only when
+        # no driver handle already covers preparation.
+        if (self.dialect == "postgres" and entry is not None
+                and entry.hits >= 1 and entry.handle is None
+                and entry.prepare_supported is not False):
+            try:
+                cur.execute(sql, prepare=True)
+                entry.prepare_supported = True
+                return
+            except (TypeError, AttributeError) as exc:
+                log.debug("prepare=True unsupported by driver (%s); "
+                          "plain execute", exc)
+                entry.prepare_supported = False
+            except Exception as exc:
+                if "prepare" not in str(exc).lower():
+                    raise  # real SQL/server error: do not retry/mask it
+                log.warning("server-side prepare failed (%s); plain execute", exc)
+                entry.prepare_supported = False
+        cur.execute(sql)
+
     def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int):
         conn = self._connect()
         try:
@@ -205,7 +426,7 @@ class GenericDbApiAdapter:
                     cur.execute(f"SET statement_timeout = {int(timeout_seconds) * 1000}")
                 except Exception as exc:
                     log.debug('optional catalog extra unavailable: %s', exc)
-            cur.execute(sql)
+            self._execute_cached(cur, conn, sql)
             columns = [d[0] for d in cur.description] if cur.description else []
             rows = [tuple(r) for r in cur.fetchmany(row_limit)]
             return columns, rows
@@ -357,8 +578,10 @@ class GenericDbApiAdapter:
                         record = dict(zip(cols, row)) if cols else {"sql": row[0]}
                         if record.get("sql"):
                             rows.append(record)
-                except Exception:
-                    continue  # e.g. persistent table/extension absent or no privilege
+                except Exception as exc:
+                    # e.g. persistent table/extension absent or no privilege
+                    log.debug('query-history source unavailable: %s', exc)
+                    continue
             return rows
         finally:
             conn.close()

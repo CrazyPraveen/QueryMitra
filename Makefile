@@ -1,7 +1,7 @@
 PYTHON ?= python3
 export PYTHONPATH := src
 
-.PHONY: test test-unit test-integration demo serve eval synth retrain selftest coverage bench
+.PHONY: test test-unit test-integration demo serve eval synth retrain selftest coverage bench typecheck
 test:
 	@for t in tests/test_*.py tests/unit/test_*.py tests/integration/test_*.py; do echo $$t; OA_LLM_PROVIDER=mock $(PYTHON) $$t || exit 1; done
 
@@ -43,3 +43,6 @@ coverage:
 
 bench:
 	OA_LLM_PROVIDER=mock $(PYTHON) -m ocientai.cli bench --db data/sample.db
+
+typecheck:
+	@if $(PYTHON) -c "import mypy" 2>/dev/null; then $(PYTHON) -m mypy src/ocientai/core src/ocientai/config.py src/ocientai/domain src/ocientai/services/sketches.py src/ocientai/services/distcache.py src/ocientai/services/aggcache.py; else echo "mypy not installed (pip install ocientai[dev]); skipping"; fi

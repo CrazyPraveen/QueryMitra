@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.5.0 — code health + scale-out options (behaviour unchanged)
+- Structure: chat.ask 307->12 lines (pipeline stages over a context
+  dataclass), synthdata.generate_candidates 301->20 (per-family helpers,
+  byte-identical output), api.make_handler 239->5 (table-driven router),
+  cli.main 123->14 (dispatch tables), fastapi create_app 105->11
+  (route registrars). Type hints on touched/core code; mypy config +
+  `make typecheck` (dev extra).
+- No silent `pass` anywhere in src/: logged debug/warning with typed
+  context (pool, guardrails, tokens, audit, chat escalation, API).
+- Tests: deterministic property/fuzz tests (guardrails, SQL parsing,
+  scope guard) + sketches/cache tests; selftest 56/56 files.
+- Token streaming: Ollama NDJSON + OpenAI-compatible SSE parsers,
+  stream_text/stream_sql with non-streaming fallback; /api/chat/stream
+  emits delta events ([scale] stream_tokens).
+- Prepared-statement/query-plan cache for generic DB-API (driver handle
+  when supported, plan-metadata fallback, LRU + stats).
+- Sketches: HyperLogLog distinct + t-digest-lite quantiles (+count-min)
+  wired into profiling, labelled approximate ([scale] sketches).
+- Scale-out (config-gated, in-memory default, no hard deps): Redis cache
+  + scheduler lock adapters (ocientai[redis] extra), materialised
+  aggregate cache (explicit enable + DDL rights, safe fallback).
+- Asyncio API: opt-in via FastAPI/uvicorn extra ([scale] async_api);
+  stdlib threaded server remains the zero-dependency default.
+
 ## v1.4.0 — speed, scale, automations (see IMPROVEMENTS.md)
 - Performance: DB connection pooling, parallel + incremental profiling
   (fingerprint skip), WAL + indexes + in-memory store caches, BM25

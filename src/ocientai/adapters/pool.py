@@ -78,8 +78,8 @@ class ConnectionPool:
     def _release(self, conn):
         try:  # drop any open transaction so the next user starts clean
             conn.rollback()
-        except Exception:
-            pass
+        except Exception as exc:  # connection may already be closed/broken
+            log.debug("pool rollback on release failed: %s", exc)
         try:
             self._idle.put_nowait(conn)
         except queue.Full:
@@ -97,8 +97,8 @@ class ConnectionPool:
                 return
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("pool close_all failed: %s", exc)
             with self._lock:
                 self._created -= 1
 

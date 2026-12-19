@@ -172,3 +172,15 @@ retrain_check_schedule = "0 3 * * 1"   # weekly retrain-readiness check
 auto_glossary_on_drift = true  # refresh glossary/metrics after drift update
 webhook_url = ""               # generic alert webhook (HTTP POST JSON); empty = off
 webhook_timeout_seconds = 5
+
+[scale]
+# v1.5 scale-out options. All safe-off / in-memory by default; no hard deps.
+stream_tokens = true           # token-by-token LLM streaming (SSE deltas)
+prepared_cache = true          # prepared-statement / query-plan cache (driver permitting)
+sketches = true                # HyperLogLog distinct + t-digest-lite quantiles in profiling
+cache_backend = "memory"       # memory | redis (redis needs: pip install ocientai[redis])
+redis_url = "redis://localhost:6379/0"
+scheduler_lock = "memory"      # memory | redis (multi-replica scheduler locking)
+aggregate_cache_enabled = false  # materialised aggregate cache; needs DDL rights in source DB
+aggregate_cache_table = "ocientai_agg_cache"
+async_api = false              # asyncio API is opt-in via FastAPI/uvicorn extra; stdlib server stays default

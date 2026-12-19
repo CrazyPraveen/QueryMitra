@@ -51,20 +51,23 @@ deferred = listed with reason so nothing is silently dropped.
 - [x] Backup/restore CLI for the metadata store (`ocientai backup|restore`,
       online SQLite backup API)
 
+## Done — v1.5.0 code health + scale-out
+- [x] Split largest functions: chat.ask 307->12, generate_candidates
+      301->20, make_handler 239->5 (table-driven router), cli.main
+      123->14, create_app 105->11; type hints + mypy config/typecheck
+- [x] Zero silent `pass` in src/ (logged typed fallbacks)
+- [x] Property/fuzz tests: guardrails, SQL parsing, scope guard
+- [x] Token-by-token LLM streaming (Ollama NDJSON + OpenAI SSE,
+      fallback) + SSE delta events ([scale] stream_tokens)
+- [x] Prepared-statement/query-plan cache, generic DB-API (driver
+      handle when supported, plan-metadata fallback)
+- [x] HyperLogLog + t-digest-lite (+count-min) in profiling, approx
+- [x] Redis cache + scheduler lock adapters, config-gated, in-memory
+      default, lazy import (ocientai[redis])
+- [x] Materialised aggregate cache, explicit enable + DDL, safe fallback
+- [x] Asyncio API opt-in via FastAPI/uvicorn extra; stdlib default kept
+
 ## Deferred (with reasons)
-- [ ] True token-by-token LLM streaming — provider-dependent; SSE stages
-      shipped, token deltas need Ollama/vLLM streaming client work
-- [ ] Async (asyncio) API rewrite — threaded server + semaphore covers
-      current load; rewrite risk > benefit for stdlib core
-- [ ] Redis/distributed cache + multi-instance scheduler locking —
-      single-node design; add when deploying >1 replica
-- [ ] Materialised aggregate cache / result-set caching in the source DB —
-      needs per-DB DDL rights; semantic cache already covers repeats
-- [ ] HyperLogLog distinct sketches, t-digest quantiles — approx distinct
-      from samples is labelled and sufficient until live huge-table data
-- [ ] Query-plan cache / prepared-statement pool for generic DB-API —
-      driver-dependent (psycopg prepare_threshold etc.); connection pool
-      shipped first
 - [ ] Auto-retrain execution (not just check) — needs GPU; check + webhook
       shipped so a GPU runner can subscribe
 - [ ] Email/Slack/Teams native alerts — generic webhook covers all three
