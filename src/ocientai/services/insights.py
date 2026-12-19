@@ -3,7 +3,66 @@
 Insights are computed only from returned rows (never invented numbers):
 top share, spread, trend direction, anomalies (z-score), concentration.
 """
+import re
 import statistics
+from datetime import date, datetime
+
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    ("january", "february", "march", "april", "may", "june", "july",
+     "august", "september", "october", "november", "december"))}
+_MONTHS.update({m[:3]: i for m, i in list(_MONTHS.items())})
+
+
+def _period_key(label):
+    """Sortable key if a label is a date/period, else None."""
+    if isinstance(label, (datetime, date)):
+        return (label.year, label.month, label.day)
+    text = str(label).strip().lower()
+    m = re.fullmatch(r"(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?"
+                     r"(?:[ t]\d{2}:\d{2}(?::\d{2})?)?", text)
+    if m:
+        return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 1))
+    m = re.fullmatch(r"(\d{4})[- ]?q([1-4])", text) or \
+        re.fullmatch(r"q([1-4])[- ](\d{4})", text)
+    if m:
+        year, quarter = (int(m.group(1)), int(m.group(2))) \
+            if len(m.group(1)) == 4 else (int(m.group(2)), int(m.group(1)))
+        return (year, (quarter - 1) * 3 + 1, 1)
+    m = re.fullmatch(r"(\d{4})[- ]?w(\d{1,2})", text)
+    if m:
+        return (int(m.group(1)), 1, int(m.group(2)) * 7)
+    if text in _MONTHS:
+        return (0, _MONTHS[text], 1)
+    m = re.fullmatch(r"([a-z]+)[- ](\d{4})", text)
+    if m and m.group(1) in _MONTHS:
+        return (int(m.group(2)), _MONTHS[m.group(1)], 1)
+    if re.fullmatch(r"(19|20)\d{2}", text):
+        return (int(text), 1, 1)
+    return None
+
+
+def is_temporal_series(columns: list[str], rows: list,
+                       tenant_id: str = "") -> bool:
+    """True only for time series: first column hints at time, or every
+    label parses as an ordered date/period. Categorical breakdowns
+    (city/segment/status sorted by count) are NOT time series, so
+    forecast/trend/growth/decline must never be narrated for them."""
+    if not columns or len(rows) < 2:
+        return False
+    from ocientai.services.rules_config import load_rules
+    th = load_rules("narrator", tenant_id).get("thresholds", {})
+    hints = th.get("temporal_column_hints") or [
+        "period", "date", "month", "week", "day", "year", "quarter",
+        "time", "ts", "hour"]
+    first = columns[0].lower()
+    keys = [_period_key(r[0]) for r in rows]
+    if all(k is not None for k in keys):
+        # ordered (allow one Dec->Jan wrap for bare month names)
+        wraps = sum(1 for a, b in zip(keys, keys[1:]) if b < a)
+        return wraps == 0 or (wraps == 1
+                              and all(k[0] == 0 for k in keys))
+    return any(re.search(rf"(^|_){re.escape(h)}($|_)", first)
+               or first == h for h in hints)
 
 
 def _numeric(rows, idx):
@@ -53,6 +112,7 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
             tpl.get("counts_followup_template",
                     "Show counts by {column}").format(column=columns[0])]}
     total = sum(vals)
+    temporal = is_temporal_series(columns, rows, tenant_id)
     top_label, top_val = rows[0][0], vals[0]
     if total:
         insights.append(tpl.get(
@@ -72,10 +132,10 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
                     "Anomaly: {label} = {value} is far from the average {average}."
                 ).format(label=label, value=f"{v:,.2f}",
                          average=f"{mean:,.2f}"))
-        # trend if first column looks temporal/ordered numeric
+        # trend only for time series, never categorical breakdowns
         first_half = statistics.mean(vals[:len(vals) // 2])
         second_half = statistics.mean(vals[len(vals) // 2:])
-        if first_half and abs(second_half - first_half) / abs(first_half) > float(th.get('trend_change_ratio', 0.15)):
+        if temporal and first_half and abs(second_half - first_half) / abs(first_half) > float(th.get('trend_change_ratio', 0.15)):
             direction = "rising" if second_half > first_half else "falling"
             insights.append(tpl.get(
                 "trend_template",
@@ -102,7 +162,7 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
                               "Spread: {min_value} to {max_value}."),
             min_value=f"{min(vals):,.2f}", max_value=f"{max(vals):,.2f}",
             range_value=f"{max(vals) - min(vals):,.2f}"))
-        if vals[0]:
+        if temporal and vals[0]:
             pct = (vals[-1] - vals[0]) / abs(vals[0]) * 100
             if abs(pct) >= float(th.get("growth_min_pct", 5.0)):
                 cat = "growth" if pct > 0 else "decline"
@@ -117,7 +177,7 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
                     "stable", tpl.get("stable_template",
                                       "Stable around {average}."),
                     average=f"{mean:,.2f}"))
-            if len(vals) >= int(th.get("forecast_min_points", 3)):
+            if temporal and len(vals) >= int(th.get("forecast_min_points", 3)):
                 step = (vals[-1] - vals[0]) / (len(vals) - 1)
                 insights.append(pick(
                     "forecast",

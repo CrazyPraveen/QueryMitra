@@ -1,6 +1,8 @@
-"""Regression: eval/questions_multiturn.jsonl (100 sequences) at 100/100,
-plus the exact reported bugs: top-N dimension+pie chart, and the
-"Break this down by a dimension" chip after a bare aggregate.
+"""Regression: eval/questions_multiturn.jsonl (160 sequences) at 160/160,
+plus the exact reported bugs: top-N dimension+pie chart, the
+"Break this down by a dimension" chip after a bare aggregate, and
+"Show retail alone" value-only follow-up. Forecast/trend insights
+must never appear on categorical breakdowns.
 UI must send a stable session_id or follow-ups have no context."""
 import json
 import sys
@@ -18,7 +20,7 @@ def test_questions_multiturn_all_pass():
     cases = [json.loads(line) for line in
              (ROOT / "eval" / "questions_multiturn.jsonl")
              .read_text().splitlines() if line]
-    assert len(cases) == 100
+    assert len(cases) == 160
     with tempfile.TemporaryDirectory() as tmp:
         app = make_app(tmp, run_all=True)
         gold = lambda sql: app.adapter.execute_readonly(sql, 1000, 30)[1]
@@ -49,6 +51,31 @@ def test_reported_top5_cities_pie_and_chip_followup():
                                 session_id="bug-1")
         assert follow["followup"] is True
         assert follow["sql"] and "GROUP BY" in follow["sql"], follow
+
+
+def test_reported_show_retail_alone_and_no_categorical_forecast():
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, run_all=True)
+        out = app.engine.ask(
+            "Top 5 cities and customers count in it. "
+            "give as graph pie chart", session_id="bug-2")
+        # categorical pie: no forecast, no decline/trend narration
+        assert not (out.get("forecast") or {}).get("forecast"), out
+        joined = " ".join(out.get("insights") or []).lower()
+        assert "decline" not in joined and "trend" not in joined, joined
+        app.engine.ask("Break this down by a dimension",
+                       session_id="bug-2")
+        follow = app.engine.ask("Show retail alone", session_id="bug-2")
+        assert follow["followup"] is True
+        assert "segment = 'retail'" in follow["sql"], follow["sql"]
+        assert follow["rows"] == [["retail", 68]], follow["rows"]
+        # unknown value clarifies, never silently unfiltered
+        unknown = app.engine.ask("Show Atlantis alone",
+                                 session_id="bug-2")
+        assert unknown["intent"] == "clarify" and not unknown["sql"]
+        # time series keeps its forecast
+        monthly = app.engine.ask("Revenue by month", session_id="bug-3")
+        assert (monthly.get("forecast") or {}).get("forecast"), monthly
 
 
 def test_ui_sends_session_id():

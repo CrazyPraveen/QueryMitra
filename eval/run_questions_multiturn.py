@@ -1,4 +1,4 @@
-"""Score eval/questions_multiturn.jsonl: 100 multi-turn sequences.
+"""Score eval/questions_multiturn.jsonl: 160 multi-turn sequences.
 
 Turns are asked in one session; the final turn must match gold_sql
 rows (order-insensitive), carry followup=True, and match chart_type /

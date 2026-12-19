@@ -560,9 +560,16 @@ class ChatEngine:
             labels = [r[0] for r in rows]
             values = [r[1] for r in rows if isinstance(r[1], (int, float))]
             if len(values) == len(rows):
-                return {"forecast": future.forecast_series(labels, values),
-                        "period_comparison": future.period_comparison(values),
-                        "anomalies": future.anomaly_explanation(labels, values)}
+                out = {"anomalies": future.anomaly_explanation(labels,
+                                                                values)}
+                # Forecast/period comparison only for time series;
+                # a categorical pie (cities by count) has no next period.
+                if insights.is_temporal_series(columns, rows,
+                                               self.tenant_id):
+                    out["forecast"] = future.forecast_series(labels, values)
+                    out["period_comparison"] = future.period_comparison(
+                        values)
+                return out
         return {}
 
     def _narration_for(self, ctx: _AskContext, result: SqlResult, answer: str,

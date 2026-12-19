@@ -69,5 +69,24 @@ def test_recommend_chart_none_when_table_better():
                                     "compare", "compare a and b") is not None
 
 
+def test_no_forecast_or_trend_on_categorical():
+    cities = [["Coimbatore", 37], ["Delhi", 36], ["Hyderabad", 34],
+              ["Chennai", 33], ["Mumbai", 30]]
+    assert not insights.is_temporal_series(["city", "count"], cities)
+    joined = " ".join(
+        insights.narrate(["city", "count"], cities)["insights"]).lower()
+    for word in ("decline", "growth of", "trend", "next period"):
+        assert word not in joined, joined
+    months = [["2026-01", 10], ["2026-02", 20], ["2026-03", 30],
+              ["2026-04", 40]]
+    assert insights.is_temporal_series(["period", "count"], months)
+    assert insights.is_temporal_series(["month", "count"],
+                                       [[1, 10], [2, 20], [3, 30]])
+    # unordered period labels are not a series either
+    assert not insights.is_temporal_series(
+        ["period", "count"],
+        [["2026-03", 1], ["2026-01", 2], ["2026-02", 3]])
+
+
 if __name__ == "__main__":
     run_tests(globals())

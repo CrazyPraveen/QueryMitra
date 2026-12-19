@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.8.2 — value-only follow-ups, no forecast on categorical charts
+- "Show retail alone" after a segment breakdown no longer clarifies:
+  value-only follow-ups (show X alone / X only / just X / only X /
+  filter to X / what about X / and X? / bare X, config
+  [followup] value_only_* in understanding.toml) ground X against
+  profiled distinct values of the previous dimension, then previous
+  tables incl. joins (aliases bangalore->Bengaluru), inheriting
+  measure/group. Same-column value replacement never ANDs filters;
+  unknown values ("Show Atlantis alone") clarify instead of silently
+  returning unfiltered rows.
+- Forecast/period-comparison and trend/growth/decline insights only
+  for time series (temporal column hint or ordered date/period
+  labels, config narrator.toml temporal_column_hints): a categorical
+  pie (cities by count) no longer shows a forecast or "decline from
+  first to last". Anomalies/top/spread/stable unchanged.
+- Multi-turn eval extended with 60 value-only sequences:
+  160/160 gold-SQL scored.
+
 ## v1.8.1 — top-N dimension + pie chart, conversation follow-ups fixed
 - "Top 5 cities and customers count in it. give as graph pie chart" no
   longer returns a bare COUNT(*) total: the noun after top-N is the

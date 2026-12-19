@@ -1,4 +1,4 @@
-"""Generate eval/questions_multiturn.jsonl: 100 multi-turn sequences.
+"""Generate eval/questions_multiturn.jsonl: 160 multi-turn sequences.
 
 Each case: turns asked in one session; final turn scored against
 gold_sql rows (+ chart_type / followup flag when set). Follow-ups
@@ -199,7 +199,102 @@ add("chain", ["Revenue by city", "exclude Chennai and Mumbai"],
 add("chain", ["Customers by segment", "details"],
     "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC")
 
-assert len(CASES) == 100, len(CASES)
+# value-only follow-ups — 60: bare value + alone/only/just/show X
+# alone/filter to/what about/and X?, grounded in profiled distinct
+# values of the previous dimension/entity, measure/group inherited.
+def _only(table, col, val, agg="COUNT(*) AS count"):
+    return (f"SELECT {col}, {agg} FROM {table} WHERE {col}='{val}' "
+            f"GROUP BY {col}")
+for fu, val in [
+    ("Show retail alone", "retail"), ("retail only", "retail"),
+    ("just wholesale", "wholesale"), ("only enterprise", "enterprise"),
+    ("what about wholesale", "wholesale"), ("and enterprise?", "enterprise"),
+    ("filter to retail", "retail"), ("retail", "retail"),
+    ("show only wholesale", "wholesale"),
+    ("give me enterprise alone", "enterprise"),
+]:
+    add("value_only", ["Customers by segment", fu],
+        _only("customers", "segment", val))
+for fu, val in [
+    ("show Chennai alone", "Chennai"), ("Mumbai only", "Mumbai"),
+    ("just Delhi", "Delhi"), ("what about Hyderabad", "Hyderabad"),
+    ("and Coimbatore?", "Coimbatore"),
+    ("show Bangalore alone", "Bengaluru"), ("filter to Chennai", "Chennai"),
+    ("Delhi", "Delhi"), ("show only Mumbai", "Mumbai"),
+    ("give me Hyderabad alone", "Hyderabad"),
+    ("how about Coimbatore", "Coimbatore"), ("Chennai please", "Chennai"),
+]:
+    add("value_only", ["Customers by city", fu],
+        _only("customers", "city", val))
+for fu, val in [
+    ("show completed alone", "completed"), ("pending only", "pending"),
+    ("just cancelled", "cancelled"), ("what about refunded", "refunded"),
+    ("and completed?", "completed"), ("filter to pending", "pending"),
+    ("cancelled", "cancelled"), ("show only refunded", "refunded"),
+]:
+    add("value_only", ["Orders by status", fu],
+        _only("orders", "status", val))
+for fu, val in [
+    ("show app alone", "app"), ("web only", "web"),
+    ("just store", "store"), ("what about app", "app"),
+    ("and store?", "store"), ("filter to web", "web"),
+]:
+    add("value_only", ["Orders by channel", fu],
+        _only("orders", "channel", val))
+for fu, val in [
+    ("show grocery alone", "grocery"),
+    ("electronics only", "electronics"), ("just apparel", "apparel"),
+    ("what about furniture", "furniture"), ("and grocery?", "grocery"),
+    ("filter to electronics", "electronics"),
+]:
+    add("value_only", ["Products by category", fu],
+        _only("products", "category", val))
+for base, fu, gold in [
+    ("Events by device", "web", _only("events", "device", "web")),
+    ("Events by device", "show android alone",
+     _only("events", "device", "android")),
+    ("Events by device", "ios only", _only("events", "device", "ios")),
+    ("Events by event type", "show purchase alone",
+     _only("events", "event_type", "purchase")),
+    ("Events by event type", "click only",
+     _only("events", "event_type", "click")),
+    ("Events by event type", "just login",
+     _only("events", "event_type", "login")),
+    ("Events by event type", "what about view",
+     _only("events", "event_type", "view")),
+    ("Events by event type", "and logout?",
+     _only("events", "event_type", "logout")),
+    ("Revenue by city", "show Mumbai alone",
+     REVCITY.replace("GROUP BY", "WHERE d.city='Mumbai' GROUP BY")),
+    ("Revenue by city", "what about Chennai",
+     REVCITY.replace("GROUP BY", "WHERE d.city='Chennai' GROUP BY")),
+    ("Revenue by city", "Delhi only",
+     REVCITY.replace("GROUP BY", "WHERE d.city='Delhi' GROUP BY")),
+    ("How many customers?", "show retail alone",
+     "SELECT COUNT(*) AS total FROM customers WHERE segment='retail'"),
+    ("How many customers?", "Chennai only",
+     "SELECT COUNT(*) AS total FROM customers WHERE city='Chennai'"),
+    ("Customers by city", "show Chennai and Mumbai alone",
+     "SELECT city, COUNT(*) AS count FROM customers "
+     "WHERE city IN ('Chennai','Mumbai') GROUP BY city"),
+    ("Customers by segment", "only retail and wholesale",
+     "SELECT segment, COUNT(*) AS count FROM customers "
+     "WHERE segment IN ('retail','wholesale') GROUP BY segment"),
+]:
+    add("value_only", [base, fu], gold)
+# value replacement chains + reported exact sequence — 3
+add("value_only", ["Customers by city", "only Chennai",
+                   "show Mumbai alone"],
+    _only("customers", "city", "Mumbai"))
+add("value_only", ["Customers by segment", "only retail",
+                   "wholesale only"],
+    _only("customers", "segment", "wholesale"))
+add("value_only",
+    ["Top 5 cities and customers count in it. give as graph pie chart",
+     "Break this down by a dimension", "Show retail alone"],
+    _only("customers", "segment", "retail"), chart="pie")
+
+assert len(CASES) == 160, len(CASES)
 out = Path(__file__).with_name("questions_multiturn.jsonl")
 out.write_text("\n".join(json.dumps(c) for c in CASES) + "\n")
 print(f"wrote {len(CASES)} -> {out}")

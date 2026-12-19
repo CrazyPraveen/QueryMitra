@@ -227,3 +227,23 @@ dimension_hints = ["city", "status", "channel", "category", "segment",
   "department", "branch", "gender", "grade", "priority"]
 more_multiplier = 2
 more_default_limit = 20
+# Value-only follow-ups: "Show retail alone", "retail only", "just
+# Chennai", "filter to completed", "what about Mumbai", "and app?",
+# or a bare profiled value ("retail"). The value itself is grounded
+# against profiled distinct values of the previous dimension/entity
+# (aliases via [value_aliases]); ungrounded text is never hijacked.
+value_only_prefixes = ["show me only", "show only", "show me just",
+  "show just", "give me only", "give only", "filter to", "filter for",
+  "restrict to", "limit to", "show me", "give me", "display", "show",
+  "give", "filter", "only", "just", "what about", "how about",
+  "and what about", "and how about", "and"]
+value_only_suffixes = ["alone", "only", "just", "please"]
+value_only_max_words = 6
+# Words that are never a bare value slot: "only last month", "just
+# revenue" keep their normal constraint/standalone handling instead
+# of being blocked as an unknown value.
+value_only_never_block = ["today", "yesterday", "tomorrow", "month",
+  "monthly", "year", "yearly", "week", "weekly", "day", "daily",
+  "quarter", "quarterly", "top", "bottom", "first", "last", "this",
+  "next", "previous", "revenue", "sales", "count", "total",
+  "average", "sum", "chart", "graph", "table", "sql"]

@@ -12,6 +12,11 @@ growth_min_pct = 5.0
 empty_suggest_filters = true
 simple_english = false
 tamil_wording = false
+# Forecast/trend/growth/decline insights only for time series: first
+# column name hints at time, or labels parse as ordered dates/periods.
+# Categorical breakdowns (city/segment/status...) never get them.
+temporal_column_hints = ["period", "date", "month", "week", "day",
+  "year", "quarter", "time", "ts", "hour"]
 [templates]
 top_template = "{label} leads with {value} ({share_pct}% of the total {total})."
 anomaly_template = "Anomaly: {label} = {value} is far from the average {average}."

@@ -34,6 +34,26 @@ def test_resolve_followup():
     assert planner.resolve_followup("only completed", [{"question": ""}])[1] is False
 
 
+def test_resolve_value_only_followup():
+    history = [{"question": "customers by segment",
+                "sql": "SELECT segment, COUNT(*) AS count FROM customers "
+                       "GROUP BY segment"}]
+    for fu in ("Show retail alone", "retail only", "just retail",
+               "what about retail", "and retail?", "filter to retail",
+               "retail"):
+        q, is_fu = planner.resolve_followup(fu, history, catalog=CAT)
+        assert is_fu and q.endswith("only retail"), (fu, q)
+    # dimension switch still wins when the word is a column, not a value
+    q, is_fu = planner.resolve_followup("what about city", history,
+                                        catalog=CAT)
+    assert is_fu and q.endswith("by city"), q
+    # unknown value: not inherited, clarifies instead of unfiltered
+    q, is_fu = planner.resolve_followup("Show Atlantis alone", history,
+                                        catalog=CAT)
+    assert not is_fu and q == "Show Atlantis alone"
+    assert planner.followup_kind("Show retail alone") == "value_only"
+
+
 def test_cache_key_normalisation_and_invalidation():
     a = router.cache_key("How many  Customers?", "sqlite", "analyst", 1)
     b = router.cache_key("how many customers?", "sqlite", "analyst", 1)
