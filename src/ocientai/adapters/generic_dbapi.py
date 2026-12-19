@@ -241,10 +241,22 @@ class GenericDbApiAdapter:
             return self._connect_override()
         dsn = env_get_name(self.dsn_env)
         if not dsn:
-            raise RuntimeError(f"set {self.dsn_env} to connect to {self.name} "
-                               f"(install driver: pip install ocientai[{self.name}])")
-        driver = importlib.import_module(DRIVERS[self.name])
-        return driver.connect(dsn)
+            from ocientai.core.errors import AdapterError
+            raise AdapterError(
+                f"set {self.dsn_env} to connect to {self.name} "
+                f"(install driver: pip install ocientai[{self.name}]); "
+                "use a read-only user. Run `ocientai preflight` to diagnose.")
+        try:
+            driver = importlib.import_module(DRIVERS[self.name])
+            return driver.connect(dsn)
+        except Exception as exc:
+            from ocientai.core.errors import AdapterError
+            from ocientai.services.preflight import classify_connection_error
+            err = classify_connection_error(exc, self.name)
+            raise AdapterError(
+                f"{self.name} connection failed [{err['category']}]: "
+                f"{err['message']} Fix: {err['fix']} "
+                f"(driver said: {err['detail']})") from exc
 
     def _q(self, identifier: str) -> str:
         if self.dialect == "mysql":

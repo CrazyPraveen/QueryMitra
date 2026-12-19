@@ -137,6 +137,14 @@ class App:
         llm = self.engine.llm if self.config.llm.provider != "mock" else None
         return mine_history(self.adapter, self.store, self.config, llm=llm)
 
+    def suggestions(self, limit: int = 8) -> dict:
+        from ocientai.services.suggestions import build_suggestions
+        return build_suggestions(self.store, limit)
+
+    def preflight(self) -> dict:
+        from ocientai.services.preflight import run_preflight
+        return run_preflight(self.adapter, self.store, self.config)
+
     def catalog(self) -> dict:
         catalog = self.store.load_catalog()
         return asdict(catalog) if catalog else {"tables": [], "joins": []}
@@ -270,6 +278,8 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/ready": self._get_ready,
             "/metrics": self._get_metrics_text,
             "/api/catalog": lambda: send(self.app.catalog()),
+            "/api/suggestions": lambda: send(self.app.suggestions()),
+            "/api/preflight": lambda: send(self.app.preflight()),
             "/api/glossary": lambda: send(self.app.glossary()),
             "/api/audit": lambda: send(self.app.store.audit()),
             "/api/history": lambda: send(self.app.store.history()),

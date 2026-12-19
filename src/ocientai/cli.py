@@ -18,7 +18,7 @@ _COMMANDS = ("init-sample", "run-all", "ask", "serve", "eval", "export-sft",
              "history-queue", "history-approve", "history-reject", "selftest",
              "question-analytics", "watch-anomalies", "canary", "mcp", "digest",
              "saved-questions", "osi-export", "hard-examples", "bench",
-             "backup", "restore", "schedule")
+             "backup", "restore", "schedule", "preflight", "doctor")
 
 
 def _register_command_args(p: argparse.ArgumentParser, name: str) -> None:
@@ -252,6 +252,10 @@ _APP_HANDLERS: dict[str, Callable[[App, argparse.Namespace, AppConfig], None]] =
     "question-analytics": lambda app, args, config: _print_json(
         app.store.question_analytics(), default_str=True),
     "eval-report": _cmd_eval_report,
+    "preflight": lambda app, args, config: _print_json(
+        app.preflight(), default_str=True),
+    "doctor": lambda app, args, config: _print_json(
+        app.preflight(), default_str=True),
 }
 
 

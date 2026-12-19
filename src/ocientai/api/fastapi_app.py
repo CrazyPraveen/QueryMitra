@@ -67,6 +67,14 @@ def _register_read_routes(api: Any, core: App) -> None:
     def question_analytics() -> Any:
         return core.store.question_analytics()
 
+    @api.get("/api/suggestions")
+    def suggestions() -> dict:
+        return core.suggestions()
+
+    @api.get("/api/preflight")
+    def preflight() -> dict:
+        return core.preflight()
+
     @api.get("/api/catalog")
     def catalog() -> dict:
         return core.catalog()
