@@ -151,34 +151,112 @@ class MockLlmProvider:
     def _filters(q: str, tables: list[_Table],
                  grounded: list[tuple[str, str, str]],
                  alias: dict[str, str] | None = None) -> list[str]:
-        """WHERE clauses from grounded values, known distinct values, years."""
+        """WHERE clauses from grounded/profiled values, negation-aware.
+
+        A value after a negation cue ("must not be in", "exclude",
+        "other than", "do not include", "remove", "not") or in a
+        coordinated list after a negated value is a NOT IN exclusion,
+        never equality. Coordinated positives become IN. Place alias
+        bangalore -> bengaluru when that is the profiled value."""
         alias = alias or {}
         clauses: list[str] = []
-        seen: set[tuple[str, str]] = set()
         candidates = list(grounded)
         for table in tables:
             for col, values in table.values.items():
                 for value in values:
-                    if value and f" {value.lower()} " in q:
+                    if value:
                         candidates.append((table.name, col, value))
+        value_aliases = {"bangalore": "bengaluru", "bombay": "mumbai",
+                         "madras": "chennai", "calcutta": "kolkata"}
+        known = {str(v).lower() for _t, _c, v in candidates}
+        occ = []
+        seen_cand = set()
         for table_name, col, value in candidates:
             if alias and table_name not in alias:
                 continue
-            if (table_name, col) in seen or f" {value.lower()} " not in q \
-                    or re.fullmatch(r"[\d.]+", value or "") \
-                    or col.endswith("_name"):
+            if re.fullmatch(r"[\d.]+", value or "") or col.endswith("_name"):
                 continue
-            seen.add((table_name, col))
+            phrases = [value.lower()] + [
+                a for a, canon in value_aliases.items()
+                if canon == value.lower() and a not in known]
+            for phrase in phrases:
+                for m in re.finditer(r"\b" + re.escape(phrase) + r"\b", q):
+                    key = (m.start(), table_name, col, value)
+                    if key in seen_cand:
+                        continue
+                    seen_cand.add(key)
+                    before = re.split(r"[.;]", q[max(0, m.start() - 60):
+                                                m.start()])[-1]
+                    negated = False
+                    for cue in ("must not be in", "must not be",
+                                "should not be", "not be in", "not in",
+                                "not from", "is not", "are not",
+                                "do not include", "don't include",
+                                "not include", "exclude", "excluding",
+                                "excluded", "except", "other than",
+                                "apart from", "without", "remove",
+                                "removing", "outside", "not", "no"):
+                        idx = before.rfind(cue)
+                        if idx < 0 or (idx > 0 and before[idx - 1].isalnum()):
+                            continue
+                        between = [w for w in re.findall(
+                            r"[a-z]+", before[idx + len(cue):])
+                            if w not in ("the", "a", "an", "any", "be",
+                                         "in", "from", "of", "to")]
+                        if len(between) <= 2:
+                            negated = True
+                            break
+                    occ.append((m.start(), m.end(), table_name, col,
+                                value, negated))
+        occ.sort()
+        # coordinated inheritance + best column per span/value
+        best = {}
+        for item in occ:
+            key = (item[0], str(item[4]).lower())
+            pref = 1 if alias and item[2] in alias else 0
+            if key not in best or pref > best[key][0]:
+                best[key] = (pref, item)
+        occ = sorted(v[1] for v in best.values())
+        occ = [list(o) for o in occ]
+        for i in range(1, len(occ)):
+            if occ[i - 1][5] and not occ[i][5]:
+                between = q[occ[i - 1][1]:occ[i][0]].strip(" ,")
+                if between in ("and", "or", "&"):
+                    occ[i][5] = True
+        groups: dict = {}
+        order = []
+        neg_keys = {(o[2], o[3], str(o[4]).lower()) for o in occ if o[5]}
+        for _pos, _end, table_name, col, value, negated in occ:
+            if not negated and (table_name, col,
+                                str(value).lower()) in neg_keys:
+                continue
+            key = (table_name, col, negated)
+            if key not in groups:
+                groups[key] = []
+                order.append(key)
+            if value not in groups[key]:
+                groups[key].append(value)
+        for table_name, col, negated in order:
+            values = groups[(table_name, col, negated)]
             prefix = alias.get(table_name, table_name)
-            clauses.append(f"{prefix}.{col} = '{value.replace(chr(39), chr(39) * 2)}'")
+            rendered = ", ".join(
+                "'" + str(v).replace(chr(39), chr(39) * 2) + "'"
+                for v in values)
+            if negated:
+                clauses.append(f"{prefix}.{col} NOT IN ({rendered})")
+            elif len(values) > 1:
+                clauses.append(f"{prefix}.{col} IN ({rendered})")
+            else:
+                clauses.append(f"{prefix}.{col} = {rendered}")
         year = re.search(r"\b(20\d{2})\b", q)
         if year:
             for table in tables:
                 date_col = table.date_col()
-                if date_col:
+                if date_col and (not alias or table.name in alias):
                     prefix = alias.get(table.name, table.name)
                     clauses.append(
-                        f"substr(CAST({prefix}.{date_col} AS TEXT), 1, 4) = '{year.group(1)}'")
+                        f"substr(CAST({prefix}.{date_col} AS TEXT), 1, 4) "
+                        f"= '{year.group(1)}'")
                     break
         return clauses
 
@@ -269,6 +347,13 @@ class MockLlmProvider:
             return None
         if re.search(r"\b(who|bought|active|repeat)\b", q) and "values" not in q:
             return None  # distinct-entity analytics: complex handler
+        _club = bool(re.search(r"\b(club|group|combine|merge|together)\b", q))
+        _top = bool(re.search(r"\b(top|bottom)\s+\d+\b", q))
+        _neg = bool(re.search(r"\b(must not|should not|not in|exclude|"
+                              r"excluding|except|other than|"
+                              r"do not include|without|remove)\b", q))
+        if (_club and (_top or _neg)) or (_neg and _top):
+            return None  # grouped ranking with exclusions, not samples
         mentioned = []
         tokens = [_singular(t) for t in re.findall(r"[a-z0-9]+", q)]
         for table in tables:
