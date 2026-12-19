@@ -242,7 +242,17 @@ a{color:var(--accent)}
 <p class="sr-only" id="live" role="status" aria-live="polite"></p>
 <script>
 'use strict';
-const DEMO=false;
+/* Backend selection: ?backend=https://your-space.hf.space (saved to
+   localStorage; ?backend= clears it). No backend -> demo mode fallback.
+   Optional ?key=... sends X-API-Key. */
+const _qs=new URLSearchParams(location.search);
+if(_qs.has('backend')){const b=_qs.get('backend');
+  if(b)localStorage.setItem('oa-backend',b);else localStorage.removeItem('oa-backend');}
+if(_qs.has('key')){const k=_qs.get('key');
+  if(k)localStorage.setItem('oa-api-key',k);else localStorage.removeItem('oa-api-key');}
+const BACKEND=(localStorage.getItem('oa-backend')||'').replace(/\/$/,'');
+const API_KEY=localStorage.getItem('oa-api-key')||'';
+const DEMO=!BACKEND && false;
 const $=id=>document.getElementById(id);
 const log=$('log'),statusEl=$('status'),live=$('live'),qEl=$('q');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -423,7 +433,9 @@ $('clearHistory').addEventListener('click',()=>{history=[];store.set('oa-history
 
 /* ---------- API / demo data layer ---------- */
 async function api(path,opts){
- const r=await fetch(path,opts);let d=null;
+ opts=opts||{};opts.headers=Object.assign({},opts.headers,
+  API_KEY?{'X-API-Key':API_KEY}:{});
+ const r=await fetch(BACKEND+path,opts);let d=null;
  try{d=await r.json();}catch(e){}
  if(!r.ok)throw new Error((d&&d.error)||('HTTP '+r.status));
  return d;}
