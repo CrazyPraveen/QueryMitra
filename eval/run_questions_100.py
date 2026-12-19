@@ -49,7 +49,13 @@ def score(cases, ask, gold_rows, workers=1):
             return list(pool.map(lambda c: score([c], ask, gold_rows)[0], cases))
     results = []
     for case in cases:
-        out = ask(case["question"])
+        try:
+            out = ask(case["question"])
+        except Exception as exc:  # a crash is a failed case, not a dead run
+            results.append({**case, "ok": False, "clean": False,
+                            "reason": f"ask raised {type(exc).__name__}: {exc}",
+                            "warnings": [], "answer": ""})
+            continue
         warnings = out.get("warnings") or []
         clean = not any(s in w for w in warnings for s in SCARY)
         if case["expect"] == "no_sql":

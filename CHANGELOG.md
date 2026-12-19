@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.5.3 — join criteria + big-question eval
+- 50 hard questions (eval/questions_joins_big.jsonl +
+  run_questions_joins_big.py, local or --live): 25 join-criteria
+  (INNER/LEFT/anti/self joins, composite + filtered joins, 2-4 table
+  joins, fan-out-safe IN-subquery) and 25 big questions (CTEs,
+  subqueries, HAVING, window functions, CASE buckets/tiers, top-N
+  per group, month-over-month, cohorts, revenue share %). Gold SQL
+  executed against the sample DB, results compared row-for-row.
+  Local mock pass rate 8/50 -> 50/50; wired into selftest.
+- Mock engine gained a complex-pattern handler; scope guard stemming
+  (viewed/purchased/monthly) + strong data-shape detection; filter
+  clauses can no longer reference tables outside the join (fixed an
+  `m.status` execution crash); eval scorer records crashes as failed
+  cases instead of dying.
 ## v1.5.2 — demo/mock fixes from live Render feedback
 - 100-question regression eval (eval/questions_100.jsonl +
   run_questions_100.py, local or --live): 10 unwanted/out-of-scope,
