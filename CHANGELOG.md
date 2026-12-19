@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.8.3 — split large functions, behaviour unchanged
+- Every function >60 lines split into single-purpose helpers by pure
+  extraction (26 functions across 12 files; largest understand()
+  668->42, mock _complex 339->32, compose_sql 270->50,
+  _trap_request 252->23, run_preflight 220->33). Now 907 functions,
+  none >60 lines (max 58).
+- Behaviour identical: selftest 74/74 + demo + eval, all question
+  evals unchanged (100, ambiguous 540, scenarios 1013, multiturn
+  160, joins/big 52, histogram 12, understanding 100).
+
 ## v1.8.2 — value-only follow-ups, no forecast on categorical charts
 - "Show retail alone" after a segment breakdown no longer clarifies:
   value-only follow-ups (show X alone / X only / just X / only X /

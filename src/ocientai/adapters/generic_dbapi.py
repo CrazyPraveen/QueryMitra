@@ -490,6 +490,29 @@ class GenericDbApiAdapter:
         finally:
             conn.close()
 
+    def _profile_source(self, quoted, sampled, sample_rows,
+                        partition_column):
+        # Bounded stratified sample: half newest + half oldest
+        # partitions. Newest-only skews distinct values when values
+        # correlate with time (1M-row test finding); stats never
+        # full-scan a huge table.
+        if sampled and partition_column:
+            half = max(1, int(sample_rows) // 2)
+            newest = self._limit(
+                f"SELECT * FROM {quoted} ORDER BY "
+                f"{self._q(partition_column)} DESC", half)
+            oldest = self._limit(
+                f"SELECT * FROM {quoted} ORDER BY "
+                f"{self._q(partition_column)} ASC", half)
+            source = (f"(SELECT * FROM ({newest}) UNION ALL "
+                      f"SELECT * FROM ({oldest})) oa_sample")
+        elif sampled:
+            source = (f"({self._limit(f'SELECT * FROM {quoted}', int(sample_rows))})"
+                      " oa_sample")
+        else:
+            source = quoted
+        return source
+
     def profile_table(self, table: str, sample_rows: int,
                       columns: list[str] | None = None,
                       partition_column: str = "") -> dict:
@@ -511,25 +534,9 @@ class GenericDbApiAdapter:
                 columns = [r[0] for r in cur.fetchall()]
             sampled = bool(sample_rows and total and total > sample_rows)
             sample_n = min(total, sample_rows) if sampled else total
-            # Bounded stratified sample: half newest + half oldest
-            # partitions. Newest-only skews distinct values when values
-            # correlate with time (1M-row test finding); stats never
-            # full-scan a huge table.
-            if sampled and partition_column:
-                half = max(1, int(sample_rows) // 2)
-                newest = self._limit(
-                    f"SELECT * FROM {quoted} ORDER BY "
-                    f"{self._q(partition_column)} DESC", half)
-                oldest = self._limit(
-                    f"SELECT * FROM {quoted} ORDER BY "
-                    f"{self._q(partition_column)} ASC", half)
-                source = (f"(SELECT * FROM ({newest}) UNION ALL "
-                          f"SELECT * FROM ({oldest})) oa_sample")
-            elif sampled:
-                source = (f"({self._limit(f'SELECT * FROM {quoted}', int(sample_rows))})"
-                          " oa_sample")
-            else:
-                source = quoted
+            source = self._profile_source(quoted, sampled,
+                                          sample_rows,
+                                          partition_column)
             profile = {"row_count": total, "sampled": sampled,
                        "sample_size": sample_n, "columns": {}}
             for col in columns:

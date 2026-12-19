@@ -106,8 +106,7 @@ class ChatEngine:
         return out
 
     # --- pipeline stages (each returns an early-exit dict or None) ---
-    def _stage_prepare(self, ctx: _AskContext) -> dict | None:
-        """Normalise, resolve follow-ups, sensitive/catalog/scope guards."""
+    def _prepare_normalise_sensitive(self, ctx: _AskContext) -> dict | None:
         cfg = self.config
         ctx.question = entity_link.normalise_whitespace(ctx.question)
         if cfg.ai_flag("multilingual", True):
@@ -122,6 +121,9 @@ class ChatEngine:
                 "rotate that secret if it was real.",
                 [], [], None, [], ctx.started, scope="out_of_scope",
                 outcome="blocked_sensitive", session_id=ctx.session_id, live=False)
+        return None
+
+    def _prepare_load_catalog(self, ctx: _AskContext) -> dict | None:
         ctx.catalog = self.store.load_catalog()
         if ctx.catalog is None:
             return self._finish(ctx.question, Intent.CLARIFY, None,
@@ -129,12 +131,16 @@ class ChatEngine:
                                 [], [], None, [], ctx.started, scope="ambiguous",
                                 outcome="clarify", session_id=ctx.session_id)
         ctx.glossary = self.store.load_glossary()
+        return None
+
+    def _prepare_conversation(self, ctx: _AskContext) -> dict | None:
         # Conversation context: a follow-up ("Break this down by a
         # dimension", "only Chennai", "chart it as pie", "top 3")
         # inherits the previous turn's entity/measure/filters. It is
         # resolved against the catalog (generic dimension -> a real
         # low-cardinality column) and is in-scope by construction:
         # the scope guard below must never reject it.
+        cfg = self.config
         if ctx.session_id and cfg.ai_flag("conversation_memory", True):
             history = self.store.conversation(ctx.session_id, limit=1)
             kind = planner.followup_kind(ctx.question, self.tenant_id) \
@@ -156,6 +162,10 @@ class ChatEngine:
             ctx.question, ctx.followup = planner.resolve_followup(
                 ctx.question, history, catalog=ctx.catalog,
                 tenant_id=self.tenant_id)
+        return None
+
+    def _prepare_understand_scope(self, ctx: _AskContext) -> dict | None:
+        cfg = self.config
         ctx.understanding = understanding_svc.understand(
             ctx.question, ctx.catalog, ctx.glossary,
             self.store.load_metrics(), tenant_id=self.tenant_id)
@@ -177,6 +187,17 @@ class ChatEngine:
                     scope_score=ctx.scope["score"], scope_reason=ctx.scope["reason"],
                     session_id=ctx.session_id, catalog_version=ctx.catalog_version,
                     live=False, cached=False)
+        return None
+
+    def _stage_prepare(self, ctx: _AskContext) -> dict | None:
+        """Normalise, resolve follow-ups, sensitive/catalog/scope guards."""
+        for step in (self._prepare_normalise_sensitive,
+                     self._prepare_load_catalog,
+                     self._prepare_conversation,
+                     self._prepare_understand_scope):
+            early = step(ctx)
+            if early is not None:
+                return early
         return None
 
     def _stage_cache(self, ctx: _AskContext) -> dict | None:
@@ -279,9 +300,7 @@ class ChatEngine:
         ctx.prompt, ctx.token_usage = tokens.TokenBudget(cfg).assemble(sections)
         return None
 
-    def _stage_generate(self, ctx: _AskContext) -> dict | None:
-        """Generate + critic/AST/calibration/abstain/escalate/access checks."""
-        cfg = self.config
+    def _generate_clarify_ambiguous(self, ctx: _AskContext) -> dict | None:
         if ctx.understanding is not None and \
                 ctx.understanding.operation == "clarify_ambiguous":
             answer = (ctx.understanding.ambiguities or
@@ -292,7 +311,10 @@ class ChatEngine:
                 session_id=ctx.session_id,
                 catalog_version=ctx.catalog_version, live=False,
                 understanding=ctx.understanding.to_dict())
-        result, error = None, None
+        return None
+
+    def _mock_composed_result(self, ctx: _AskContext):
+        result = None
         from ocientai.adapters.mock_llm import MockLlmProvider
         if isinstance(self.llm, MockLlmProvider) \
                 and ctx.understanding is not None:
@@ -313,6 +335,12 @@ class ChatEngine:
                     chart=ChartSpec(chart[0], chart[1], chart[2],
                                     explanation) if chart else None,
                     confidence=max(ctx.understanding.confidence, 0.85))
+        return result
+
+    def _generate_result(self, ctx: _AskContext):
+        """Mock-compose / LLM generate / offline template, or failure."""
+        cfg = self.config
+        result, error = self._mock_composed_result(ctx), None
         if result is None:
             result, error = self._generate_with_correction(ctx.prompt)
         if result is None and cfg.future_flag("offline_mode", True):
@@ -325,12 +353,16 @@ class ChatEngine:
                                    confidence=0.6)
                 ctx.degraded = "llm_unreachable_template"
         if result is None:
-            return self._finish(ctx.question, Intent.CLARIFY, None,
-                                f"I could not generate a valid query ({error}). "
-                                "Try rephrasing or naming the table.", [], [], None,
-                                [], ctx.started, scope="in_scope", outcome="error",
-                                session_id=ctx.session_id,
-                                catalog_version=ctx.catalog_version, live=False)
+            return None, self._finish(
+                ctx.question, Intent.CLARIFY, None,
+                f"I could not generate a valid query ({error}). "
+                "Try rephrasing or naming the table.", [], [], None,
+                [], ctx.started, scope="in_scope", outcome="error",
+                session_id=ctx.session_id,
+                catalog_version=ctx.catalog_version, live=False)
+        return result, None
+
+    def _validate_result_understanding(self, ctx: _AskContext, result):
         if getattr(result, "understanding", None):
             checked = understanding_svc.validate_understanding(
                 result.understanding, ctx.catalog)
@@ -341,6 +373,10 @@ class ChatEngine:
             result = _replace(result, understanding=checked["understanding"])
             if checked["understanding"] and ctx.understanding is not None:
                 ctx.understanding = ctx.understanding  # parsed kept for audit
+        return result
+
+    def _verify_generated(self, ctx: _AskContext, result):
+        cfg = self.config
         result, ctx.verdict = self._critic_round(result, ctx.question, ctx.catalog,
                                                  ctx.matched_metrics, ctx.prompt)
         if cfg.future_flag("ast_verification", True) and result.sql:
@@ -353,6 +389,10 @@ class ChatEngine:
             result.confidence, critic_ok=ctx.verdict["ok"],
             critic_issues=len(ctx.verdict["issues"]),
             scope_score=ctx.scope.get("score", 1.0), grounded=len(ctx.grounded))
+        return result
+
+    def _generate_abstain(self, ctx: _AskContext, result) -> dict | None:
+        cfg = self.config
         if cfg.future_flag("calibrated_confidence", True) and future.should_abstain(
                 ctx.calibrated["score"],
                 float(cfg.future_flag("abstain_threshold", 0.35))) \
@@ -372,6 +412,10 @@ class ChatEngine:
                     provider=cfg.llm.provider,
                     catalog_version=ctx.catalog_version,
                     adapter=getattr(self.adapter, "name", "")))
+        return None
+
+    def _generate_clarify_result(self, ctx: _AskContext, result) -> dict | None:
+        cfg = self.config
         if result.intent is Intent.CLARIFY or not result.sql:
             return self._finish(
                 ctx.question, Intent.CLARIFY, None,
@@ -384,6 +428,10 @@ class ChatEngine:
                 calibrated_confidence=ctx.calibrated,
                 provider=cfg.llm.provider,
                 mock_mode=cfg.llm.provider == "mock")
+        return None
+
+    def _finalize_generated(self, ctx: _AskContext, result) -> dict | None:
+        cfg = self.config
         result = self._maybe_escalate(ctx, result)
         if ctx.intent is not Intent.ANSWER:
             result = self._with_intent(result, ctx.intent)
@@ -407,6 +455,24 @@ class ChatEngine:
                 catalog_version=ctx.catalog_version, live=False,
                 confidence=result.confidence)
         return None
+
+    def _stage_generate(self, ctx: _AskContext) -> dict | None:
+        """Generate + critic/AST/calibration/abstain/escalate/access checks."""
+        early = self._generate_clarify_ambiguous(ctx)
+        if early is not None:
+            return early
+        result, early = self._generate_result(ctx)
+        if early is not None:
+            return early
+        result = self._validate_result_understanding(ctx, result)
+        result = self._verify_generated(ctx, result)
+        early = self._generate_abstain(ctx, result)
+        if early is not None:
+            return early
+        early = self._generate_clarify_result(ctx, result)
+        if early is not None:
+            return early
+        return self._finalize_generated(ctx, result)
 
     def _maybe_escalate(self, ctx: _AskContext, result: SqlResult) -> SqlResult:
         if self.escalation_llm is not None and router.should_escalate(
@@ -463,11 +529,9 @@ class ChatEngine:
             ctx.result = corrected
         return None
 
-    def _stage_present(self, ctx: _AskContext) -> dict:
-        """Answer text, masking, chart/forecast/insights, finish + persist."""
+    def _present_rows(self, ctx: _AskContext, result):
+        """Answer text, masking, calibration, chart/DP/forecast/narration."""
         cfg = self.config
-        result = ctx.result
-        assert result is not None
         columns, warnings = ctx.columns, ctx.warnings
         answer = self._answer(result, columns, ctx.rows)
         rows = [list(r) for r in ctx.rows]
@@ -492,14 +556,24 @@ class ChatEngine:
         forecast = self._forecast_for(columns, rows)
         narration, output_check = self._narration_for(ctx, result, answer,
                                                       columns, rows)
-        threshold = float(cfg.ai_flag("confidence_threshold", 0.55))
+        return (answer, columns, rows, masked, warnings, chart, forecast,
+                narration, output_check)
+
+    def _present_queue_active(self, ctx: _AskContext, result, threshold):
+        cfg = self.config
         queued = None
         if cfg.ai_flag("active_learning", True) and result.confidence < threshold:
             queued = self.store.queue_active_learning(
                 ctx.question, result.sql, result.confidence,
                 "low confidence" + ("" if ctx.verdict["ok"] else "; critic: "
                                     + "; ".join(ctx.verdict["issues"])))
-        out = self._finish(
+        return queued
+
+    def _present_finish(self, ctx: _AskContext, result, answer, columns,
+                        rows, chart, warnings, narration, output_check,
+                        forecast, queued, masked):
+        cfg = self.config
+        return self._finish(
             ctx.question, result.intent, result.sql, answer, columns, rows, chart,
             warnings, ctx.started, explanation=result.explanation,
             confidence=result.confidence, assumptions=result.assumptions,
@@ -532,6 +606,10 @@ class ChatEngine:
                         "max_co2_grams": cfg.future_flag("budget_max_co2_grams", 0),
                         "max_latency_ms": cfg.future_flag("budget_max_latency_ms", 0)})
             if cfg.future_flag("cost_accounting", True) else None)
+
+    def _present_persist(self, ctx: _AskContext, result, answer, out,
+                         threshold):
+        cfg = self.config
         if ctx.session_id and cfg.ai_flag("conversation_memory", True):
             self.store.add_turn(ctx.session_id, ctx.question, result.sql, answer)
         if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:
@@ -539,6 +617,20 @@ class ChatEngine:
             self.dist_cache.set(ctx.cache_key, out,
                                 ttl_seconds=int(cfg.ai_flag(
                                     "cache_ttl_seconds", 3600)))
+
+    def _stage_present(self, ctx: _AskContext) -> dict:
+        """Answer text, masking, chart/forecast/insights, finish + persist."""
+        cfg = self.config
+        result = ctx.result
+        assert result is not None
+        (answer, columns, rows, masked, warnings, chart, forecast,
+         narration, output_check) = self._present_rows(ctx, result)
+        threshold = float(cfg.ai_flag("confidence_threshold", 0.55))
+        queued = self._present_queue_active(ctx, result, threshold)
+        out = self._present_finish(ctx, result, answer, columns, rows,
+                                   chart, warnings, narration,
+                                   output_check, forecast, queued, masked)
+        self._present_persist(ctx, result, answer, out, threshold)
         return out
 
     def _chart_for(self, ctx: _AskContext, result: SqlResult,

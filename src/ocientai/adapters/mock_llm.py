@@ -159,13 +159,52 @@ class MockLlmProvider:
         never equality. Coordinated positives become IN. Place alias
         bangalore -> bengaluru when that is the profiled value."""
         alias = alias or {}
-        clauses: list[str] = []
+        candidates = MockLlmProvider._filter_candidates(tables, grounded)
+        occ = MockLlmProvider._filter_occurrences(q, candidates, alias)
+        occ = MockLlmProvider._filter_dedupe(q, occ, alias)
+        clauses = MockLlmProvider._filter_clauses(occ, alias)
+        year_clause = MockLlmProvider._filter_year_clause(q, tables, alias)
+        if year_clause is not None:
+            clauses.append(year_clause)
+        return clauses
+
+    @staticmethod
+    def _filter_candidates(tables, grounded):
         candidates = list(grounded)
         for table in tables:
             for col, values in table.values.items():
                 for value in values:
                     if value:
                         candidates.append((table.name, col, value))
+        return candidates
+
+    @staticmethod
+    def _filter_negated(q, start):
+        before = re.split(r"[.;]", q[max(0, start - 60):
+                                    start])[-1]
+        negated = False
+        for cue in ("must not be in", "must not be",
+                    "should not be", "not be in", "not in",
+                    "not from", "is not", "are not",
+                    "do not include", "don't include",
+                    "not include", "exclude", "excluding",
+                    "excluded", "except", "other than",
+                    "apart from", "without", "remove",
+                    "removing", "outside", "not", "no"):
+            idx = before.rfind(cue)
+            if idx < 0 or (idx > 0 and before[idx - 1].isalnum()):
+                continue
+            between = [w for w in re.findall(
+                r"[a-z]+", before[idx + len(cue):])
+                if w not in ("the", "a", "an", "any", "be",
+                             "in", "from", "of", "to")]
+            if len(between) <= 2:
+                negated = True
+                break
+        return negated
+
+    @staticmethod
+    def _filter_occurrences(q, candidates, alias):
         value_aliases = {"bangalore": "bengaluru", "bombay": "mumbai",
                          "madras": "chennai", "calcutta": "kolkata"}
         known = {str(v).lower() for _t, _c, v in candidates}
@@ -185,30 +224,14 @@ class MockLlmProvider:
                     if key in seen_cand:
                         continue
                     seen_cand.add(key)
-                    before = re.split(r"[.;]", q[max(0, m.start() - 60):
-                                                m.start()])[-1]
-                    negated = False
-                    for cue in ("must not be in", "must not be",
-                                "should not be", "not be in", "not in",
-                                "not from", "is not", "are not",
-                                "do not include", "don't include",
-                                "not include", "exclude", "excluding",
-                                "excluded", "except", "other than",
-                                "apart from", "without", "remove",
-                                "removing", "outside", "not", "no"):
-                        idx = before.rfind(cue)
-                        if idx < 0 or (idx > 0 and before[idx - 1].isalnum()):
-                            continue
-                        between = [w for w in re.findall(
-                            r"[a-z]+", before[idx + len(cue):])
-                            if w not in ("the", "a", "an", "any", "be",
-                                         "in", "from", "of", "to")]
-                        if len(between) <= 2:
-                            negated = True
-                            break
+                    negated = MockLlmProvider._filter_negated(q, m.start())
                     occ.append((m.start(), m.end(), table_name, col,
                                 value, negated))
         occ.sort()
+        return occ
+
+    @staticmethod
+    def _filter_dedupe(q, occ, alias):
         # coordinated inheritance + best column per span/value
         best = {}
         for item in occ:
@@ -223,6 +246,11 @@ class MockLlmProvider:
                 between = q[occ[i - 1][1]:occ[i][0]].strip(" ,")
                 if between in ("and", "or", "&"):
                     occ[i][5] = True
+        return occ
+
+    @staticmethod
+    def _filter_clauses(occ, alias):
+        clauses: list[str] = []
         groups: dict = {}
         order = []
         neg_keys = {(o[2], o[3], str(o[4]).lower()) for o in occ if o[5]}
@@ -248,6 +276,11 @@ class MockLlmProvider:
                 clauses.append(f"{prefix}.{col} IN ({rendered})")
             else:
                 clauses.append(f"{prefix}.{col} = {rendered}")
+        return clauses
+
+    @staticmethod
+    def _filter_year_clause(q, tables, alias):
+        clauses: list[str] = []
         year = re.search(r"\b(20\d{2})\b", q)
         if year:
             for table in tables:
@@ -258,7 +291,7 @@ class MockLlmProvider:
                         f"substr(CAST({prefix}.{date_col} AS TEXT), 1, 4) "
                         f"= '{year.group(1)}'")
                     break
-        return clauses
+        return clauses[0] if clauses else None
 
     @staticmethod
     def _where(clauses: list[str]) -> str:
@@ -340,20 +373,36 @@ class MockLlmProvider:
         compose normally handles this first). 'Total distinct values in
         customer order table and list few' -> distinct counts + samples
         per key column for BOTH named tables, never SUM(total_amount)."""
-        if not any(w in q for w in (" distinct ", " unique ", " different ")):
+        if self._distinct_gate(q):
             return None
+        mentioned, tokens = self._distinct_mentioned(q, tables)
+        named = self._distinct_named(q, tables, mentioned, tokens)
+        wants_count = bool(re.search(r"\b(total|how many|count|number of)\b", q))
+        wants_list = bool(re.search(r"\b(list|show|few|sample|values)\b", q))
+        cols = self._distinct_cols(mentioned, named)
+        return self._distinct_result(q, tables, intent, cols,
+                                     wants_count, wants_list)
+
+    @staticmethod
+    def _distinct_gate(q):
+        if not any(w in q for w in (" distinct ", " unique ", " different ")):
+            return True
         if "values" not in q and not re.search(
                 r"\b(total|how many|count|number of|list|show|few|sample)\b", q):
-            return None
+            return True
         if re.search(r"\b(who|bought|active|repeat)\b", q) and "values" not in q:
-            return None  # distinct-entity analytics: complex handler
+            return True  # distinct-entity analytics: complex handler
         _club = bool(re.search(r"\b(club|group|combine|merge|together)\b", q))
         _top = bool(re.search(r"\b(top|bottom)\s+\d+\b", q))
         _neg = bool(re.search(r"\b(must not|should not|not in|exclude|"
                               r"excluding|except|other than|"
                               r"do not include|without|remove)\b", q))
         if (_club and (_top or _neg)) or (_neg and _top):
-            return None  # grouped ranking with exclusions, not samples
+            return True  # grouped ranking with exclusions, not samples
+        return False
+
+    @staticmethod
+    def _distinct_mentioned(q, tables):
         mentioned = []
         tokens = [_singular(t) for t in re.findall(r"[a-z0-9]+", q)]
         for table in tables:
@@ -361,6 +410,10 @@ class MockLlmProvider:
             if any(tokens[i:i+len(parts)] == parts
                    for i in range(len(tokens)-len(parts)+1)):
                 mentioned.append(table)
+        return mentioned, tokens
+
+    @staticmethod
+    def _distinct_named(q, tables, mentioned, tokens):
         # named column?
         named = []
         for table in (mentioned or tables):
@@ -371,8 +424,10 @@ class MockLlmProvider:
                         ("id", "name", "email", "value", "total", "amount")):
                     named.append((table, col))
                     break
-        wants_count = bool(re.search(r"\b(total|how many|count|number of)\b", q))
-        wants_list = bool(re.search(r"\b(list|show|few|sample|values)\b", q))
+        return named
+
+    @staticmethod
+    def _distinct_cols(mentioned, named):
         cols = named
         if not cols:
             for table in mentioned:
@@ -383,6 +438,10 @@ class MockLlmProvider:
                     if col in table.values:  # profiled low-cardinality
                         cols.append((table, col))
                 cols = cols[:8]
+        return cols
+
+    def _distinct_result(self, q, tables, intent, cols,
+                         wants_count, wants_list):
         if not cols:
             names = ", ".join(t.name for t in tables)
             return self._clarify(
@@ -425,22 +484,44 @@ class MockLlmProvider:
         if not any(w in q for w in _HISTOGRAM_WORDS):
             return None
         mentioned = self._mentioned(q, tables)
+        clarify, table, col, explicit, chosen_note = \
+            self._histogram_resolve(q, tables, mentioned)
+        if clarify is not None:
+            return clarify
+        chart_intent = intent if intent is Intent.SQL_ONLY else Intent.CHART
+        clauses = [c for c in self._filters(q, tables, grounded)
+                   if f"{table.name}." in c and f".{col} =" not in c]
+        where = self._where(clauses)
+        label = f"{table.name}.{col}"
+        if table.is_date(col) and not table.is_numeric(col):
+            return self._histogram_date_result(
+                q, table, col, where, label, chosen_note, explicit,
+                chart_intent)
+        if table.is_numeric(col) or any(
+                h in col for h in _MEASURE_HINTS + ("quantity", "age")):
+            return self._histogram_numeric_result(
+                q, table, col, clauses, label, chosen_note, explicit,
+                chart_intent)
+        return self._histogram_categorical_result(
+            table, col, where, label, chosen_note, explicit, chart_intent)
+
+    def _histogram_resolve(self, q, tables, mentioned):
         table, col, explicit = self._histogram_column(q, tables, mentioned)
         chosen_note = ""
         if col is None:
             table = mentioned
             if table is None:
                 names = ", ".join(t.name for t in tables)
-                return self._clarify(
+                return (self._clarify(
                     "Histogram of which table/column? Available tables: "
-                    f"{names}. Try e.g. 'histogram of {tables[0].name}'.")
+                    f"{names}. Try e.g. 'histogram of {tables[0].name}'."), None, None, False, "")
             col = self._default_histogram_col(table)
             if col is None:
                 options = ", ".join(table.columns)
-                return self._clarify(
+                return (self._clarify(
                     f"Which {table.name} column should I histogram? "
                     f"Options: {options}. Try e.g. 'histogram of "
-                    f"{table.name} {table.columns[0].replace('_', ' ')}'.")
+                    f"{table.name} {table.columns[0].replace('_', ' ')}'."), None, None, False, "")
             alternatives = [c for c in table.columns
                             if c != col and not c.endswith("_id")
                             and "email" not in c and "name" not in c][:4]
@@ -449,51 +530,53 @@ class MockLlmProvider:
                 + (f" (try 'histogram of {_singular(table.name)} "
                    f"{alternatives[0].replace('_', ' ')}' for another view)."
                    if alternatives else "."))
-        chart_intent = intent if intent is Intent.SQL_ONLY else Intent.CHART
-        clauses = [c for c in self._filters(q, tables, grounded)
-                   if f"{table.name}." in c and f".{col} =" not in c]
-        where = self._where(clauses)
-        label = f"{table.name}.{col}"
-        if table.is_date(col) and not table.is_numeric(col):
-            width, period = (4, "year") if "year" in q else \
-                (10, "day") if " by day" in q or "daily" in q else (7, "month")
-            sql = (f"SELECT substr(CAST({col} AS TEXT), 1, {width}) AS bucket, "
-                   f"COUNT(*) AS count FROM {table.name}{where} "
-                   f"GROUP BY bucket ORDER BY bucket")
-            return self._ok(
-                chart_intent, sql,
-                f"Histogram of {label} by {period}: count per {period}."
-                + chosen_note, confidence=0.92 if explicit else 0.88,
-                chart=ChartSpec("bar", "bucket", "count",
-                                f"{label} histogram"))
-        if table.is_numeric(col) or any(
-                h in col for h in _MEASURE_HINTS + ("quantity", "age")):
-            bins_match = re.search(r"\b(\d+)\s*(?:buckets?|bins?)\b", q)
-            bins = max(2, min(50, int(bins_match.group(1)))) \
-                if bins_match else 10
-            extra = (" AND " + " AND ".join(clauses)) if clauses else ""
-            sql = (
-                f"WITH stats AS (SELECT MIN({col}) AS lo, MAX({col}) AS hi "
-                f"FROM {table.name} WHERE {col} IS NOT NULL{extra}), "
-                f"b AS (SELECT CASE WHEN hi = lo THEN 0 "
-                f"WHEN FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) > {bins - 1} "
-                f"THEN {bins - 1} "
-                f"ELSE CAST(FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) "
-                f"AS INTEGER) END AS bucket_idx, lo, hi "
-                f"FROM {table.name}, stats WHERE {col} IS NOT NULL{extra}) "
-                f"SELECT bucket_idx, "
-                f"ROUND(lo + bucket_idx * (hi - lo) / {bins}.0, 2) "
-                f"AS bucket_start, "
-                f"ROUND(lo + (bucket_idx + 1) * (hi - lo) / {bins}.0, 2) "
-                f"AS bucket_end, COUNT(*) AS count FROM b "
-                f"GROUP BY bucket_idx, lo, hi ORDER BY bucket_idx")
-            return self._ok(
-                chart_intent, sql,
-                f"Histogram of {label}: {bins} equal-width buckets "
-                f"between min and max, count per bucket." + chosen_note,
-                confidence=0.92 if explicit else 0.88,
-                chart=ChartSpec("bar", "bucket_start", "count",
-                                f"{label} histogram"))
+        return None, table, col, explicit, chosen_note
+
+    def _histogram_date_result(self, q, table, col, where, label,
+                               chosen_note, explicit, chart_intent):
+        width, period = (4, "year") if "year" in q else \
+            (10, "day") if " by day" in q or "daily" in q else (7, "month")
+        sql = (f"SELECT substr(CAST({col} AS TEXT), 1, {width}) AS bucket, "
+               f"COUNT(*) AS count FROM {table.name}{where} "
+               f"GROUP BY bucket ORDER BY bucket")
+        return self._ok(
+            chart_intent, sql,
+            f"Histogram of {label} by {period}: count per {period}."
+            + chosen_note, confidence=0.92 if explicit else 0.88,
+            chart=ChartSpec("bar", "bucket", "count",
+                            f"{label} histogram"))
+
+    def _histogram_numeric_result(self, q, table, col, clauses, label,
+                                  chosen_note, explicit, chart_intent):
+        bins_match = re.search(r"\b(\d+)\s*(?:buckets?|bins?)\b", q)
+        bins = max(2, min(50, int(bins_match.group(1)))) \
+            if bins_match else 10
+        extra = (" AND " + " AND ".join(clauses)) if clauses else ""
+        sql = (
+            f"WITH stats AS (SELECT MIN({col}) AS lo, MAX({col}) AS hi "
+            f"FROM {table.name} WHERE {col} IS NOT NULL{extra}), "
+            f"b AS (SELECT CASE WHEN hi = lo THEN 0 "
+            f"WHEN FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) > {bins - 1} "
+            f"THEN {bins - 1} "
+            f"ELSE CAST(FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) "
+            f"AS INTEGER) END AS bucket_idx, lo, hi "
+            f"FROM {table.name}, stats WHERE {col} IS NOT NULL{extra}) "
+            f"SELECT bucket_idx, "
+            f"ROUND(lo + bucket_idx * (hi - lo) / {bins}.0, 2) "
+            f"AS bucket_start, "
+            f"ROUND(lo + (bucket_idx + 1) * (hi - lo) / {bins}.0, 2) "
+            f"AS bucket_end, COUNT(*) AS count FROM b "
+            f"GROUP BY bucket_idx, lo, hi ORDER BY bucket_idx")
+        return self._ok(
+            chart_intent, sql,
+            f"Histogram of {label}: {bins} equal-width buckets "
+            f"between min and max, count per bucket." + chosen_note,
+            confidence=0.92 if explicit else 0.88,
+            chart=ChartSpec("bar", "bucket_start", "count",
+                            f"{label} histogram"))
+
+    def _histogram_categorical_result(self, table, col, where, label,
+                                      chosen_note, explicit, chart_intent):
         # Categorical: count per distinct value.
         sql = (f"SELECT {col} AS bucket, COUNT(*) AS count "
                f"FROM {table.name}{where} GROUP BY {col} "
@@ -578,7 +661,18 @@ class MockLlmProvider:
         city = next((c for c in ("chennai", "coimbatore", "bengaluru",
                                  "mumbai", "delhi", "hyderabad")
                      if f" {c} " in q), None)
+        return (self._complex_never(q, intent, T, status)
+                or self._complex_join_criteria(
+                    q, intent, evts, category, status, segment)
+                or self._complex_category_joins(
+                    q, intent, T, status, segment, city)
+                or self._complex_having(q, intent, T, num)
+                or self._complex_monthly(q, intent)
+                or self._complex_top_per_group(q, T)
+                or self._complex_buckets(q, intent, num)
+                or self._complex_cohort_rates(q, intent))
 
+    def _complex_never(self, q, intent, T, status):
         # --- anti-joins / LEFT JOIN criteria ---
         if "never" in q and "including" not in q and "customer" in q and status:
             sql = ("SELECT COUNT(*) AS total FROM customers c WHERE NOT EXISTS "
@@ -614,6 +708,10 @@ class MockLlmProvider:
                 "LEFT JOIN orders o ON o.order_id=i.order_id "
                 f"AND o.status='{status}' GROUP BY p.product_id, p.product_name",
                 "All products, LEFT JOIN keeps unsold products at zero.", 0.94)
+        return None
+
+    def _complex_join_criteria(self, q, intent, evts, category, status,
+                           segment):
         if "both" in q and evts:
             kinds = [k for k in ("login", "view", "click", "purchase", "logout")
                      if f" {k} " in q]
@@ -651,7 +749,9 @@ class MockLlmProvider:
                 f"(SELECT order_id, {inner} FROM order_items GROUP BY order_id) x "
                 "ON x.order_id=o.order_id GROUP BY o.channel",
                 "Nested aggregate: per-order first, then average by channel.", 0.94)
+        return None
 
+    def _complex_category_joins(self, q, intent, T, status, segment, city):
         # --- category / two-dimension joins ---
         if ("by product category" in q or "by category" in q) and "unit price" not in q and ("order_items" in q or "quantity" in q or city):
             measure = "SUM(i.quantity)" if "quantity" in q else "SUM(i.line_amount)"
@@ -701,7 +801,9 @@ class MockLlmProvider:
                     f"WHERE c.segment='{segment}' GROUP BY p.product_id, p.product_name "
                     f"ORDER BY total DESC LIMIT {limit}",
                     f"Top products for {segment} customers (4-table join).", 0.94)
+        return None
 
+    def _complex_having(self, q, intent, T, num):
         # --- HAVING thresholds ---
         above = re.search(r"(?:more than|above) ([\d,]+)", q)
         if above and "repeat" not in q:
@@ -737,7 +839,9 @@ class MockLlmProvider:
                 "SELECT COUNT(*) AS total FROM (SELECT customer_id FROM orders "
                 f"GROUP BY customer_id HAVING COUNT(*) > {num(above.group(1))})",
                 "Repeat customers via HAVING subquery.", 0.94)
+        return None
 
+    def _complex_monthly(self, q, intent):
         # --- monthly windows / share ---
         monthly = ("monthly" in q or "by month" in q
                    or "month over month" in q or "month-over-month" in q
@@ -789,7 +893,9 @@ class MockLlmProvider:
                 "SELECT substr(order_ts,1,7) AS period, "
                 "COUNT(DISTINCT customer_id) AS customers FROM orders GROUP BY period",
                 "Distinct active customers per month.", 0.94)
+        return None
 
+    def _complex_top_per_group(self, q, T):
         # --- top per group / rank ---
         if "top product in each category" in q:
             return self._ok(T,
@@ -818,7 +924,9 @@ class MockLlmProvider:
                 "SELECT customer_name, total, RANK() OVER (ORDER BY total DESC) AS rank "
                 f"FROM x ORDER BY total DESC LIMIT {rank.group(1)}",
                 "Customer spend ranking with RANK window.", 0.94)
+        return None
 
+    def _complex_buckets(self, q, intent, num):
         # --- CASE buckets / tiers ---
         bounds = [int(num(x)) for x in re.findall(r"under ([\d,]+)|above ([\d,]+)", q)
                   for x in x if x]
@@ -840,7 +948,9 @@ class MockLlmProvider:
                 f"ELSE 'above {hi}' END AS tier, COUNT(*) AS count "
                 "FROM x GROUP BY tier",
                 "CASE customer spending tiers over a CTE.", 0.94)
+        return None
 
+    def _complex_cohort_rates(self, q, intent):
         # --- cohort / above-average / rates ---
         if "signup month" in q:
             return self._ok(intent,
@@ -930,6 +1040,22 @@ class MockLlmProvider:
                 len(self._join_path(joins, entity.name, t.name)),
                 0 if "total_amount" in t.columns else 1))
             measure_table = candidates[0] if candidates else measure_table
+        joined = self._top_n_joined(entity, measure_table, joins,
+                                    wants_count, limit, intent)
+        if joined is not None:
+            return joined
+        measure = entity.measure_col()
+        if measure and not wants_count:
+            label = entity.label_col()
+            sql = (f"SELECT {label}, {measure} FROM {entity.name} "
+                   f"ORDER BY {measure} DESC LIMIT {limit}")
+            return self._ok(Intent.TABLE if intent is Intent.ANSWER else intent,
+                            sql, f"Top {limit} {entity.name} by {measure}.",
+                            confidence=0.9)
+        return None
+
+    def _top_n_joined(self, entity, measure_table, joins, wants_count,
+                      limit, intent):
         if measure_table is not None and measure_table.name != entity.name:
             path = self._join_path(joins, entity.name, measure_table.name)
             if path:
@@ -950,18 +1076,44 @@ class MockLlmProvider:
                                 f"{'order count' if wants_count else 'total amount'} "
                                 f"(joined {entity.name} to {measure_table.name}).",
                                 confidence=0.92)
-        measure = entity.measure_col()
-        if measure and not wants_count:
-            label = entity.label_col()
-            sql = (f"SELECT {label}, {measure} FROM {entity.name} "
-                   f"ORDER BY {measure} DESC LIMIT {limit}")
-            return self._ok(Intent.TABLE if intent is Intent.ANSWER else intent,
-                            sql, f"Top {limit} {entity.name} by {measure}.",
-                            confidence=0.9)
         return None
 
     # ---------------------------------------------------------- grouped
     def _grouped(self, q, tables, joins, grounded, intent):
+        dim_phrase, temporal = self._grouped_dim_phrase(q)
+        if not dim_phrase and not temporal:
+            return None
+        mentioned = self._mentioned(q, tables)
+        explicit = self._explicit_measure(q, tables)
+        wants_avg = any(w in q for w in ("average", "avg", "mean"))
+        wants_revenue = any(w in q for w in _REVENUE_WORDS + ("total", "amount")) \
+            or explicit is not None
+        dim_table, dim_col = self._grouped_dim_lookup(
+            tables, mentioned, dim_phrase, temporal)
+        if dim_phrase and not temporal and dim_table is None:
+            return None
+        measure_table = self._grouped_measure_table(
+            q, tables, mentioned, dim_table, explicit, wants_revenue,
+            wants_avg)
+        if measure_table is None:
+            return None
+        if temporal:
+            resolved = self._grouped_temporal_dim(q, measure_table)
+            if resolved is None:
+                return None
+            dim_expr, dim_label, dim_table = resolved
+        else:
+            dim_label = dim_col
+            dim_expr = dim_col  # qualified below once join known
+        label_join = self._grouped_label_join(
+            tables, temporal, dim_table, dim_col)
+        return self._grouped_build_result(
+            q, tables, joins, grounded, intent, temporal, dim_table,
+            dim_col, dim_expr, dim_label, measure_table, explicit,
+            wants_revenue, wants_avg, label_join)
+
+    @staticmethod
+    def _grouped_dim_phrase(q):
         by = re.search(r"\bby\s+([a-z_]+(?:\s+[a-z_]+)?)", q)
         temporal = any(w in q for w in ("by month", "monthly", "over time",
                                         "trend", "by year", "by day",
@@ -976,14 +1128,10 @@ class MockLlmProvider:
             r"\btop\s+(\d+)\s+(\w+)\s+(?:values\s+)?(?:in\s+\w+\s+)?by\s+", q)
         if top_dim and dim_phrase in ("revenue", "sales", "spending", "count"):
             dim_phrase = _singular(top_dim.group(2))
-        if not dim_phrase and not temporal:
-            return None
-        mentioned = self._mentioned(q, tables)
-        explicit = self._explicit_measure(q, tables)
-        wants_avg = any(w in q for w in ("average", "avg", "mean"))
-        wants_revenue = any(w in q for w in _REVENUE_WORDS + ("total", "amount")) \
-            or explicit is not None
-        # Dimension may live on another table than the measure (revenue by city).
+        return dim_phrase, temporal
+
+    @staticmethod
+    def _grouped_dim_lookup(tables, mentioned, dim_phrase, temporal):
         dim_table = dim_col = None
         if dim_phrase and not temporal:
             words = dim_phrase.split()
@@ -1005,31 +1153,35 @@ class MockLlmProvider:
                             break
                     if dim_table:
                         break
-            if dim_table is None:
-                return None
+        return dim_table, dim_col
+
+    def _grouped_measure_table(self, q, tables, mentioned, dim_table,
+                               explicit, wants_revenue, wants_avg):
         if explicit is not None:
             measure_table = explicit[0]
         elif wants_revenue or wants_avg:
             measure_table = self._measure_table(q, tables)
         else:
             measure_table = mentioned or dim_table
-        if measure_table is None:
+        return measure_table
+
+    @staticmethod
+    def _grouped_temporal_dim(q, measure_table):
+        # date column named in question wins (signup year -> signup_date)
+        date_col = next((c for c in measure_table.columns
+                         if c.replace("_", " ").split()[0] in q
+                         and any(h in c for h in _DATE_HINTS)), None) \
+            or measure_table.date_col()
+        if not date_col:
             return None
-        if temporal:
-            # date column named in question wins (signup year -> signup_date)
-            date_col = next((c for c in measure_table.columns
-                             if c.replace("_", " ").split()[0] in q
-                             and any(h in c for h in _DATE_HINTS)), None) \
-                or measure_table.date_col()
-            if not date_col:
-                return None
-            width = 4 if "year" in q else 10 if "day" in q else 7
-            dim_expr = f"substr(CAST({date_col} AS TEXT), 1, {width})"
-            dim_label = "period"
-            dim_table = measure_table
-        else:
-            dim_label = dim_col
-            dim_expr = dim_col  # qualified below once join known
+        width = 4 if "year" in q else 10 if "day" in q else 7
+        dim_expr = f"substr(CAST({date_col} AS TEXT), 1, {width})"
+        dim_label = "period"
+        dim_table = measure_table
+        return dim_expr, dim_label, dim_table
+
+    @staticmethod
+    def _grouped_label_join(tables, temporal, dim_table, dim_col):
         # FK dimension (by customer) -> group by the joined label instead
         label_join = None
         if not temporal and dim_col and dim_col.endswith("_id"):
@@ -1038,6 +1190,12 @@ class MockLlmProvider:
                         and table.label_col() and table.label_col() != dim_col:
                     label_join = table
                     break
+        return label_join
+
+    def _grouped_build_result(self, q, tables, joins, grounded, intent,
+                              temporal, dim_table, dim_col, dim_expr,
+                              dim_label, measure_table, explicit,
+                              wants_revenue, wants_avg, label_join):
         agg_col = explicit[1] if explicit and explicit[0] is measure_table else \
             (measure_table.measure_col() if (wants_revenue or wants_avg) else None)
         func = "AVG" if wants_avg and agg_col else "SUM"

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ocientai"
-version = "1.8.2"
+version = "1.8.3"
 description = "Free open-source lightweight SQL chatbot: any DB (Ocient first), auto metadata/profiling/glossary, config-driven open LLMs"
 readme = "README.md"
 license = { text = "Apache-2.0" }
