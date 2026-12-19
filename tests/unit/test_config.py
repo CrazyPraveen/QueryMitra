@@ -55,7 +55,7 @@ def test_minimal_config_defaults():
     assert cfg.store_path == "data/ocientai.db"  # default when no [store]
     assert cfg.server_port == 8765 and cfg.rate_limit_per_minute == 120
     assert cfg.embeddings_enabled is False and cfg.api_key == ""
-    assert cfg.top_k_tables == 8 and cfg.examples_per_table == 3
+    assert cfg.top_k_tables == 8 and cfg.examples_per_table == 10
     assert cfg.ai == {} and cfg.ai_flag("anything", 42) == 42
 
 

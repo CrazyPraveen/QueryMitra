@@ -34,8 +34,8 @@ def test_run_all_seeds_examples_per_table():
         assert set(by_table) == {"customers", "products", "orders",
                                  "order_items", "events"}, by_table
         # config default: 3 verified examples per table
-        assert all(n == 3 for n in by_table.values()), by_table
-        assert summary["examples"] == 15
+        assert all(n == 10 for n in by_table.values()), by_table
+        assert summary["examples"] == 50
         for example in app.store.examples():
             assert example["table"] and example["source"] == "seed_table"
             # every seeded example is execution-verified SQL
@@ -67,7 +67,7 @@ def test_refresh_table_isolated():
                      " 'Chennai', 'retail', '2026-01-01')")
         conn.commit(); conn.close()
         result = app.refresh("table", "orders")
-        assert result["row_count"] == 2001 and result["examples_seeded"] == 3
+        assert result["row_count"] == 2001 and result["examples_seeded"] == 10
         catalog = app.store.load_catalog()
         assert catalog.table("orders").row_count == 2001
         # other table untouched: customers still shows the old count

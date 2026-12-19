@@ -111,16 +111,38 @@ def ground_values(question: str, tables: list[Table]) -> list[dict]:
     return hits
 
 
-def retrieve_examples(question: str, examples: list[dict], top_k: int = 5,
-                      embedder=None) -> list[dict]:
-    """Dynamic few-shot: BM25 candidates reranked by embedding similarity."""
+def retrieve_examples(question: str, examples: list[dict], top_k: int = 8,
+                      embedder=None, max_per_table: int = 3,
+                      token_budget: int | None = None) -> list[dict]:
+    """Dynamic few-shot: BM25 candidates reranked by embedding similarity.
+
+    Diversity: at most ``max_per_table`` examples from any one table, so
+    one big table cannot crowd out join/other-table patterns.
+    Context-budget aware: when ``token_budget`` is given, examples are
+    added best-first until the estimated prompt cost (chars/4) would
+    exceed it; an over-long example is skipped for a shorter one.
+    """
     if not examples:
         return []
     documents = [e["question"] for e in examples]
     scores = blend(cached_bm25(documents).scores(question),
                    dense_scores(embedder, question, documents))
     ranked = sorted(zip(scores, examples), key=lambda p: -p[0])
-    return [e for s, e in ranked if s > 0][:top_k]
+    chosen, per_table, spent = [], {}, 0
+    for score, example in ranked:
+        if score <= 0 or len(chosen) >= top_k:
+            continue
+        table = example.get("table") or ""
+        if table and per_table.get(table, 0) >= max_per_table:
+            continue
+        cost = max(1, (len(example.get("question", ""))
+                       + len(example.get("sql", "")) + 24) // 4)
+        if token_budget is not None and spent + cost > token_budget:
+            continue
+        chosen.append(example)
+        per_table[table] = per_table.get(table, 0) + 1
+        spent += cost
+    return chosen
 
 
 def schema_prompt(tables: list[Table], catalog: Catalog, glossary: list[GlossaryTerm]) -> str:

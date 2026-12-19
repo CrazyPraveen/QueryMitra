@@ -125,7 +125,7 @@ def test_mine_history_disabled_auto_approve_min_frequency():
 def test_mine_history_from_adapter_fetch():
     class FakeAdapter:
         def fetch_query_history(self, limit=500, source="auto"):
-            assert limit == 500
+            assert limit == 2000
             return ROWS
     with tempfile.TemporaryDirectory() as tmp:
         store = Store(str(Path(tmp) / "s.db"))

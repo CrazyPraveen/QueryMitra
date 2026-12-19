@@ -80,8 +80,8 @@ def test_preflight_broken_connection_never_raises():
         assert conn["status"] == "fail" and "auth" in conn["detail"]
         assert "password=x" not in str(report)
         assert report["mock_mode"] is True
-        assert report["few_shot"]["seed_per_table"] == 3
-        assert report["few_shot"]["retrieved_per_question"] == 5
+        assert report["few_shot"]["seed_per_table"] == 10
+        assert report["few_shot"]["retrieved_per_question"] == 8
         assert report["next_steps"]
 
 
