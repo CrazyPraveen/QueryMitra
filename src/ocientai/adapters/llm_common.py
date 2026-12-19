@@ -13,7 +13,13 @@ SYSTEM_PROMPT = """You are OcientAI, a text-to-SQL engine. Reply with ONLY a JSO
  "confidence": 0.0}
 Rules: use only tables/columns from the schema; prefer glossary definitions;
 filter on TimeKey/Clustering Key columns when present; never invent values —
-use grounded values exactly; no markdown, no prose outside the JSON."""
+use grounded values exactly; no markdown, no prose outside the JSON.
+Histogram/distribution/spread questions: return intent chart with a bar
+chart; numeric column -> equal-width buckets (min/max CTE, FLOOR bucket
+index, count per bucket), date column -> count per period, categorical
+column -> count per value. If only a table is named, pick its numeric
+measure, else date, else low-cardinality dimension column and state the
+choice in explanation/assumptions instead of clarifying."""
 
 
 def parse_structured(text: str) -> SqlResult:

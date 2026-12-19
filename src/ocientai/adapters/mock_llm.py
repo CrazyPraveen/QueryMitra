@@ -28,20 +28,36 @@ def _singular(word: str) -> str:
     return word[:-1] if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3 else word
 
 
+_NUMERIC_TYPES = ("int", "real", "float", "double", "decimal",
+                  "numeric", "number", "money")
+_HISTOGRAM_WORDS = ("histogram", "distribution", "spread", "distributed")
+
+
 class _Table:
     def __init__(self, name: str, cols_text: str):
         self.name = name
         self.columns: list[str] = []
+        self.types: dict[str, str] = {}
         self.values: dict[str, list[str]] = {}
         for chunk in cols_text.split(";"):
             chunk = chunk.strip()
             if not chunk:
                 continue
-            col = chunk.split()[0]
+            parts = chunk.split()
+            col = parts[0]
             self.columns.append(col)
+            if len(parts) > 1:
+                self.types[col] = parts[1].lower()
             match = re.search(r"values=([^\s]+)", chunk)
             if match:
                 self.values[col] = match.group(1).split("|")
+
+    def is_numeric(self, col: str) -> bool:
+        return any(t in self.types.get(col, "") for t in _NUMERIC_TYPES)
+
+    def is_date(self, col: str) -> bool:
+        return any(h in col for h in _DATE_HINTS) or any(
+            t in self.types.get(col, "") for t in ("date", "time", "timestamp"))
 
     def col(self, *hints: str) -> str | None:
         for hint in hints:
@@ -80,12 +96,14 @@ class MockLlmProvider:
         intent = Intent.ANSWER
         if re.search(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", q):
             intent = Intent.SQL_ONLY
-        elif any(w in q for w in ("chart", "graph", "plot", "trend", "visual")):
+        elif any(w in q for w in ("chart", "graph", "plot", "trend", "visual")
+                 + _HISTOGRAM_WORDS):
             intent = Intent.CHART
         elif any(w in q for w in ("list", "show", "top ")):
             intent = Intent.TABLE
 
-        result = (self._complex(q, tables, joins, grounded, intent)
+        result = (self._histogram(q, tables, grounded, intent)
+                  or self._complex(q, tables, joins, grounded, intent)
                   or self._compare(q, tables, intent)
                   or self._top_n(q, tables, joins, intent)
                   or self._grouped(q, tables, joins, grounded, intent)
@@ -235,6 +253,151 @@ class MockLlmProvider:
             aliases[to] = alias
             sql += f" JOIN {to} {alias} ON {aliases[frm]}.{fcol} = {alias}.{tcol}"
         return sql, "m."
+
+    # ---------------------------------------------------------- histogram
+    def _histogram(self, q, tables, grounded, intent):
+        """Histogram / distribution / spread of a table or column.
+
+        Numeric column -> equal-width buckets (data-driven min/max, FLOOR
+        bucket index, count per bucket). Date column -> period buckets.
+        Categorical column -> count per value. Table only (e.g.
+        'histogram for customers') -> pick a sensible column: numeric
+        measure, else date, else low-cardinality dimension; the choice
+        and alternatives are stated in the explanation. Only when no
+        sensible column exists do we clarify, listing the options.
+        """
+        if not any(w in q for w in _HISTOGRAM_WORDS):
+            return None
+        mentioned = self._mentioned(q, tables)
+        table, col, explicit = self._histogram_column(q, tables, mentioned)
+        chosen_note = ""
+        if col is None:
+            table = mentioned
+            if table is None:
+                names = ", ".join(t.name for t in tables)
+                return self._clarify(
+                    "Histogram of which table/column? Available tables: "
+                    f"{names}. Try e.g. 'histogram of {tables[0].name}'.")
+            col = self._default_histogram_col(table)
+            if col is None:
+                options = ", ".join(table.columns)
+                return self._clarify(
+                    f"Which {table.name} column should I histogram? "
+                    f"Options: {options}. Try e.g. 'histogram of "
+                    f"{table.name} {table.columns[0].replace('_', ' ')}'.")
+            alternatives = [c for c in table.columns
+                            if c != col and not c.endswith("_id")
+                            and "email" not in c and "name" not in c][:4]
+            chosen_note = (
+                f" No column named, so I used {col}"
+                + (f" (try 'histogram of {_singular(table.name)} "
+                   f"{alternatives[0].replace('_', ' ')}' for another view)."
+                   if alternatives else "."))
+        chart_intent = intent if intent is Intent.SQL_ONLY else Intent.CHART
+        clauses = [c for c in self._filters(q, tables, grounded)
+                   if f"{table.name}." in c and f".{col} =" not in c]
+        where = self._where(clauses)
+        label = f"{table.name}.{col}"
+        if table.is_date(col) and not table.is_numeric(col):
+            width, period = (4, "year") if "year" in q else \
+                (10, "day") if " by day" in q or "daily" in q else (7, "month")
+            sql = (f"SELECT substr(CAST({col} AS TEXT), 1, {width}) AS bucket, "
+                   f"COUNT(*) AS count FROM {table.name}{where} "
+                   f"GROUP BY bucket ORDER BY bucket")
+            return self._ok(
+                chart_intent, sql,
+                f"Histogram of {label} by {period}: count per {period}."
+                + chosen_note, confidence=0.92 if explicit else 0.88,
+                chart=ChartSpec("bar", "bucket", "count",
+                                f"{label} histogram"))
+        if table.is_numeric(col) or any(
+                h in col for h in _MEASURE_HINTS + ("quantity", "age")):
+            bins_match = re.search(r"\b(\d+)\s*(?:buckets?|bins?)\b", q)
+            bins = max(2, min(50, int(bins_match.group(1)))) \
+                if bins_match else 10
+            extra = (" AND " + " AND ".join(clauses)) if clauses else ""
+            sql = (
+                f"WITH stats AS (SELECT MIN({col}) AS lo, MAX({col}) AS hi "
+                f"FROM {table.name} WHERE {col} IS NOT NULL{extra}), "
+                f"b AS (SELECT CASE WHEN hi = lo THEN 0 "
+                f"WHEN FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) > {bins - 1} "
+                f"THEN {bins - 1} "
+                f"ELSE CAST(FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) "
+                f"AS INTEGER) END AS bucket_idx, lo, hi "
+                f"FROM {table.name}, stats WHERE {col} IS NOT NULL{extra}) "
+                f"SELECT bucket_idx, "
+                f"ROUND(lo + bucket_idx * (hi - lo) / {bins}.0, 2) "
+                f"AS bucket_start, "
+                f"ROUND(lo + (bucket_idx + 1) * (hi - lo) / {bins}.0, 2) "
+                f"AS bucket_end, COUNT(*) AS count FROM b "
+                f"GROUP BY bucket_idx, lo, hi ORDER BY bucket_idx")
+            return self._ok(
+                chart_intent, sql,
+                f"Histogram of {label}: {bins} equal-width buckets "
+                f"between min and max, count per bucket." + chosen_note,
+                confidence=0.92 if explicit else 0.88,
+                chart=ChartSpec("bar", "bucket_start", "count",
+                                f"{label} histogram"))
+        # Categorical: count per distinct value.
+        sql = (f"SELECT {col} AS bucket, COUNT(*) AS count "
+               f"FROM {table.name}{where} GROUP BY {col} "
+               f"ORDER BY count DESC")
+        return self._ok(
+            chart_intent, sql,
+            f"Distribution of {label}: count per value." + chosen_note,
+            confidence=0.92 if explicit else 0.88,
+            chart=ChartSpec("bar", "bucket", "count", f"{label} distribution"))
+
+    @staticmethod
+    def _default_histogram_col(table: _Table) -> str | None:
+        measure = table.measure_col()
+        if measure and not measure.endswith("_id"):
+            return measure
+        for col in table.columns:  # any numeric non-id column
+            if table.is_numeric(col) and not col.endswith("_id"):
+                return col
+        date_col = table.date_col()
+        if date_col:
+            return date_col
+        for hint in _DIM_HINTS:  # low-cardinality dimension with values
+            col = table.col(hint)
+            if col and col in table.values:
+                return col
+        return None
+
+    def _histogram_column(self, q, tables, mentioned):
+        """Column literally named in the question, e.g. 'order amount',
+        'customer city', 'product prices', 'signup date'."""
+        best = None  # (score, table, col)
+        ordered = ([mentioned] if mentioned else []) + \
+            [t for t in tables if t is not mentioned]
+        for table in ordered:
+            for col in table.columns:
+                phrase = col.replace("_", " ")
+                score = 0
+                if f" {phrase} " in q or f" {phrase}s " in q:
+                    score = 100 + len(phrase)
+                elif not col.endswith("_id") and "email" not in col \
+                        and "name" not in col:
+                    token = _singular(col.split("_")[-1])
+                    if token and f" {token} " in q or f" {token}s " in q:
+                        # distinctive token (city/amount/price/...); a
+                        # bare table word ('customer') must not match
+                        # customer_id-style columns via their prefix.
+                        if token not in ("id",) and len(token) > 2:
+                            score = 50 + len(token)
+                if score and table is mentioned:
+                    score += 10
+                if score and (best is None or score > best[0]):
+                    best = (score, table, col)
+        if best:
+            return best[1], best[2], True
+        # Synonyms with no literal column token in the question.
+        if any(w in q for w in _REVENUE_WORDS + ("spending",)):
+            table = self._measure_table(q, tables)
+            if table and table.measure_col():
+                return table, table.measure_col(), True
+        return None, None, False
 
     # ---------------------------------------------------------- complex
     def _complex(self, q, tables, joins, grounded, intent):

@@ -16,7 +16,7 @@ log = get_logger('chat')
 
 INTENT_PATTERNS = [
     (Intent.SQL_ONLY, re.compile(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", re.I)),
-    (Intent.CHART, re.compile(r"\b(chart|graph|plot|trend|visualise|visualize)\b", re.I)),
+    (Intent.CHART, re.compile(r"\b(chart|graph|plot|trend|visualise|visualize|histogram|distribution|spread)\b", re.I)),
     (Intent.EXPLAIN, re.compile(r"\b(explain|what does|meaning of)\b", re.I)),
     (Intent.METADATA, re.compile(r"\b(what tables|which columns|schema|describe)\b", re.I)),
     (Intent.COMPARE, re.compile(r"\b(compare|vs\.?|versus|difference between)\b", re.I)),

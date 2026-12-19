@@ -60,8 +60,17 @@ def recommend_chart(columns: list[str], rows: list, intent: str = "answer",
         return None
     q = question.lower()
     if intent not in ("chart", "compare") and not any(
-            w in q for w in ("chart", "graph", "plot", "trend", "share", "breakdown")):
+            w in q for w in ("chart", "graph", "plot", "trend", "share",
+                             "breakdown", "histogram", "distribution", "spread")):
         return None
+    # Histogram shape (bucket_idx, bucket_start, bucket_end, count):
+    # bars are count per bucket, never bucket_start as the measure.
+    lowered = [c.lower() for c in columns]
+    if "count" in lowered and any("bucket" in c for c in lowered):
+        y_idx = lowered.index("count")
+        x_col = "bucket_start" if "bucket_start" in lowered else "bucket"
+        return {"chart_type": "bar", "x": x_col, "y": columns[y_idx],
+                "title": f"count by {x_col}"}
     vals = _numeric(rows, 1)
     if vals is None:
         return None

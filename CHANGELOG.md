@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.5.7 — histogram / distribution questions
+- "Histogram for customers" (and distribution/spread) no longer
+  clarifies with no data in mock mode: numeric column -> equal-width
+  buckets (data-driven min/max CTE, FLOOR bucket index, count per
+  bucket, optional "N buckets"), date column -> count per
+  month/year/day, categorical column -> count per value. Bar chart
+  (count as y) in all cases.
+- Table-only asks pick a sensible column (numeric measure, else date,
+  else low-cardinality dimension — customers -> signup_date by month)
+  and state the choice plus an alternative in the explanation;
+  clarify with column options only when nothing sensible exists.
+- Explicit columns resolve by phrase/token ("order amount" ->
+  orders.total_amount, "customer city", "product prices"); router
+  sends histogram/distribution/spread to chart intent; real-LLM
+  system prompt carries the same bucketing rules.
+- New eval/questions_histogram.jsonl (12 gold-SQL cases) wired into
+  selftest; questions_100 (100/100) and joins/big (52/52) retained.
+
 ## v1.5.6 — more few-shot examples
 - Seed examples per table 3 -> **10** diverse execution-verified
   patterns: count, group-by each dimension, distinct count, aggregate
