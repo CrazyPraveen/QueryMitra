@@ -110,7 +110,7 @@ def pooled_adapter(adapter, size: int = 4, timeout: float = 10.0):
     Generic DB-API: _connect() -> pooled connections.
     Others (Mongo): client already pools internally; returned unchanged.
     """
-    if size <= 1:
+    if size <= 1 or getattr(adapter, "pool", None) is not None:
         return adapter
     name = getattr(adapter, "name", "")
     if name == "sqlite":
@@ -119,12 +119,20 @@ def pooled_adapter(adapter, size: int = 4, timeout: float = 10.0):
         original = adapter._connect
         pool = ConnectionPool(lambda: original(True), size, timeout)
         adapter._connect = lambda readonly=True: pool.acquire()
-    elif hasattr(adapter, "_connect_override"):
-        original = adapter._connect
-        pool = ConnectionPool(original, size, timeout)
-        adapter._connect_override = pool.acquire
+    elif hasattr(adapter, "_connect"):
+        # Factory must bypass the pool. _connect() delegates to
+        # _connect_override when set (test fakes), so the raw factory is
+        # that override, else the bound _connect itself. Never wire
+        # _connect_override = pool.acquire with factory=_connect: then
+        # acquire -> factory -> _connect -> override -> acquire recurses
+        # until every slot is "created" and acquire times out
+        # ("connection pool exhausted" on TiDB Run Metadata).
+        override = getattr(adapter, "_connect_override", None)
+        factory = override if override is not None else adapter._connect
+        pool = ConnectionPool(factory, size, timeout)
+        adapter._connect = pool.acquire
     else:
-        return adapter
+        return adapter  # e.g. Mongo: client pools internally, no _connect
     adapter.pool = pool
     log.info("connection pool enabled adapter=%s size=%d", name, size)
     return adapter

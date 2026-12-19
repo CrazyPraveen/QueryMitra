@@ -73,6 +73,70 @@ def test_pooled_sqlite_adapter():
         assert adapter.pool.stats["reused"] >= 2
 
 
+def test_pooled_generic_adapter_no_recursion():
+    """Regression: pooled generic (MySQL/TiDB) adapter must not recurse.
+
+    Bug: factory was adapter._connect while _connect_override was set to
+    pool.acquire, and _connect() delegates to the override, so acquire
+    recursed until the pool was exhausted and timed out.
+    """
+    from ocientai.adapters.generic_dbapi import GenericDbApiAdapter
+    from ocientai.adapters.mongo_db import MongoAdapter
+
+    class Conn:
+        def rollback(self): pass
+        def close(self): pass
+
+    # live path: no override, _connect() builds the driver connection
+    class FakeGeneric:
+        name = "mysql"
+        def __init__(self):
+            self._connect_override = None
+            self.made = 0
+        def _connect(self):
+            if self._connect_override is not None:
+                return self._connect_override()
+            self.made += 1
+            return Conn()
+
+    fake = pooled_adapter(FakeGeneric(), size=2, timeout=0.5)
+    for _ in range(5):
+        conn = fake._connect()
+        conn.close()
+    assert fake.made == 1  # one raw connection, reused via pool
+    assert fake.pool.stats["created"] == 1
+    assert fake.pool.stats["reused"] == 4
+    assert fake.pool.stats["timeouts"] == 0
+    # bounded: holding both slots makes the next acquire time out
+    held = [fake._connect(), fake._connect()]
+    try:
+        fake._connect()
+        raise AssertionError("pool should time out when exhausted")
+    except TimeoutError:
+        pass
+    for conn in held:
+        conn.close()
+    fake.pool.close_all()
+
+    # test-fake path: real adapter with injected connect override
+    made = []
+    adapter = pooled_adapter(
+        GenericDbApiAdapter(
+            "mysql", connect=lambda: made.append(Conn()) or made[-1]),
+        size=2, timeout=0.5)
+    for _ in range(5):
+        conn = adapter._connect()
+        conn.close()
+    assert len(made) == 1
+    assert adapter.pool.stats["timeouts"] == 0
+    adapter.pool.close_all()
+
+    # Mongo has _connect_override but no _connect: returned unchanged
+    mongo = MongoAdapter(connect=lambda: object())
+    assert pooled_adapter(mongo, size=4) is mongo
+    assert getattr(mongo, "pool", None) is None
+
+
 def test_incremental_and_parallel_profiling():
     with tempfile.TemporaryDirectory() as tmp:
         app = make_app(tmp)

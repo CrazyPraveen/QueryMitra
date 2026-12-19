@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.8.6 — connection pool recursion fix (generic/MySQL adapters)
+- Root cause of "connection pool exhausted" on TiDB Run Metadata:
+  `pooled_adapter` used `adapter._connect` as the pool factory while
+  setting `_connect_override = pool.acquire`, and `_connect()`
+  delegates to the override — so acquire recursed
+  (acquire -> factory -> _connect -> acquire) until all pool slots
+  were "created", then timed out. Factory now bypasses the pool
+  (raw override if set, else bound `_connect`) and `_connect` itself
+  is replaced with `pool.acquire`, like the SQLite branch.
+- Mongo adapter (has `_connect_override`, no `_connect`) is now
+  returned unchanged as documented instead of crashing; double-pooling
+  is a no-op.
+- Regression test `test_pooled_generic_adapter_no_recursion` with a
+  fake generic adapter (live no-override path + injected-override
+  path + Mongo unchanged); verified it fails with the exact timeout
+  on the old code.
+
 ## v1.8.5 — metadata/profiling view + glossary/metric editing in UI
 - Sidebar Tables: click a table for full metadata + profiling per
   column — type, PK/FK, PII tag, distinct count (approx labelled)
