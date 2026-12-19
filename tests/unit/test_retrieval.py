@@ -94,3 +94,18 @@ def test_schema_prompt_contains_tables_joins_glossary():
 
 if __name__ == "__main__":
     run_tests(globals())
+
+
+def test_retrieve_examples_diversity_and_budget():
+    examples = ([{"question": f"orders revenue status {i}", "sql": "SELECT 1",
+                  "table": "orders"} for i in range(8)]
+                + [{"question": "customers city revenue", "sql": "SELECT 2",
+                    "table": "customers"},
+                   {"question": "products category revenue", "sql": "SELECT 3",
+                    "table": "products"}])
+    got = r.retrieve_examples("orders revenue status", examples, top_k=8)
+    from collections import Counter
+    assert Counter(e["table"] for e in got)["orders"] <= 3
+    tight = r.retrieve_examples("orders revenue status", examples,
+                                top_k=8, token_budget=12)
+    assert len(tight) < len(got)
