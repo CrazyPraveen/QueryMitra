@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.8.8 — MySQL foreign-key catalog query fix
+- MySQL/TiDB has no `information_schema.constraint_column_usage`
+  view, so the ANSI FK join failed during Run Metadata. MySQL now
+  reads `referenced_table_name`/`referenced_column_name` directly
+  from `information_schema.key_column_usage`
+  (`referenced_table_name IS NOT NULL`, scoped to the connected
+  database).
+- PK/FK constraint joins also match on table name (and schema), so
+  same-named constraints in other tables/schemas cannot cross-mark
+  columns.
+- Regression test covers MySQL fetch_catalog FK joins + database
+  scoping.
+
 ## v1.8.7 — MySQL derived-table alias fix (error 1248)
 - Stratified profiling sample now aliases inner newest/oldest derived
   tables (`oa_newest`/`oa_oldest`) as well as outer `oa_sample`;

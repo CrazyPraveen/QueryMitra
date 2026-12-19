@@ -441,6 +441,7 @@ class GenericDbApiAdapter:
                     "JOIN information_schema.key_column_usage kcu "
                     "ON tc.constraint_name = kcu.constraint_name "
                     "AND tc.table_schema = kcu.table_schema "
+                    "AND tc.table_name = kcu.table_name "
                     "WHERE tc.constraint_type = 'PRIMARY KEY'")
             for tname, cname in cur.fetchall():
                 table = catalog.table(str(tname))
@@ -465,15 +466,36 @@ class GenericDbApiAdapter:
                 return [Join(str(a), str(b), str(c), str(d), source="declared")
                         for a, b, c, d in cur.fetchall()
                         if catalog.table(str(a)) and catalog.table(str(c))]
-            cur.execute(
-                "SELECT kcu.table_name, kcu.column_name, "
-                "ccu.table_name, ccu.column_name "
-                "FROM information_schema.key_column_usage kcu "
-                "JOIN information_schema.constraint_column_usage ccu "
-                "ON kcu.constraint_name = ccu.constraint_name "
-                "JOIN information_schema.table_constraints tc "
-                "ON tc.constraint_name = kcu.constraint_name "
-                "WHERE tc.constraint_type = 'FOREIGN KEY'")
+            if self.name == "mysql":
+                # MySQL/TiDB has no constraint_column_usage view; the
+                # referenced table/column live on key_column_usage
+                # itself (referenced_table_name is NULL for PK/unique
+                # rows). The ANSI join below fails there (1064/1146).
+                schema = ""
+                if self.database:
+                    schema = ("AND table_schema = '"
+                              + self.database.replace("'", "''") + "' ")
+                cur.execute(
+                    "SELECT table_name, column_name, "
+                    "referenced_table_name, referenced_column_name "
+                    "FROM information_schema.key_column_usage "
+                    "WHERE referenced_table_name IS NOT NULL "
+                    "AND referenced_column_name IS NOT NULL "
+                    + schema
+                    + "ORDER BY table_name, constraint_name, "
+                      "ordinal_position")
+            else:
+                cur.execute(
+                    "SELECT kcu.table_name, kcu.column_name, "
+                    "ccu.table_name, ccu.column_name "
+                    "FROM information_schema.key_column_usage kcu "
+                    "JOIN information_schema.constraint_column_usage ccu "
+                    "ON kcu.constraint_name = ccu.constraint_name "
+                    "JOIN information_schema.table_constraints tc "
+                    "ON tc.constraint_name = kcu.constraint_name "
+                    "AND tc.table_schema = kcu.table_schema "
+                    "AND tc.table_name = kcu.table_name "
+                    "WHERE tc.constraint_type = 'FOREIGN KEY'")
             return [Join(str(a), str(b), str(c), str(d), source="declared")
                     for a, b, c, d in cur.fetchall()
                     if catalog.table(str(a)) and catalog.table(str(c))]

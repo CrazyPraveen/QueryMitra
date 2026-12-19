@@ -103,6 +103,38 @@ def test_fetch_catalog_postgres_with_pk_fk_and_system_filter():
     assert conn.closed
 
 
+def test_fetch_catalog_mysql_fk_uses_referenced_columns():
+    # MySQL/TiDB: no constraint_column_usage view; FK targets are
+    # referenced_table_name/referenced_column_name on
+    # key_column_usage. The ANSI join fails there (1064/1146).
+    cols = [("test", "orders", "order_id", "bigint", "NO"),
+            ("test", "orders", "customer_id", "bigint", "YES"),
+            ("test", "customers", "customer_id", "bigint", "NO"),
+            ("otherdb", "orders", "junk_id", "bigint", "YES")]
+    routes = [
+        ("information_schema.columns", cols, None),
+        ("primary key", [("orders", "order_id"),
+                         ("customers", "customer_id")], None),
+        ("referenced_table_name is not null",
+         [("orders", "customer_id", "customers", "customer_id")], None),
+    ]
+    cursor = FakeCursor(routes)
+    adapter = GenericDbApiAdapter(
+        "mysql", database="test", connect=lambda: FakeConn(cursor))
+    cat = adapter.fetch_catalog()
+    assert {t.name for t in cat.tables} == {"orders", "customers"}
+    assert cat.table("orders").column("junk_id") is None  # other db filtered
+    assert len(cat.joins) == 1
+    join = cat.joins[0]
+    assert (join.left_table, join.left_column,
+            join.right_table, join.right_column) == (
+                "orders", "customer_id", "customers", "customer_id")
+    fk_sql = [q for q in cursor.queries
+              if "referenced_table_name" in q.lower()]
+    assert fk_sql and "constraint_column_usage" not in fk_sql[0].lower()
+    assert "table_schema = 'test'" in fk_sql[0]
+
+
 def test_fetch_catalog_ocient_timekey_clustering():
     routes = [
         ("information_schema.columns", COLUMNS, None),
