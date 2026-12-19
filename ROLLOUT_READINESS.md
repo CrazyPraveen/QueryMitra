@@ -146,11 +146,33 @@ few-shot seeding/retrieval, preflight/doctor, SELECT-only + index/TimeKey
 guards, evals (100/100 general, 52/52 joins/big, 12/12 histogram, 100/100
 combinatorial paraphrases), training-data pipeline with eval gate/rollback.
 
-Still needed for 98% at scale: real LLM connected (mock mode today),
-per-tenant semantic-layer approval workflow, golden-set tooling per
-business, semantic cache + per-tenant budgets, role/row-level access,
-drift watcher, weekly accuracy reporting, first live DB test, first GPU
-training run.
+Built (v1.6.0, rollout layer): tenant isolation end-to-end — each tenant
+has its own store file (catalog/glossary/metrics/examples/cache/question
+log/golden never mix), `X-Tenant-Id` + hashed `X-Tenant-Key` auth,
+cross-tenant leakage tests; per-tenant rate/daily-question/token/cost
+budgets enforced before work (HTTP 429); per-tenant golden questions +
+accuracy measurement (accuracy incl. correct clarifications,
+confident-wrong rate, clarify rate) with dashboard API; onboarding
+CLI/API (create tenant -> preflight -> Run All -> golden gate >=98% and
+confident-wrong <=0.5% before go-live); synonym learning from
+corrections/feedback (tenant-local); distributed cache + scheduler lock
+wired into chat/scheduler (in-memory default, Redis config-gated);
+concurrent load harness (50 simulated users x 4 questions locally:
+260 qps, p50 165ms, p95 307ms, 95% cache hits, 0 errors — mock/sample
+DB on one machine, NOT a production topology test); 1M-rows-per-table
+local test (`eval/bigdata_1m.py`: 5 tables x 1,000,000 rows, 294MB
+SQLite, Run All 16.6s, question p50 ~0.1s cached / p95 ~1.2s first-run
+joins, peak RSS 52MB, distinct caps respected, SELECT * + write guards
+verified; stratified sampling fixed after newest-only sampling skewed
+distinct values).
+
+Still needed for 98% at 1-crore scale: real LLM connected (mock mode
+today — the biggest accuracy blocker), first live DB test (Ocient),
+first GPU training run, production load test on deployed topology
+(replicas + Redis + real LLM/DB at 60-140 req/sec peak), SSO/row-level
+access per end-user, billing, per-tenant DB connection routing (tenants
+currently share the configured adapter; metadata/semantics are isolated,
+source DBs are not yet per-tenant), weekly accuracy reporting cadence.
 
 ## Honest limits
 

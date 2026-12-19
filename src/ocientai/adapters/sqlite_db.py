@@ -95,11 +95,29 @@ class SqliteAdapter:
         total = conn.execute(f"SELECT COUNT(*) FROM {_q(table)}").fetchone()[0]
         cols = columns or [r[1] for r in conn.execute(f"PRAGMA table_info({_q(table)})")]
         sampled = bool(sample_rows and total > sample_rows)
-        # partition-aware sample: newest partitions first when a
-        # TimeKey/date column is known, so stats reflect recent data
-        order = f" ORDER BY {_q(partition_column)} DESC" if partition_column else ""
-        source = (f"(SELECT * FROM {_q(table)}{order} LIMIT {int(sample_rows)})"
-                  if sampled else _q(table))
+        # Stratified sample: half newest partitions (recent stats) + half
+        # systematic stride across the whole table. Newest-only sampling
+        # skews distinct values when values correlate with time (found by
+        # the 1M-row test: status showed 1 of 4 values).
+        if sampled:
+            half = max(1, int(sample_rows) // 2)
+            stride = max(1, total // half)
+            while stride > 1 and stride % 2 == 0 or stride % 3 == 0 \
+                    or stride % 5 == 0:
+                stride += 1  # coprime-ish: avoid aliasing periodic values
+            newest = (f"SELECT * FROM {_q(table)}"
+                      + (f" ORDER BY {_q(partition_column)} DESC"
+                         if partition_column else "")
+                      + f" LIMIT {half}")
+            try:
+                conn.execute(f"SELECT rowid FROM {_q(table)} LIMIT 1")
+                spread = (f"SELECT * FROM {_q(table)}"
+                          f" WHERE rowid % {stride} = 0 LIMIT {half}")
+            except Exception:
+                spread = f"SELECT * FROM {_q(table)} LIMIT {half}"
+            source = f"(SELECT * FROM ({newest}) UNION ALL SELECT * FROM ({spread}))"
+        else:
+            source = _q(table)
         sample_n = min(total, sample_rows) if sampled else total
         profile = {"row_count": total, "sampled": sampled,
                    "sample_size": sample_n, "columns": {}}

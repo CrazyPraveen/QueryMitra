@@ -511,13 +511,25 @@ class GenericDbApiAdapter:
                 columns = [r[0] for r in cur.fetchall()]
             sampled = bool(sample_rows and total and total > sample_rows)
             sample_n = min(total, sample_rows) if sampled else total
-            # bounded sample subquery: stats never full-scan a huge table
-            # partition-aware: sample newest TimeKey partitions first
-            inner = f"SELECT * FROM {quoted}" + (
-                f" ORDER BY {self._q(partition_column)} DESC"
-                if partition_column else "")
-            source = (f"({self._limit(inner, int(sample_rows))}) oa_sample"
-                      if sampled else quoted)
+            # Bounded stratified sample: half newest + half oldest
+            # partitions. Newest-only skews distinct values when values
+            # correlate with time (1M-row test finding); stats never
+            # full-scan a huge table.
+            if sampled and partition_column:
+                half = max(1, int(sample_rows) // 2)
+                newest = self._limit(
+                    f"SELECT * FROM {quoted} ORDER BY "
+                    f"{self._q(partition_column)} DESC", half)
+                oldest = self._limit(
+                    f"SELECT * FROM {quoted} ORDER BY "
+                    f"{self._q(partition_column)} ASC", half)
+                source = (f"(SELECT * FROM ({newest}) UNION ALL "
+                          f"SELECT * FROM ({oldest})) oa_sample")
+            elif sampled:
+                source = (f"({self._limit(f'SELECT * FROM {quoted}', int(sample_rows))})"
+                          " oa_sample")
+            else:
+                source = quoted
             profile = {"row_count": total, "sampled": sampled,
                        "sample_size": sample_n, "columns": {}}
             for col in columns:

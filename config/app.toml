@@ -184,3 +184,11 @@ scheduler_lock = "memory"      # memory | redis (multi-replica scheduler locking
 aggregate_cache_enabled = false  # materialised aggregate cache; needs DDL rights in source DB
 aggregate_cache_table = "ocientai_agg_cache"
 async_api = false              # asyncio API is opt-in via FastAPI/uvicorn extra; stdlib server stays default
+
+[tenants]
+# Multi-business isolation: X-Tenant-Id + X-Tenant-Key headers; each tenant
+# gets its own store file (catalog/glossary/metrics/examples/cache/log).
+# No header = legacy default tenant. Budgets are per-tenant at creation.
+default_rate_per_minute = 600
+accuracy_gate = 0.98           # golden-question gate incl. correct clarifications
+confident_wrong_max = 0.005    # go-live ceiling for confident-but-wrong

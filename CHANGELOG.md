@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.6.0 — rollout layer: tenants, budgets, accuracy gate, load + 1M-row test
+- Tenant isolation end-to-end: per-tenant store file (catalog/glossary/
+  metrics/examples/cache/question log/golden physically separate),
+  X-Tenant-Id + X-Tenant-Key (hashed at rest), leakage tests.
+- Per-tenant rate/daily-question/token/cost budgets enforced (429).
+- Golden questions + accuracy per tenant (incl. correct clarifications,
+  confident-wrong + clarify rates), dashboard API, onboarding CLI/API
+  with >=98% go-live gate. Synonym learning from corrections.
+- Distributed cache + scheduler lock wired into chat/scheduler
+  (memory default, Redis config-gated, tenant-scoped cache keys).
+- Load harness (concurrent simulated users, cache hit rate, p50/p95)
+  and eval/bigdata_1m.py (1M rows/table: Run All, latency, guards,
+  distinct caps, memory). Stratified profiling sampling fix.
+- Thread-local SQLite connections (concurrency bug found by load test).
+
 ## v1.5.8 — general question-understanding layer
 - Questions are no longer handled pattern-by-pattern: every question is
   parsed into a structured understanding (intent, operation, entity,
