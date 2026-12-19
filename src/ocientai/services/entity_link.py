@@ -5,6 +5,7 @@ distinct values and glossary synonyms, incl. Tanglish/Tamil business terms.
 """
 import difflib
 import re
+import unicodedata
 
 # Tanglish / Tamil -> English canonical terms (extend via glossary synonyms)
 TRANSLITERATION = {
@@ -21,8 +22,18 @@ TRANSLITERATION = {
 }
 
 
+def normalise_whitespace(text: str) -> str:
+    """NBSP/tabs/newlines/multiple spaces -> single ordinary spaces.
+
+    Browsers and copy-paste can deliver U+00A0 etc.; scope/mock phrase
+    matching (``" month over month " in q``) must not depend on which
+    whitespace byte arrived."""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text or "")).strip()
+
+
 def normalise_question(question: str) -> tuple[str, str]:
     """Return (normalised_question, language). Tamil script -> 'ta'."""
+    question = normalise_whitespace(question)
     lang = "ta" if re.search(r"[\u0B80-\u0BFF]", question) else "en"
     out = question
     for src, dst in sorted(TRANSLITERATION.items(), key=lambda kv: -len(kv[0])):

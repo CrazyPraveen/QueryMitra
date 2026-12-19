@@ -7,6 +7,7 @@ patterns), then retrieval relevance of the question against the actual
 catalog/glossary/metrics. Out-of-scope questions never reach the LLM or DB.
 """
 import re
+import unicodedata
 
 from ocientai.services.retrieval import tokenize
 
@@ -89,7 +90,7 @@ def classify(question: str, catalog, glossary=None, metrics=None,
              threshold: float = 0.2) -> dict:
     """Return {scope, score, reason, answer} — answer set when we must not
     run any SQL (greeting / out_of_scope / ambiguous)."""
-    text = question.strip()
+    text = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", question or "")).strip()
     caps = _capabilities(catalog, metrics)
     if GREETING.match(text):
         return {"scope": "greeting", "score": 0.0, "reason": "greeting/chitchat",

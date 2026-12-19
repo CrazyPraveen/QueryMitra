@@ -1,5 +1,5 @@
-"""Regression: eval/questions_joins_big.jsonl (25 hard joins, 25 big
-questions) must stay at 50/50 in mock mode with clean warnings."""
+"""Regression: eval/questions_joins_big.jsonl (26 hard joins, 26 big
+questions) must stay at 52/52 in mock mode with clean warnings."""
 import json
 import sys
 import tempfile
@@ -16,10 +16,10 @@ def test_questions_joins_big_all_pass():
     cases = [json.loads(line) for line in
              (ROOT / "eval" / "questions_joins_big.jsonl")
              .read_text().splitlines() if line]
-    assert len(cases) == 50
+    assert len(cases) == 52
     counts = {c: sum(1 for x in cases if x["category"] == c)
               for c in ("join", "big")}
-    assert counts == {"join": 25, "big": 25}, counts
+    assert counts == {"join": 26, "big": 26}, counts
     with tempfile.TemporaryDirectory() as tmp:
         app = make_app(tmp, run_all=True)
         gold = lambda sql: app.adapter.execute_readonly(sql, 1000, 30)[1]
