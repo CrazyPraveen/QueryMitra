@@ -83,7 +83,7 @@ drift_watcher = true
 semantic_cache = true
 cache_ttl_seconds = 3600
 privacy_masking = true
-default_role = "analyst"       # analyst = PII masked | admin = unmasked
+default_role = "owner"         # owner/admin = unmasked (default) | analyst = PII masked (opt-in)
 confidence_threshold = 0.55    # below: active-learning queue + escalation
 escalation_model = ""          # e.g. qwen2.5-coder:7b; empty = no escalation
 vector_backend = "memory"      # memory | lancedb (optional extra)

@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.5.2 — demo/mock fixes from live Render feedback
+- Default role is now owner (unmasked); analyst PII masking is opt-in
+  ([ai] default_role / OA_DEFAULT_ROLE). Privacy note only for
+  restricted roles, in plain language.
+- Output guardrail: dates/times stripped before number scanning (no
+  more "2025 / -1 / -24" false positives), years and small integers
+  allowed, derived/rounded numbers (sums, means, shares, differences)
+  accepted; only auto-insights are checked and failures are internal
+  (logged), never a scary user warning.
+- Mock provider rewritten as a labelled rule-based demo engine: counts,
+  revenue/averages, group-by dimensions (incl. cross-table and
+  multi-hop joins, e.g. revenue by city/category), top-N by spend,
+  value/year filters, monthly trends, comparisons; nonsense questions
+  clarify instead of producing nonsense SQL. UI/API label mock mode
+  (mock_mode, demo banner).
+- Confidence recalibrated after execution with mock pattern confidence,
+  so correct demo answers score ~0.9 instead of 0.61. Metric-reuse and
+  CTE diagnostics no longer shown as user warnings.
+
 ## v1.5.1 — free online deployment
 - deploy/huggingface/: Docker Space (Ollama + qwen2.5-coder:3b inside,
   model pulled at build, sample DB + Run All on first boot, port 7860,

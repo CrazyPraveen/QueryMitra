@@ -119,7 +119,9 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         audit_log=bool(raw.get("security", {}).get("audit_log", True)),
         finetune=dict(raw.get("finetune", {})),
         training_loop=dict(raw.get("training_loop", {})),
-        ai=dict(raw.get("ai", {})),
+        ai={**dict(raw.get("ai", {})),
+            **({"default_role": env_get("DEFAULT_ROLE", "")}
+               if env_get("DEFAULT_ROLE", "") else {})},
         history_mining=dict(raw.get("history_mining", {})),
         scope=dict(raw.get("scope", {})),
         guards=dict(raw.get("guards", {})),

@@ -68,7 +68,8 @@ class App:
     def health(self) -> dict:
         return {"status": "ok", "adapter": self.adapter.name,
                 "llm_provider": self.config.llm.provider,
-                "llm_model": self.config.llm.model}
+                "llm_model": self.config.llm.model,
+                "mock_mode": self.config.llm.provider == "mock"}
 
     def readiness(self) -> dict:
         checks = {}
