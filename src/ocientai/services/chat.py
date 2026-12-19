@@ -11,7 +11,7 @@ from ocientai.domain.models import Intent, SqlResult
 from ocientai.core.logging_setup import get_logger
 from ocientai.services import (audit, critic, entity_link, future, guardrails, insights,
                                   metrics as metric_svc, planner, retrieval, router,
-                                  scope as scope_svc, tokens)
+                                  scope as scope_svc, tokens, understanding as understanding_svc)
 log = get_logger('chat')
 
 INTENT_PATTERNS = [
@@ -66,6 +66,7 @@ class _AskContext:
     columns: list[str] = field(default_factory=list)
     rows: list[Any] = field(default_factory=list)
     live: bool = False
+    understanding: Any = None
 
 
 class ChatEngine:
@@ -115,6 +116,9 @@ class ChatEngine:
                                 [], [], None, [], ctx.started, scope="ambiguous",
                                 outcome="clarify", session_id=ctx.session_id)
         ctx.glossary = self.store.load_glossary()
+        ctx.understanding = understanding_svc.understand(
+            ctx.question, ctx.catalog, ctx.glossary,
+            self.store.load_metrics())
         ctx.catalog_version = self.store.catalog_version()
         # SCOPE GUARD: before cache, LLM or any DB query. Greetings and
         # out-of-scope questions (weather, news, general knowledge, unrelated
@@ -213,9 +217,14 @@ class ChatEngine:
             "examples": future.wrap_untrusted("examples", examples_text)
                 if cfg.future_flag("injection_defence", True) else examples_text,
             "history": planner.plan_prompt(ctx.plan) if ctx.plan else "",
-            "question": f"INTENT: {ctx.intent.value}\n"
+            "question": ("UNDERSTANDING (parsed, catalog-grounded; correct "
+                         "it in your reply if wrong): "
+                         + __import__("json").dumps(
+                             ctx.understanding.to_dict()
+                             if ctx.understanding else {}) + "\n"
+                         f"INTENT: {ctx.intent.value}\n"
                         f"DIALECT: {getattr(self.adapter, 'dialect', 'ansi')}\n"
-                        f"QUESTION: {ctx.question}",
+                        f"QUESTION: {ctx.question}"),
         }
         ctx.prompt, ctx.token_usage = tokens.TokenBudget(cfg).assemble(sections)
         return None
@@ -223,7 +232,29 @@ class ChatEngine:
     def _stage_generate(self, ctx: _AskContext) -> dict | None:
         """Generate + critic/AST/calibration/abstain/escalate/access checks."""
         cfg = self.config
-        result, error = self._generate_with_correction(ctx.prompt)
+        result, error = None, None
+        from ocientai.adapters.mock_llm import MockLlmProvider
+        if isinstance(self.llm, MockLlmProvider) \
+                and ctx.understanding is not None:
+            composed = understanding_svc.compose_sql(
+                ctx.understanding, ctx.catalog,
+                getattr(self.adapter, "dialect", "sqlite"))
+            if composed:
+                sql, chart, explanation = composed
+                from ocientai.domain.models import ChartSpec
+                result = SqlResult(
+                    intent=Intent(ctx.understanding.intent)
+                    if ctx.understanding.intent in
+                    ("answer", "chart", "table", "sql_only") else Intent.ANSWER,
+                    sql=guardrails.validate_sql(sql),
+                    explanation=explanation,
+                    assumptions=["composed from parsed understanding "
+                                 "(mock/demo mode)"],
+                    chart=ChartSpec(chart[0], chart[1], chart[2],
+                                    explanation) if chart else None,
+                    confidence=max(ctx.understanding.confidence, 0.85))
+        if result is None:
+            result, error = self._generate_with_correction(ctx.prompt)
         if result is None and cfg.future_flag("offline_mode", True):
             template = future.offline_template_sql(ctx.question, ctx.catalog)
             if template:
@@ -240,6 +271,16 @@ class ChatEngine:
                                 [], ctx.started, scope="in_scope", outcome="error",
                                 session_id=ctx.session_id,
                                 catalog_version=ctx.catalog_version, live=False)
+        if getattr(result, "understanding", None):
+            checked = understanding_svc.validate_understanding(
+                result.understanding, ctx.catalog)
+            if checked["dropped"]:
+                log.warning("LLM understanding dropped unknown refs: %s",
+                            checked["dropped"])
+            from dataclasses import replace as _replace
+            result = _replace(result, understanding=checked["understanding"])
+            if checked["understanding"] and ctx.understanding is not None:
+                ctx.understanding = ctx.understanding  # parsed kept for audit
         result, ctx.verdict = self._critic_round(result, ctx.question, ctx.catalog,
                                                  ctx.matched_metrics, ctx.prompt)
         if cfg.future_flag("ast_verification", True) and result.sql:
@@ -406,6 +447,8 @@ class ChatEngine:
             plan=ctx.plan, critic=ctx.verdict, entities=ctx.entities,
             metrics=[m["name"] for m in ctx.matched_metrics],
             language=ctx.language, followup=ctx.followup, escalated=ctx.escalated,
+            understanding=(ctx.understanding.to_dict()
+                           if ctx.understanding else None),
             active_learning_id=queued, masked_columns=masked,
             token_usage=ctx.token_usage, scope='in_scope', outcome='answered',
             scope_score=ctx.scope.get('score'), session_id=ctx.session_id,

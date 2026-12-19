@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.5.8 — general question-understanding layer
+- Questions are no longer handled pattern-by-pattern: every question is
+  parsed into a structured understanding (intent, operation, entity,
+  measure, dimension, filters, time range + granularity/interval,
+  sort/limit, chart) grounded generically in the connected catalog,
+  glossary and profiled distinct values — no hardcoded sample names.
+  Paraphrases, typos (fuzzy vocab correction) and Tanglish/Tamil terms
+  are normalised before parsing.
+- Scope (DB-related or not) is decided from the understanding: a parsed
+  operation grounded in the catalog is in-scope however worded; write
+  requests, creative/general-knowledge asks and no-catalog-link
+  questions never reach SQL generation or the DB.
+- Mock mode composes SQL from the understanding (join-graph joins,
+  fan-out-safe measure choice, value filters, relative time ranges and
+  day/week/month/quarter/year bucketing); complex shapes (anti-joins,
+  share/growth windows, two-dimension, distinct, rates, thresholds)
+  defer to the specialised composer. Real LLMs receive the parsed
+  understanding, return their own in the same schema, and it is
+  validated against the catalog (unknown refs dropped).
+- Fixes "Show histogram for orders placed last 10 months in interval
+  of week bases" (weekly buckets over last 10 months).
+- New eval/questions_understanding.jsonl: 100 combinatorial
+  paraphrased/composed questions (grouped/filter/time/top-N/
+  typo-Tanglish/composed/unwanted), gold-checked row-for-row:
+  100/100. Existing evals retained: questions_100 100/100,
+  joins/big 52/52, histogram 12/12.
+
 ## v1.5.7 — histogram / distribution questions
 - "Histogram for customers" (and distribution/spread) no longer
   clarifies with no data in mock mode: numeric column -> equal-width

@@ -101,6 +101,16 @@ def classify(question: str, catalog, glossary=None, metrics=None,
                  r"what data|what metrics|glossary)\b", text, re.I):
         return {"scope": "in_scope", "score": 1.0, "reason": "metadata question",
                 "answer": ""}
+    # General understanding first: a parsed operation grounded in the
+    # catalog (entity/measure/dimension/value/time) is in-scope however
+    # it is worded; no catalog link at all is not.
+    from ocientai.services import understanding as understanding_svc
+    parsed = understanding_svc.understand(text, catalog, glossary, metrics)
+    if parsed.scope == "in_scope" and parsed.operation not in ("",):
+        return {"scope": "in_scope",
+                "score": round(max(parsed.confidence, 0.5), 3),
+                "reason": "understanding: " + ",".join(parsed.signals[:4]),
+                "answer": "", "understanding": parsed.to_dict()}
     score = relevance(text, catalog, glossary, metrics)
     has_data_words = bool(set(tokenize(text)) & DATA_WORDS)
     for label, pattern in OUT_OF_SCOPE:
