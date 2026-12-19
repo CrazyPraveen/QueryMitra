@@ -75,6 +75,11 @@ class ChatEngine:
         self.adapter, self.store, self.llm, self.config = adapter, store, llm, config
         self.embedder = embedder
         self.escalation_llm = escalation_llm
+        # distributed semantic cache (memory default, Redis config-gated);
+        # keys are tenant-scoped so tenants never share cached answers
+        from ocientai.services.distcache import make_cache
+        self.dist_cache = make_cache(config)
+        self.tenant_id = getattr(store, "tenant_id", "default")
 
     def ask(self, question: str, session_id: str = "", role: str | None = None) -> dict:
         ctx = _AskContext(
@@ -143,9 +148,11 @@ class ChatEngine:
         ctx.cache_key = router.cache_key(ctx.question,
                                          getattr(self.adapter, "name", ""),
                                          ctx.role, ctx.catalog_version)
+        ctx.cache_key = f"{self.tenant_id}:{ctx.cache_key}" 
         ttl = int(cfg.ai_flag("cache_ttl_seconds", 3600))
         if cfg.ai_flag("semantic_cache", True) and ttl > 0 and not ctx.followup:
-            cached = self.store.cache_get(ctx.cache_key, ttl)
+            cached = self.dist_cache.get(ctx.cache_key) or \
+                self.store.cache_get(ctx.cache_key, ttl)
             if cached:
                 out = {**cached, "cached": True, "live": False,
                        "catalog_version": ctx.catalog_version,
@@ -476,6 +483,9 @@ class ChatEngine:
             self.store.add_turn(ctx.session_id, ctx.question, result.sql, answer)
         if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:
             self.store.cache_put(ctx.cache_key, ctx.question, out)
+            self.dist_cache.set(ctx.cache_key, out,
+                                ttl_seconds=int(cfg.ai_flag(
+                                    "cache_ttl_seconds", 3600)))
         return out
 
     def _chart_for(self, ctx: _AskContext, result: SqlResult,

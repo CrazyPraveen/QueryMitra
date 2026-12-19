@@ -42,21 +42,59 @@ class App:
         embedder = make_embedder(config)
         if embedder is not None:
             embedder.batch_size = int(config.perf_flag("embedding_batch_size", 64))
+        self._llm = make_llm_provider(config.llm)
+        self._embedder = embedder
         self.engine = ChatEngine(self.adapter, self.store,
-                                 make_llm_provider(config.llm), config,
+                                 self._llm, config,
                                  embedder=embedder,
                                  escalation_llm=router_svc.make_escalation_llm(config))
         # bounded chat concurrency: backpressure instead of thread pile-up
         self._chat_slots = threading.BoundedSemaphore(
             max(1, int(config.perf_flag("max_concurrent_questions", 8))))
+        from ocientai.services.tenants import TenantRegistry
+        self.tenants = TenantRegistry(config.store_path)
+        self._tenant_views: dict[str, Any] = {}
         self.scheduler = None
+        self.tenant_id = "default"
         if config.perf_flag("prewarm", True):
             log.info("prewarm %s", self.store.prewarm())
 
+    def tenant_view(self, tenant_id: str = "default") -> "App":
+        """Tenant-scoped view: own store file + engine, shared adapter/LLM."""
+        if tenant_id in ("", "default"):
+            return self
+        view = self._tenant_views.get(tenant_id)
+        if view is None:
+            view = object.__new__(App)
+            view.config, view.adapter = self.config, self.adapter
+            view.store = Store(self.config.store_path, tenant_id=tenant_id)
+            view.engine = ChatEngine(
+                self.adapter, view.store, self._llm, self.config,
+                embedder=self._embedder,
+                escalation_llm=router_svc.make_escalation_llm(self.config))
+            view._chat_slots = self._chat_slots
+            view.tenants, view._tenant_views = self.tenants, self._tenant_views
+            view._llm, view._embedder = self._llm, self._embedder
+            view.scheduler = None
+            view.tenant_id = tenant_id
+            self._tenant_views[tenant_id] = view
+        return view
+
     def chat(self, question: str, session_id: str = "", role: str | None = None,
-             page: int | None = None, page_size: int | None = None) -> dict:
+             page: int | None = None, page_size: int | None = None,
+             tenant_id: str = "default") -> dict:
+        view = self.tenant_view(tenant_id)
+        if view is not self:
+            return view.chat(question, session_id=session_id, role=role,
+                             page=page, page_size=page_size)
+        tid = getattr(self.store, "tenant_id", "default")
+        self.tenants.check_budget(tid)  # BudgetExceeded -> HTTP 429
         with self._chat_slots:
             result = self.engine.ask(question, session_id=session_id, role=role)
+        tokens = int(result["cost"].get("tokens") or 0) \
+            if isinstance(result.get("cost"), dict) else 0
+        result["tenant_id"] = tid
+        result["usage"] = self.tenants.record_usage(tid, tokens=tokens)
         if page is not None and result.get("rows") is not None:
             from ocientai.services.export import paginate
             paged = paginate(result["rows"], page,
@@ -145,6 +183,18 @@ class App:
         from ocientai.services.preflight import run_preflight
         return run_preflight(self.adapter, self.store, self.config)
 
+    def onboard(self, tenant_id: str, budgets: dict | None = None,
+                golden: list[dict] | None = None) -> dict:
+        from ocientai.services.onboarding import onboard_tenant
+        return onboard_tenant(self, tenant_id, budgets=budgets, golden=golden)
+
+    def accuracy(self, run: bool = False) -> dict:
+        from ocientai.services import accuracy as acc
+        if run:
+            return acc.run_golden(self.engine, self.store, self.adapter,
+                                  self.config)
+        return acc.dashboard(self.store)
+
     def catalog(self) -> dict:
         catalog = self.store.load_catalog()
         return asdict(catalog) if catalog else {"tables": [], "joins": []}
@@ -157,6 +207,19 @@ class App:
                             synonyms=payload.get("synonyms", []),
                             maps_to=payload.get("maps_to", ""), kind=payload.get("kind", "term"))
         return asdict(self.store.upsert_term(term))
+
+
+def _learn_from_correction(store, question: str, corrected: str):
+    """Single-token wording correction -> tenant-local synonym.
+    e.g. 'sales by city' corrected to 'revenue by city' learns sales->revenue."""
+    a = question.lower().strip(" ?").split()
+    b = corrected.lower().strip(" ?").split()
+    if len(a) != len(b):
+        return None
+    diffs = [(x, y) for x, y in zip(a, b) if x != y]
+    if len(diffs) != 1:
+        return None
+    return store.learn_synonym(diffs[0][0], diffs[0][1])
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -191,7 +254,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send_cors()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers",
-                         "Content-Type, X-API-Key, Authorization")
+                         "Content-Type, X-API-Key, Authorization, X-Tenant-Id, X-Tenant-Key")
         self.send_header("Access-Control-Max-Age", "86400")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -206,6 +269,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _t(self) -> App:
+        """Tenant-scoped app view for this request (default if no header)."""
+        return self.app.tenant_view(getattr(self, "_tenant_id", "default"))
+
     def _gate(self) -> bool:
         """Auth + rate limit + audit for /api/* (health stays public)."""
         path = urlparse(self.path).path
@@ -214,14 +281,23 @@ class _Handler(BaseHTTPRequestHandler):
             return True
         client = self.client_address[0]
         status = 200
-        if not security.check_api_key(self.app.config.api_key,
+        self._tenant_id = "default"
+        try:
+            self._tenant_id = self.app.tenants.authenticate(
+                self.headers.get("X-Tenant-Id"),
+                self.headers.get("X-Tenant-Key"))
+        except Exception:
+            status = 403
+        if status == 200 and not security.check_api_key(self.app.config.api_key,
                                       security.extract_api_key(self.headers)):
             status = 401
-        elif not self.limiter.allow(client):
+        elif status == 200 and not self.limiter.allow(client):
             status = 429
         if self.app.config.audit_log:  # audit BEFORE responding (no race)
-            self.app.store.add_audit(client, f"{self.command} {self.path}", status)
-        if status == 401:
+            self._t().store.add_audit(client, f"{self.command} {self.path}", status)
+        if status == 403:
+            self._send({"error": "invalid tenant id/key"}, 403)
+        elif status == 401:
             self._send({"error": "unauthorized"}, 401)
         elif status == 429:
             self._send({"error": "rate limit exceeded"}, 429)
@@ -236,28 +312,28 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(STATIC.read_bytes(), content_type="text/html")
 
     def _get_ready(self) -> None:
-        ready = self.app.readiness()
+        ready = self._t().readiness()
         self._send(ready, 200 if ready["ready"] else 503)
 
     def _get_metrics_text(self) -> None:
         from ocientai.services.automation import prometheus_metrics
-        self._send(prometheus_metrics(self.app.store, self.app.adapter.name).encode(),
+        self._send(prometheus_metrics(self._t().store, self._t().adapter.name).encode(),
                    content_type="text/plain; version=0.0.4")
 
     def _get_digest(self) -> None:
         from ocientai.services.audit import report_digest
-        self._send(report_digest(self.app.store, self.app.config))
+        self._send(report_digest(self._t().store, self.app.config))
 
     def _get_glossary_conflicts(self) -> None:
         from ocientai.services.audit import synonym_conflicts
-        self._send(synonym_conflicts(self.app.store.load_glossary(),
-                                     self.app.store.load_metrics()))
+        self._send(synonym_conflicts(self._t().store.load_glossary(),
+                                     self._t().store.load_metrics()))
 
     def _get_osi(self) -> None:
         from ocientai.services.audit import export_osi_yaml
-        self._send(export_osi_yaml(self.app.store.load_catalog(),
-                                   self.app.store.load_glossary(),
-                                   self.app.store.load_metrics()).encode(),
+        self._send(export_osi_yaml(self._t().store.load_catalog(),
+                                   self._t().store.load_glossary(),
+                                   self._t().store.load_metrics()).encode(),
                    content_type="text/yaml")
 
     def _get_canary(self) -> None:
@@ -267,41 +343,45 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _get_eval_report(self) -> None:
         from ocientai.services.eval import regression_report
-        self._send(regression_report(self.app.store))
+        self._send(regression_report(self._t().store))
 
     def _get_routes(self) -> dict[str, Callable[[], None]]:
         send = self._send
         return {
             "/": self._get_index,
             "/index.html": self._get_index,
-            "/api/health": lambda: send(self.app.health()),
+            "/api/health": lambda: send(self._t().health()),
             "/api/ready": self._get_ready,
             "/metrics": self._get_metrics_text,
-            "/api/catalog": lambda: send(self.app.catalog()),
-            "/api/suggestions": lambda: send(self.app.suggestions()),
-            "/api/preflight": lambda: send(self.app.preflight()),
-            "/api/glossary": lambda: send(self.app.glossary()),
-            "/api/audit": lambda: send(self.app.store.audit()),
-            "/api/history": lambda: send(self.app.store.history()),
-            "/api/question-analytics": lambda: send(self.app.store.question_analytics()),
-            "/api/metrics": lambda: send(self.app.store.load_metrics()),
-            "/api/active-learning": lambda: send(self.app.store.active_learning_queue()),
-            "/api/history/candidates": lambda: send(self.app.store.history_candidates()),
-            "/api/saved-questions": lambda: send(self.app.store.saved_questions()),
+            "/api/catalog": lambda: send(self._t().catalog()),
+            "/api/suggestions": lambda: send(self._t().suggestions()),
+            "/api/preflight": lambda: send(self._t().preflight()),
+            "/api/glossary": lambda: send(self._t().glossary()),
+            "/api/audit": lambda: send(self._t().store.audit()),
+            "/api/history": lambda: send(self._t().store.history()),
+            "/api/question-analytics": lambda: send(self._t().store.question_analytics()),
+            "/api/metrics": lambda: send(self._t().store.load_metrics()),
+            "/api/active-learning": lambda: send(self._t().store.active_learning_queue()),
+            "/api/history/candidates": lambda: send(self._t().store.history_candidates()),
+            "/api/saved-questions": lambda: send(self._t().store.saved_questions()),
             "/api/digest": self._get_digest,
             "/api/glossary/conflicts": self._get_glossary_conflicts,
             "/api/osi": self._get_osi,
-            "/api/alerts": lambda: send(self.app.store.alerts()),
+            "/api/alerts": lambda: send(self._t().store.alerts()),
             "/api/eval-report": self._get_eval_report,
+            "/api/accuracy": lambda: send(self._t().accuracy()),
+            "/api/tenants": lambda: send(self.app.tenants.list()),
+            "/api/usage": lambda: send(self.app.tenants.usage_summary(
+                getattr(self, "_tenant_id", "default"))),
         }
 
     # --- POST handlers ---
     def _post_run(self) -> None:
-        self._send(self.app.run(self.path.rsplit("/", 1)[-1]))
+        self._send(self._t().run(self.path.rsplit("/", 1)[-1]))
 
     def _post_chat(self) -> None:
         body = self._body()
-        self._send(self.app.chat(body["question"],
+        self._send(self._t().chat(body["question"],
                             session_id=body.get("session_id", ""),
                             role=body.get("role"),
                             page=body.get("page"),
@@ -318,28 +398,28 @@ class _Handler(BaseHTTPRequestHandler):
             scope, table, column = (body.get("scope", scope),
                                     body.get("table", ""),
                                     body.get("column"))
-        self._send(self.app.refresh(scope, table, column))
+        self._send(self._t().refresh(scope, table, column))
 
     def _post_history_candidate(self) -> None:
         parts = [p for p in self.path.split("/") if p]
         candidate_id, action = int(parts[3]), parts[4]
         if action not in ("approve", "reject"):
             raise ValueError(f"unknown action: {action}")
-        self._send(self.app.store.decide_history_candidate(
+        self._send(self._t().store.decide_history_candidate(
             candidate_id, approve=action == "approve"))
 
     def _post_anomaly_check(self) -> None:
         from ocientai.services.watcher import check_anomalies
         body = self._body() if int(self.headers.get("Content-Length") or 0) else {}
-        self._send(check_anomalies(self.app.adapter, self.app.store, self.app.config,
+        self._send(check_anomalies(self._t().adapter, self._t().store, self.app.config,
                                    update_baseline=bool(body.get("update_baseline"))))
 
     def _post_drift(self) -> None:
-        self._send(drift_svc.check_drift(self.app.adapter, self.app.store, self.app.config))
+        self._send(drift_svc.check_drift(self._t().adapter, self._t().store, self.app.config))
 
     def _post_active_learning_label(self) -> None:
         body = self._body()
-        self._send(self.app.store.label_active_learning(
+        self._send(self._t().store.label_active_learning(
             int(body["id"]), body["label_sql"]))
 
     def _post_voice(self) -> None:
@@ -351,14 +431,14 @@ class _Handler(BaseHTTPRequestHandler):
             body = self._body()
             text = stt.transcribe(body.get("text", "").encode(),
                                   body.get("language", "en"))
-            result = self.app.engine.ask(text, session_id=body.get("session_id", ""))
+            result = self._t().engine.ask(text, session_id=body.get("session_id", ""))
             result["spoken"] = tts.synthesise(
                 result["answer"], body.get("language", "en")).decode()
             self._send(result)
 
     def _post_saved_question(self) -> None:
         body = self._body()
-        self._send(self.app.store.save_question(
+        self._send(self._t().store.save_question(
             body.get("name", body["question"][:60]),
             body["question"], body.get("sql", "")))
 
@@ -373,19 +453,58 @@ class _Handler(BaseHTTPRequestHandler):
         if self.app.config.future_flag("feedback_poisoning_check", True):
             from ocientai.services import future as future_svc
             verdict = future_svc.feedback_poisoning_check(
-                self.app.store, body["question"], int(body["rating"]))
+                self._t().store, body["question"], int(body["rating"]))
+        learned = None
         if verdict["ok"]:
-            self.app.store.add_feedback(body["question"], body.get("sql", ""),
+            self._t().store.add_feedback(body["question"], body.get("sql", ""),
                                    int(body["rating"]))
+            if body.get("correction_sql"):
+                self._t().store.add_example(body["question"],
+                                            body["correction_sql"],
+                                            source="feedback")
+            syn = body.get("synonym") or {}
+            if syn.get("word") and syn.get("canonical"):
+                learned = self._t().store.learn_synonym(
+                    syn["word"], syn["canonical"])
+            elif body.get("corrected_question"):
+                learned = _learn_from_correction(
+                    self._t().store, body["question"],
+                    body["corrected_question"])
         self._send({"status": "ok" if verdict["ok"] else "quarantined",
-                    **verdict})
+                    "synonym_learned": learned, **verdict})
+
+    def _post_tenant(self) -> None:
+        body = self._body()
+        self._send(self.app.tenants.create(body["tenant_id"],
+                                           body.get("budgets")), 201)
+
+    def _post_onboarding(self) -> None:
+        body = self._body()
+        self._send(self.app.onboard(body["tenant_id"], body.get("budgets"),
+                                    body.get("golden")), 201)
+
+    def _post_golden(self) -> None:
+        body = self._body()
+        cases = body.get("golden") or [body]
+        self._send([self._t().store.add_golden(
+            c["question"], c.get("gold_sql"), c.get("expect", "rows"))
+            for c in cases], 201)
+
+    def _post_loadtest(self) -> None:
+        from ocientai.services.loadtest import run_loadtest
+        body = self._body()
+        self._send(run_loadtest(
+            self.app, users=int(body.get("users", 20)),
+            questions_per_user=int(body.get("questions_per_user", 4)),
+            questions=body.get("questions"),
+            tenant_id=getattr(self, "_tenant_id", "default")))
 
     def _post_routes(self) -> dict[str, Callable[[], None]]:
         return {
             "/api/chat": self._post_chat,
             "/api/chat/stream": lambda: self._chat_stream(self._body()),
             "/api/export": lambda: self._export(self._body()),
-            "/api/history/mine": lambda: self._send(self.app.mine_history()),
+            "/api/history/mine": lambda: self._send(self._t().mine_history()),
             "/api/anomaly-check": self._post_anomaly_check,
             "/api/drift": self._post_drift,
             "/api/active-learning/label": self._post_active_learning_label,
@@ -393,6 +512,11 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/saved-questions": self._post_saved_question,
             "/api/osi/import": self._post_osi_import,
             "/api/feedback": self._post_feedback,
+            "/api/tenants": self._post_tenant,
+            "/api/onboarding": self._post_onboarding,
+            "/api/golden": self._post_golden,
+            "/api/accuracy/run": lambda: send(self._t().accuracy(run=True)),
+            "/api/loadtest": self._post_loadtest,
         }
 
     def _dispatch(self, exact: dict[str, Callable[[], None]],
@@ -415,7 +539,7 @@ class _Handler(BaseHTTPRequestHandler):
                            (("/api/canary", self._get_canary),))
         except Exception as exc:
             log.exception("request failed: %s %s", self.command, self.path)
-            self._send(error_payload(exc), 500)
+            self._send(error_payload(exc), getattr(exc, "status", 500))
 
     def do_POST(self) -> None:
         if not self._gate():
@@ -428,7 +552,7 @@ class _Handler(BaseHTTPRequestHandler):
             ))
         except Exception as exc:
             log.exception("request failed: %s %s", self.command, self.path)
-            self._send(error_payload(exc), 500)
+            self._send(error_payload(exc), getattr(exc, "status", 500))
 
     def _chat_stream(self, body: dict) -> None:
         """Server-Sent Events: status -> result -> done."""
@@ -445,7 +569,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         emit("status", {"stage": "thinking"})
         try:
-            result = self.app.chat(body["question"],
+            result = self._t().chat(body["question"],
                               session_id=body.get("session_id", ""),
                               role=body.get("role"))
             # token deltas for progressive rendering ([scale] stream_tokens);
@@ -461,7 +585,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _export(self, body: dict) -> None:
         from ocientai.services.export import EXPORTERS
-        columns, rows, fmt = self.app.export_rows(body)
+        columns, rows, fmt = self._t().export_rows(body)
         exporter, content_type = EXPORTERS.get(fmt, EXPORTERS["csv"])
         self.send_response(200)
         self.send_header("Content-Type", content_type)
@@ -477,7 +601,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         try:
             self._dispatch(
-                {"/api/glossary": lambda: self._send(self.app.upsert_term(self._body()))},
+                {"/api/glossary": lambda: self._send(self._t().upsert_term(self._body()))},
                 ())
         except Exception as exc:
             log.exception("request failed: %s %s", self.command, self.path)

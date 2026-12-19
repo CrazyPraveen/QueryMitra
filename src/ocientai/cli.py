@@ -18,7 +18,8 @@ _COMMANDS = ("init-sample", "run-all", "ask", "serve", "eval", "export-sft",
              "history-queue", "history-approve", "history-reject", "selftest",
              "question-analytics", "watch-anomalies", "canary", "mcp", "digest",
              "saved-questions", "osi-export", "hard-examples", "bench",
-             "backup", "restore", "schedule", "preflight", "doctor")
+             "backup", "restore", "schedule", "preflight", "doctor",
+             "tenant-create", "tenants", "onboard", "accuracy", "loadtest")
 
 
 def _register_command_args(p: argparse.ArgumentParser, name: str) -> None:
@@ -53,6 +54,20 @@ def _register_command_args(p: argparse.ArgumentParser, name: str) -> None:
     if name in ("backup", "restore"):
         p.add_argument("--out", default="data/ocientai-backup.db")
         p.add_argument("--from", dest="source", default="data/ocientai-backup.db")
+    if name in ("tenant-create", "onboard"):
+        p.add_argument("tenant_id")
+        p.add_argument("--daily-questions", type=int, default=0)
+        p.add_argument("--rate-per-minute", type=int, default=600)
+    if name == "onboard":
+        p.add_argument("--golden", default=None,
+                       help="JSONL file: question, gold_sql, expect")
+    if name == "accuracy":
+        p.add_argument("--tenant", default="default")
+        p.add_argument("--run", action="store_true")
+    if name == "loadtest":
+        p.add_argument("--users", type=int, default=50)
+        p.add_argument("--questions-per-user", type=int, default=4)
+        p.add_argument("--tenant", default="default")
     if name == "schedule":
         p.add_argument("--run-due", action="store_true",
                        help="run jobs due now (for system cron) instead of listing")
@@ -220,7 +235,37 @@ def _cmd_mcp(app: App, args: argparse.Namespace, config: AppConfig) -> None:
     serve_stdio(app)
 
 
+def _cmd_tenant(app, args, config):
+    budgets = {"daily_questions": args.daily_questions,
+               "rate_per_minute": args.rate_per_minute}
+    if args.command == "tenant-create":
+        _print_json(app.tenants.create(args.tenant_id, budgets))
+    else:
+        golden = None
+        if args.golden:
+            golden = [json.loads(l) for l in open(args.golden) if l.strip()]
+        _print_json(app.onboard(args.tenant_id, budgets, golden),
+                    default_str=True)
+
+
+def _cmd_accuracy(app, args, config):
+    _print_json(app.tenant_view(args.tenant).accuracy(run=args.run),
+                default_str=True)
+
+
+def _cmd_loadtest(app, args, config):
+    from ocientai.services.loadtest import run_loadtest
+    _print_json(run_loadtest(app, users=args.users,
+                             questions_per_user=args.questions_per_user,
+                             tenant_id=args.tenant), default_str=True)
+
+
 _APP_HANDLERS: dict[str, Callable[[App, argparse.Namespace, AppConfig], None]] = {
+    "tenant-create": _cmd_tenant,
+    "onboard": _cmd_tenant,
+    "tenants": lambda app, args, config: _print_json(app.tenants.list()),
+    "accuracy": _cmd_accuracy,
+    "loadtest": _cmd_loadtest,
     "bench": _cmd_bench,
     "backup": lambda app, args, config: _print_json(app.store.backup(args.out)),
     "restore": lambda app, args, config: _print_json(app.store.restore(args.source)),

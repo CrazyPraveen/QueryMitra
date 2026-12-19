@@ -54,9 +54,10 @@ def cron_matches(expr: str, when: datetime) -> bool:
 
 
 class Scheduler:
-    def __init__(self, store=None):
+    def __init__(self, store=None, lock=None):
         self.jobs: dict[str, tuple[str, object]] = {}
         self.store = store
+        self.lock = lock  # distcache scheduler lock (memory/Redis)
         self._last_fired: dict[str, str] = {}
         self._stop = threading.Event()
         self._thread = None
@@ -73,6 +74,12 @@ class Scheduler:
             if self._last_fired.get(name) == stamp or not cron_matches(expr, now):
                 continue
             self._last_fired[name] = stamp
+            handle = self.lock.acquire(f"scheduler:{name}",
+                                       ttl_seconds=3600) if self.lock else None
+            if self.lock and handle is None:
+                results.append({"job": name, "ok": True,
+                                "result": "skipped: lock held by another replica"})
+                continue
             try:
                 outcome = fn()
                 results.append({"job": name, "ok": True, "result": outcome})
@@ -83,6 +90,9 @@ class Scheduler:
                 results.append({"job": name, "ok": False, "error": str(exc)})
                 if self.store:
                     self.store.log_run(f"schedule:{name}", "error", str(exc)[:500])
+            finally:
+                if handle is not None:
+                    handle.release()
         return results
 
     def start(self, tick_seconds: float = 20.0):
@@ -148,7 +158,9 @@ def retrain_check(app) -> dict:
 def build_scheduler(app) -> Scheduler:
     """Wire config [automation] schedules to jobs. Empty schedule = disabled."""
     settings = getattr(app.config, "automation", None) or {}
-    scheduler = Scheduler(store=app.store)
+    from ocientai.services.distcache import make_scheduler_lock
+    scheduler = Scheduler(store=app.store,
+                          lock=make_scheduler_lock(app.config))
 
     def run_all():
         result = app.run("all")
