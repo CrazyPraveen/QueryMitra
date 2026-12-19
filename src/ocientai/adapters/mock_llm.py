@@ -10,6 +10,7 @@ schema is in the prompt, and returns CLARIFY instead of guessing when
 the question does not match a shape it understands.
 """
 import re
+import unicodedata
 
 from ocientai.domain.models import ChartSpec, Intent, SqlResult
 
@@ -63,7 +64,8 @@ class MockLlmProvider:
     """Rule-based demo provider (labelled mock everywhere it surfaces)."""
 
     def generate_sql(self, system_prompt: str, user_prompt: str) -> SqlResult:
-        question = user_prompt.rsplit("QUESTION:", 1)[-1].strip()
+        question = re.sub(r"\s+", " ", unicodedata.normalize(
+            "NFKC", user_prompt.rsplit("QUESTION:", 1)[-1])).strip()
         q = " " + question.lower().strip(" ?.!,") + " "
         q = q.replace("order items", "order_items").replace("order item", "order_items")
         q = re.sub(r"[,;:()]", " ", q)
@@ -411,7 +413,9 @@ class MockLlmProvider:
                 "Repeat customers via HAVING subquery.", 0.94)
 
         # --- monthly windows / share ---
-        monthly = "monthly" in q or "by month" in q
+        monthly = ("monthly" in q or "by month" in q
+                   or "month over month" in q or "month-over-month" in q
+                   or " mom " in q)
         if monthly and "growth" in q:
             return self._ok(intent,
                 "WITH m AS (SELECT substr(order_ts,1,7) AS period, "

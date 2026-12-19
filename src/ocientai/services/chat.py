@@ -92,6 +92,7 @@ class ChatEngine:
     def _stage_prepare(self, ctx: _AskContext) -> dict | None:
         """Normalise, resolve follow-ups, sensitive/catalog/scope guards."""
         cfg = self.config
+        ctx.question = entity_link.normalise_whitespace(ctx.question)
         if cfg.ai_flag("multilingual", True):
             ctx.question, ctx.language = entity_link.normalise_question(ctx.question)
         if ctx.session_id and cfg.ai_flag("conversation_memory", True):
