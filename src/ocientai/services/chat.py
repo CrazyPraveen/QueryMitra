@@ -1,11 +1,13 @@
 """Chat engine: intent router -> retrieval -> generation -> guardrails -> execution."""
 import re
 import time
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
 from ocientai.adapters.llm_common import SYSTEM_PROMPT
 from ocientai.config import AppConfig
-from ocientai.domain.models import Intent
+from ocientai.domain.catalog import Catalog
+from ocientai.domain.models import Intent, SqlResult
 from ocientai.core.logging_setup import get_logger
 from ocientai.services import (audit, critic, entity_link, future, guardrails, insights,
                                   metrics as metric_svc, planner, retrieval, router,
@@ -29,25 +31,73 @@ def route_intent(question: str) -> Intent:
     return Intent.ANSWER
 
 
+@dataclass
+class _AskContext:
+    """Mutable state threaded through the ``ask`` pipeline stages."""
+    question: str
+    session_id: str = ""
+    role: str = "analyst"
+    started: float = field(default_factory=time.time)
+    language: str = "en"
+    followup: bool = False
+    catalog: Catalog | None = None
+    glossary: list[Any] = field(default_factory=list)
+    catalog_version: Any = None
+    scope: dict[str, Any] = field(
+        default_factory=lambda: {"scope": "in_scope", "score": 1.0,
+                                 "reason": "scope guard off"})
+    cache_key: str = ""
+    intent: Intent = Intent.ANSWER
+    tables: list[Any] = field(default_factory=list)
+    grounded: list[dict[str, Any]] = field(default_factory=list)
+    entities: list[dict[str, Any]] = field(default_factory=list)
+    matched_metrics: list[dict[str, Any]] = field(default_factory=list)
+    plan: Any = None
+    examples: list[dict[str, Any]] = field(default_factory=list)
+    prompt: str = ""
+    token_usage: Any = None
+    result: SqlResult | None = None
+    verdict: dict[str, Any] = field(
+        default_factory=lambda: {"ok": True, "issues": [], "warnings": []})
+    calibrated: dict[str, Any] = field(default_factory=dict)
+    degraded: str = ""
+    escalated: bool = False
+    warnings: list[str] = field(default_factory=list)
+    columns: list[str] = field(default_factory=list)
+    rows: list[Any] = field(default_factory=list)
+    live: bool = False
+
+
 class ChatEngine:
-    def __init__(self, adapter, store, llm, config: AppConfig, embedder=None,
-                 escalation_llm=None):
+    def __init__(self, adapter: Any, store: Any, llm: Any, config: AppConfig,
+                 embedder: Any = None, escalation_llm: Any = None) -> None:
         self.adapter, self.store, self.llm, self.config = adapter, store, llm, config
         self.embedder = embedder
         self.escalation_llm = escalation_llm
 
     def ask(self, question: str, session_id: str = "", role: str | None = None) -> dict:
-        started = time.time()
+        ctx = _AskContext(
+            question=question, session_id=session_id,
+            role=role or str(self.config.ai_flag("default_role", "analyst")))
+        for stage in (self._stage_prepare, self._stage_cache,
+                      self._stage_metadata, self._stage_retrieve,
+                      self._stage_prompt, self._stage_generate,
+                      self._stage_execute):
+            early = stage(ctx)
+            if early is not None:
+                return early
+        return self._stage_present(ctx)
+
+    # --- pipeline stages (each returns an early-exit dict or None) ---
+    def _stage_prepare(self, ctx: _AskContext) -> dict | None:
+        """Normalise, resolve follow-ups, sensitive/catalog/scope guards."""
         cfg = self.config
-        role = role or str(cfg.ai_flag("default_role", "analyst"))
-        language = "en"
         if cfg.ai_flag("multilingual", True):
-            question, language = entity_link.normalise_question(question)
-        followup = False
-        if session_id and cfg.ai_flag("conversation_memory", True):
-            question, followup = planner.resolve_followup(
-                question, self.store.conversation(session_id, limit=1))
-        sensitive = audit.detect_sensitive_literals(question)
+            ctx.question, ctx.language = entity_link.normalise_question(ctx.question)
+        if ctx.session_id and cfg.ai_flag("conversation_memory", True):
+            ctx.question, ctx.followup = planner.resolve_followup(
+                ctx.question, self.store.conversation(ctx.session_id, limit=1))
+        sensitive = audit.detect_sensitive_literals(ctx.question)
         if sensitive["found"]:
             return self._finish(
                 sensitive["redacted_question"], Intent.CLARIFY, None,
@@ -55,298 +105,353 @@ class ChatEngine:
                 + ") in your question and did not run anything. "
                 "Never paste passwords, keys or card numbers into chat; "
                 "rotate that secret if it was real.",
-                [], [], None, [], started, scope="out_of_scope",
-                outcome="blocked_sensitive", session_id=session_id, live=False)
-        catalog = self.store.load_catalog()
-        if catalog is None:
-            return self._finish(question, Intent.CLARIFY, None,
+                [], [], None, [], ctx.started, scope="out_of_scope",
+                outcome="blocked_sensitive", session_id=ctx.session_id, live=False)
+        ctx.catalog = self.store.load_catalog()
+        if ctx.catalog is None:
+            return self._finish(ctx.question, Intent.CLARIFY, None,
                                 "No database catalog yet — run Run All first.",
-                                [], [], None, [], started, scope="ambiguous",
-                                outcome="clarify", session_id=session_id)
-        glossary = self.store.load_glossary()
-        catalog_version = self.store.catalog_version()
+                                [], [], None, [], ctx.started, scope="ambiguous",
+                                outcome="clarify", session_id=ctx.session_id)
+        ctx.glossary = self.store.load_glossary()
+        ctx.catalog_version = self.store.catalog_version()
         # SCOPE GUARD: before cache, LLM or any DB query. Greetings and
         # out-of-scope questions (weather, news, general knowledge, unrelated
         # coding) get a polite redirect and never touch the database.
-        scope = {"scope": "in_scope", "score": 1.0, "reason": "scope guard off"}
-        if cfg.scope_flag("enabled", True) and not followup:
-            scope = scope_svc.classify(
-                question, catalog, glossary, self.store.load_metrics(),
+        if cfg.scope_flag("enabled", True) and not ctx.followup:
+            ctx.scope = scope_svc.classify(
+                ctx.question, ctx.catalog, ctx.glossary, self.store.load_metrics(),
                 threshold=float(cfg.scope_flag("relevance_threshold", 0.2)))
-            if scope["scope"] != "in_scope":
+            if ctx.scope["scope"] != "in_scope":
                 outcome = {"greeting": "greeting", "out_of_scope": "out_of_scope",
-                           "ambiguous": "ambiguous"}[scope["scope"]]
+                           "ambiguous": "ambiguous"}[ctx.scope["scope"]]
                 return self._finish(
-                    question, Intent.CLARIFY, None, scope["answer"], [], [], None,
-                    [], started, scope=scope["scope"], outcome=outcome,
-                    scope_score=scope["score"], scope_reason=scope["reason"],
-                    session_id=session_id, catalog_version=catalog_version,
+                    ctx.question, Intent.CLARIFY, None, ctx.scope["answer"], [], [],
+                    None, [], ctx.started, scope=ctx.scope["scope"], outcome=outcome,
+                    scope_score=ctx.scope["score"], scope_reason=ctx.scope["reason"],
+                    session_id=ctx.session_id, catalog_version=ctx.catalog_version,
                     live=False, cached=False)
-        cache_key = router.cache_key(question, getattr(self.adapter, "name", ""),
-                                     role, catalog_version)
+        return None
+
+    def _stage_cache(self, ctx: _AskContext) -> dict | None:
+        cfg = self.config
+        ctx.cache_key = router.cache_key(ctx.question,
+                                         getattr(self.adapter, "name", ""),
+                                         ctx.role, ctx.catalog_version)
         ttl = int(cfg.ai_flag("cache_ttl_seconds", 3600))
-        if cfg.ai_flag("semantic_cache", True) and ttl > 0 and not followup:
-            cached = self.store.cache_get(cache_key, ttl)
+        if cfg.ai_flag("semantic_cache", True) and ttl > 0 and not ctx.followup:
+            cached = self.store.cache_get(ctx.cache_key, ttl)
             if cached:
                 out = {**cached, "cached": True, "live": False,
-                       "catalog_version": catalog_version,
-                       "latency_ms": round((time.time() - started) * 1000)}
-                self._log(question, out, started, session_id, catalog_version,
-                          outcome="cached")
+                       "catalog_version": ctx.catalog_version,
+                       "latency_ms": round((time.time() - ctx.started) * 1000)}
+                self._log(ctx.question, out, ctx.started, ctx.session_id,
+                          ctx.catalog_version, outcome="cached")
                 return out
-        intent = route_intent(question)
-        if intent is Intent.METADATA:
+        return None
+
+    def _stage_metadata(self, ctx: _AskContext) -> dict | None:
+        ctx.intent = route_intent(ctx.question)
+        if ctx.intent is Intent.METADATA:
+            assert ctx.catalog is not None
             answer = "Tables: " + ", ".join(
-                f"{t.name} ({len(t.columns)} columns)" for t in catalog.tables)
-            return self._finish(question, intent, None, answer, [], [], None, [], started,
-                                scope="in_scope", outcome="answered",
-                                session_id=session_id,
-                                catalog_version=catalog_version, live=False)
-        tables = retrieval.link_schema(question, catalog, glossary, self.config.top_k_tables,
-                                       embedder=self.embedder)
-        grounded = retrieval.ground_values(question, tables)
-        entities = []
+                f"{t.name} ({len(t.columns)} columns)" for t in ctx.catalog.tables)
+            return self._finish(ctx.question, ctx.intent, None, answer, [], [], None,
+                                [], ctx.started, scope="in_scope", outcome="answered",
+                                session_id=ctx.session_id,
+                                catalog_version=ctx.catalog_version, live=False)
+        return None
+
+    def _stage_retrieve(self, ctx: _AskContext) -> dict | None:
+        cfg = self.config
+        ctx.tables = retrieval.link_schema(ctx.question, ctx.catalog, ctx.glossary,
+                                           self.config.top_k_tables,
+                                           embedder=self.embedder)
+        ctx.grounded = retrieval.ground_values(ctx.question, ctx.tables)
         if cfg.ai_flag("entity_linking", True):
-            entities = entity_link.link_entities(question, tables, glossary)
-            known = {(g["table"], g["column"], g["value"]) for g in grounded}
-            grounded += [e for e in entities if e["table"]
-                         and (e["table"], e["column"], e["value"]) not in known]
-        matched_metrics = metric_svc.match_metrics(question, self.store.load_metrics()) \
+            ctx.entities = entity_link.link_entities(ctx.question, ctx.tables,
+                                                     ctx.glossary)
+            known = {(g["table"], g["column"], g["value"]) for g in ctx.grounded}
+            ctx.grounded += [e for e in ctx.entities if e["table"]
+                             and (e["table"], e["column"], e["value"]) not in known]
+        ctx.matched_metrics = metric_svc.match_metrics(
+            ctx.question, self.store.load_metrics()) \
             if cfg.ai_flag("metrics", True) else []
-        plan = planner.plan_question(question, tables, matched_metrics) \
+        ctx.plan = planner.plan_question(ctx.question, ctx.tables,
+                                         ctx.matched_metrics) \
             if cfg.ai_flag("planner", True) else None
-        examples = retrieval.retrieve_examples(question, self.store.examples(),
-                                               self.config.top_k_examples,
-                                               embedder=self.embedder)
+        ctx.examples = retrieval.retrieve_examples(ctx.question, self.store.examples(),
+                                                   self.config.top_k_examples,
+                                                   embedder=self.embedder)
         if cfg.scope_flag("log_questions", True):
-            seen = {e["question"].lower() for e in examples}
+            seen = {e["question"].lower() for e in ctx.examples}
             for past in self.store.similar_questions(
-                    question, int(cfg.scope_flag("similar_questions", 3))):
+                    ctx.question, int(cfg.scope_flag("similar_questions", 3))):
                 if past["question"].lower() not in seen:
-                    examples.append({"question": past["question"], "sql": past["sql"],
-                                     "source": "question_log", "table": ""})
+                    ctx.examples.append({"question": past["question"],
+                                         "sql": past["sql"],
+                                         "source": "question_log", "table": ""})
+        return None
+
+    def _stage_prompt(self, ctx: _AskContext) -> dict | None:
+        cfg = self.config
+        examples_text = "\n\n".join(
+            f"EXAMPLE Q: {e['question']}\nEXAMPLE SQL: {e['sql']}"
+            for e in ctx.examples)
         sections = {
-            "schema": "SCHEMA:\n" + retrieval.schema_prompt(tables, catalog, glossary),
+            "schema": "SCHEMA:\n" + retrieval.schema_prompt(
+                ctx.tables, ctx.catalog, ctx.glossary),
             "glossary": ("GROUNDED VALUES: " + "; ".join(
-                f"{g['table']}.{g['column']} = '{g['value']}'" for g in grounded))
-                if grounded else "",
-            "metrics": metric_svc.metric_prompt(matched_metrics),
-            "examples": future.wrap_untrusted("examples", "\n\n".join(
-                f"EXAMPLE Q: {e['question']}\nEXAMPLE SQL: {e['sql']}"
-                for e in examples)) if cfg.future_flag("injection_defence", True)
-                else "\n\n".join(
-                f"EXAMPLE Q: {e['question']}\nEXAMPLE SQL: {e['sql']}"
-                for e in examples),
-            "history": planner.plan_prompt(plan) if plan else "",
-            "question": f"INTENT: {intent.value}\n"
+                f"{g['table']}.{g['column']} = '{g['value']}'"
+                for g in ctx.grounded)) if ctx.grounded else "",
+            "metrics": metric_svc.metric_prompt(ctx.matched_metrics),
+            "examples": future.wrap_untrusted("examples", examples_text)
+                if cfg.future_flag("injection_defence", True) else examples_text,
+            "history": planner.plan_prompt(ctx.plan) if ctx.plan else "",
+            "question": f"INTENT: {ctx.intent.value}\n"
                         f"DIALECT: {getattr(self.adapter, 'dialect', 'ansi')}\n"
-                        f"QUESTION: {question}",
+                        f"QUESTION: {ctx.question}",
         }
-        prompt, token_usage = tokens.TokenBudget(cfg).assemble(sections)
-        result, error = self._generate_with_correction(prompt)
-        degraded = ""
+        ctx.prompt, ctx.token_usage = tokens.TokenBudget(cfg).assemble(sections)
+        return None
+
+    def _stage_generate(self, ctx: _AskContext) -> dict | None:
+        """Generate + critic/AST/calibration/abstain/escalate/access checks."""
+        cfg = self.config
+        result, error = self._generate_with_correction(ctx.prompt)
         if result is None and cfg.future_flag("offline_mode", True):
-            template = future.offline_template_sql(question, catalog)
+            template = future.offline_template_sql(ctx.question, ctx.catalog)
             if template:
-                from ocientai.domain.models import SqlResult
                 result = SqlResult(intent=Intent(template["intent"]),
                                    sql=template["sql"],
                                    explanation="Offline template answer "
                                                "(LLM unreachable).",
                                    confidence=0.6)
-                degraded = "llm_unreachable_template"
+                ctx.degraded = "llm_unreachable_template"
         if result is None:
-            return self._finish(question, Intent.CLARIFY, None,
+            return self._finish(ctx.question, Intent.CLARIFY, None,
                                 f"I could not generate a valid query ({error}). "
-                                "Try rephrasing or naming the table.", [], [], None, [],
-                                started, scope="in_scope", outcome="error",
-                                session_id=session_id,
-                                catalog_version=catalog_version, live=False)
-        result, verdict = self._critic_round(result, question, catalog,
-                                             matched_metrics, prompt)
+                                "Try rephrasing or naming the table.", [], [], None,
+                                [], ctx.started, scope="in_scope", outcome="error",
+                                session_id=ctx.session_id,
+                                catalog_version=ctx.catalog_version, live=False)
+        result, ctx.verdict = self._critic_round(result, ctx.question, ctx.catalog,
+                                                 ctx.matched_metrics, ctx.prompt)
         if cfg.future_flag("ast_verification", True) and result.sql:
-            ast = future.verify_ast(result.sql, catalog, matched_metrics)
-            verdict = {"ok": verdict["ok"] and ast["ok"],
-                       "issues": verdict["issues"] + ast["issues"],
-                       "warnings": verdict["warnings"] + ast["warnings"],
-                       "ast": ast}
-        calibrated = future.calibrated_confidence(
-            result.confidence, critic_ok=verdict["ok"],
-            critic_issues=len(verdict["issues"]),
-            scope_score=scope.get("score", 1.0), grounded=len(grounded))
+            ast = future.verify_ast(result.sql, ctx.catalog, ctx.matched_metrics)
+            ctx.verdict = {"ok": ctx.verdict["ok"] and ast["ok"],
+                           "issues": ctx.verdict["issues"] + ast["issues"],
+                           "warnings": ctx.verdict["warnings"] + ast["warnings"],
+                           "ast": ast}
+        ctx.calibrated = future.calibrated_confidence(
+            result.confidence, critic_ok=ctx.verdict["ok"],
+            critic_issues=len(ctx.verdict["issues"]),
+            scope_score=ctx.scope.get("score", 1.0), grounded=len(ctx.grounded))
         if cfg.future_flag("calibrated_confidence", True) and future.should_abstain(
-                calibrated["score"],
+                ctx.calibrated["score"],
                 float(cfg.future_flag("abstain_threshold", 0.35))) \
                 and result.intent is not Intent.SQL_ONLY:
             return self._finish(
-                question, Intent.CLARIFY, result.sql,
+                ctx.question, Intent.CLARIFY, result.sql,
                 "I'm not confident enough in that query to run it "
-                f"(calibrated confidence {calibrated['score']:.2f}). "
+                f"(calibrated confidence {ctx.calibrated['score']:.2f}). "
                 "Please clarify the table, metric or time range.",
-                [], [], None, verdict["warnings"], started, scope="in_scope",
-                outcome="abstained", session_id=session_id,
-                catalog_version=catalog_version, live=False,
-                confidence=result.confidence, calibrated_confidence=calibrated,
+                [], [], None, ctx.verdict["warnings"], ctx.started, scope="in_scope",
+                outcome="abstained", session_id=ctx.session_id,
+                catalog_version=ctx.catalog_version, live=False,
+                confidence=result.confidence,
+                calibrated_confidence=ctx.calibrated,
                 provenance=future.provenance(
-                    result.sql, catalog, model=cfg.llm.model,
+                    result.sql, ctx.catalog, model=cfg.llm.model,
                     provider=cfg.llm.provider,
-                    catalog_version=catalog_version,
+                    catalog_version=ctx.catalog_version,
                     adapter=getattr(self.adapter, "name", "")))
-        escalated = False
-        if self.escalation_llm is not None and router.should_escalate(
-                result.confidence, verdict["ok"], cfg):
-            try:
-                bigger = self.escalation_llm.generate_sql(SYSTEM_PROMPT, prompt)
-                bigger = self._with_sql(bigger, guardrails.validate_sql(bigger.sql))
-                if bigger.confidence >= result.confidence:
-                    result, escalated = bigger, True
-                    verdict = critic.verify_sql(result.sql, question, catalog,
-                                                matched_metrics)
-            except Exception:
-                pass
-        if intent is not Intent.ANSWER:
-            result = self._with_intent(result, intent)
-        warnings = guardrails.ocient_warnings(result.sql or "", catalog) + verdict["warnings"]
+        result = self._maybe_escalate(ctx, result)
+        if ctx.intent is not Intent.ANSWER:
+            result = self._with_intent(result, ctx.intent)
+        ctx.result = result
+        ctx.warnings = guardrails.ocient_warnings(result.sql or "", ctx.catalog) \
+            + ctx.verdict["warnings"]
         if cfg.future_flag("fairness_check", True):
-            warnings += future.fairness_warnings(result.sql or "", question)
-        access = audit.column_access_check(result.sql or "", role, cfg)
+            ctx.warnings += future.fairness_warnings(result.sql or "", ctx.question)
+        access = audit.column_access_check(result.sql or "", ctx.role, cfg)
         if not access["ok"] and result.intent is not Intent.SQL_ONLY:
             return self._finish(
-                question, Intent.CLARIFY, result.sql,
-                "Blocked by column access policy for role '" + role + "': "
+                ctx.question, Intent.CLARIFY, result.sql,
+                "Blocked by column access policy for role '" + ctx.role + "': "
                 + ", ".join(access["blocked"]),
-                [], [], None, warnings, started, scope="in_scope",
-                outcome="blocked_column_access", session_id=session_id,
-                catalog_version=catalog_version, live=False,
+                [], [], None, ctx.warnings, ctx.started, scope="in_scope",
+                outcome="blocked_column_access", session_id=ctx.session_id,
+                catalog_version=ctx.catalog_version, live=False,
                 confidence=result.confidence)
-        columns, rows = [], []
-        live = False
-        if result.sql and result.intent is not Intent.SQL_ONLY:
-            guard = guardrails.huge_table_guard(result.sql, catalog, cfg)
-            warnings += guard["warnings"]
-            if not guard["ok"]:
-                return self._finish(
-                    question, Intent.CLARIFY, result.sql,
-                    "I didn't run that query: " + " ".join(guard["issues"]),
-                    [], [], None, warnings, started, scope="in_scope",
-                    outcome="blocked_guard", session_id=session_id,
-                    catalog_version=catalog_version, live=False,
-                    explanation=result.explanation, confidence=result.confidence)
-            gate = guardrails.explain_gate(self.adapter, result.sql, cfg)
-            warnings += gate["warnings"]
+        return None
+
+    def _maybe_escalate(self, ctx: _AskContext, result: SqlResult) -> SqlResult:
+        if self.escalation_llm is not None and router.should_escalate(
+                result.confidence, ctx.verdict["ok"], self.config):
+            bigger = None
+            try:
+                bigger = self.escalation_llm.generate_sql(SYSTEM_PROMPT, ctx.prompt)
+                bigger = self._with_sql(bigger, guardrails.validate_sql(bigger.sql))
+                if bigger.confidence >= result.confidence:
+                    result, ctx.escalated = bigger, True
+                    ctx.verdict = critic.verify_sql(result.sql, ctx.question,
+                                                    ctx.catalog, ctx.matched_metrics)
+            except Exception as exc:
+                log.warning("escalation failed: %s", exc)
+        return result
+
+    def _stage_execute(self, ctx: _AskContext) -> dict | None:
+        """Huge-table / cost guards, then read-only execution."""
+        cfg = self.config
+        result = ctx.result
+        assert result is not None
+        if not (result.sql and result.intent is not Intent.SQL_ONLY):
+            return None
+        for guard_fn, outcome in ((guardrails.huge_table_guard, "blocked_guard"),
+                                  (guardrails.explain_gate, "blocked_cost")):
+            if guard_fn is guardrails.huge_table_guard:
+                gate = guard_fn(result.sql, ctx.catalog, cfg)
+            else:
+                gate = guard_fn(self.adapter, result.sql, cfg)
+            ctx.warnings += gate["warnings"]
             if not gate["ok"]:
                 return self._finish(
-                    question, Intent.CLARIFY, result.sql,
+                    ctx.question, Intent.CLARIFY, result.sql,
                     "I didn't run that query: " + " ".join(gate["issues"]),
-                    [], [], None, warnings, started, scope="in_scope",
-                    outcome="blocked_cost", session_id=session_id,
-                    catalog_version=catalog_version, live=False,
+                    [], [], None, ctx.warnings, ctx.started, scope="in_scope",
+                    outcome=outcome, session_id=ctx.session_id,
+                    catalog_version=ctx.catalog_version, live=False,
                     explanation=result.explanation, confidence=result.confidence)
-            sql = guardrails.apply_limit(result.sql, self.config.row_limit,
-                                        getattr(self.adapter, 'dialect', 'ansi'))
-            live = True  # executed against the live DB at ask time
-            try:
-                columns, rows = self.adapter.execute_readonly(
-                    sql, self.config.row_limit, self.config.query_timeout_seconds)
-            except Exception as exc:  # one execution-feedback correction round
-                corrected = self.llm.generate_sql(
-                    SYSTEM_PROMPT, prompt + f"\nEXECUTION ERROR: {exc}\nReturn corrected JSON only.")
-                sql = guardrails.apply_limit(guardrails.validate_sql(corrected.sql),
-                                             self.config.row_limit,
-                                             getattr(self.adapter, 'dialect', 'ansi'))
-                columns, rows = self.adapter.execute_readonly(
-                    sql, self.config.row_limit, self.config.query_timeout_seconds)
-                result = corrected
-        answer = self._answer(result, columns, rows)
-        rows = [list(r) for r in rows]
-        masked = []
+        sql = guardrails.apply_limit(result.sql, self.config.row_limit,
+                                     getattr(self.adapter, 'dialect', 'ansi'))
+        ctx.live = True  # executed against the live DB at ask time
+        try:
+            ctx.columns, ctx.rows = self.adapter.execute_readonly(
+                sql, self.config.row_limit, self.config.query_timeout_seconds)
+        except Exception as exc:  # one execution-feedback correction round
+            corrected = self.llm.generate_sql(
+                SYSTEM_PROMPT,
+                ctx.prompt + f"\nEXECUTION ERROR: {exc}\nReturn corrected JSON only.")
+            sql = guardrails.apply_limit(guardrails.validate_sql(corrected.sql),
+                                         self.config.row_limit,
+                                         getattr(self.adapter, 'dialect', 'ansi'))
+            ctx.columns, ctx.rows = self.adapter.execute_readonly(
+                sql, self.config.row_limit, self.config.query_timeout_seconds)
+            ctx.result = corrected
+        return None
+
+    def _stage_present(self, ctx: _AskContext) -> dict:
+        """Answer text, masking, chart/forecast/insights, finish + persist."""
+        cfg = self.config
+        result = ctx.result
+        assert result is not None
+        columns, warnings = ctx.columns, ctx.warnings
+        answer = self._answer(result, columns, ctx.rows)
+        rows = [list(r) for r in ctx.rows]
+        masked: list[str] = []
         if cfg.ai_flag("privacy_masking", True):
-            rows, masked = critic.mask_rows(columns, rows, role, catalog)
+            rows, masked = critic.mask_rows(columns, rows, ctx.role, ctx.catalog)
             if masked:
-                warnings.append(f"PII masked for role '{role}': {', '.join(masked)}")
-        chart = asdict(result.chart) if result.chart else None
-        if cfg.ai_flag("chart_recommender", True):
-            chart = insights.recommend_chart(columns, rows, result.intent.value,
-                                             question) or chart
-        chart = chart or self._auto_chart(result, columns, rows)
-        if chart and chart.get("chart_type") == "bar" and columns and any(
-                w in columns[0].lower() for w in ("date", "ts", "time", "month", "day", "year")):
-            chart["chart_type"] = "line"
+                warnings.append(
+                    f"PII masked for role '{ctx.role}': {', '.join(masked)}")
+        chart = self._chart_for(ctx, result, columns, rows)
         if cfg.future_flag("differential_privacy", False):
             rows, dp_notes = future.apply_dp(
                 columns, rows, float(cfg.future_flag("dp_epsilon", 1.0)),
                 int(cfg.future_flag("dp_min_cell", 5)))
             warnings += dp_notes
-        forecast = {}
-        if cfg.future_flag("forecast", True) and len(columns) >= 2 and len(rows) >= 4:
-            labels = [r[0] for r in rows]
-            values = [r[1] for r in rows if isinstance(r[1], (int, float))]
-            if len(values) == len(rows):
-                forecast = {"forecast": future.forecast_series(labels, values),
-                            "period_comparison": future.period_comparison(values),
-                            "anomalies": future.anomaly_explanation(labels, values)}
-        narration = insights.narrate(columns, rows, result.intent.value) \
-            if cfg.ai_flag("insights", True) else {"insights": [], "followups": []}
-        output_check = audit.verify_narration_numbers(
-            [answer] + narration["insights"], rows)
-        if not output_check["ok"]:
-            narration = {"insights": [], "followups": narration["followups"]}
-            warnings.append("output guardrail removed narration with numbers "
-                            "not present in result rows: "
-                            + ", ".join(map(str, output_check["invented_numbers"])))
+        forecast = self._forecast_for(columns, rows)
+        narration, output_check = self._narration_for(ctx, result, answer,
+                                                      columns, rows)
         threshold = float(cfg.ai_flag("confidence_threshold", 0.55))
         queued = None
         if cfg.ai_flag("active_learning", True) and result.confidence < threshold:
             queued = self.store.queue_active_learning(
-                question, result.sql, result.confidence,
-                "low confidence" + ("" if verdict["ok"] else "; critic: "
-                                    + "; ".join(verdict["issues"])))
-        out = self._finish(question, result.intent, result.sql, answer, columns,
-                           rows, chart, warnings, started,
-                           explanation=result.explanation,
-                           confidence=result.confidence,
-                           assumptions=result.assumptions,
-                           insights=narration["insights"],
-                           followups=narration["followups"],
-                           plan=plan, critic=verdict, entities=entities,
-                           metrics=[m["name"] for m in matched_metrics],
-                           language=language, followup=followup,
-                           escalated=escalated, active_learning_id=queued,
-                           masked_columns=masked, token_usage=token_usage,
-                           scope='in_scope', outcome='answered',
-                           scope_score=scope.get('score'),
-                           session_id=session_id,
-                           catalog_version=catalog_version,
-                           live=live, cached=False,
-                           calibrated_confidence=calibrated,
-                           forecast=forecast, degraded=degraded,
-                           output_guardrail=output_check,
-                           canary=future.canary_resolve(cfg, session_id),
-                           provenance=future.provenance(
-                               result.sql, catalog, model=cfg.llm.model,
-                               provider=cfg.llm.provider,
-                               catalog_version=catalog_version,
-                               row_count=len(rows), columns=columns,
-                               adapter=getattr(self.adapter, "name", ""))
-                           if cfg.future_flag("provenance", True) else None,
-                           cost=future.cost_accounting(
-                               latency_ms=round((time.time() - started) * 1000),
-                               tokens=token_usage.get("total", 0)
-                               if isinstance(token_usage, dict) else 0,
-                               rows=len(rows), model=cfg.llm.model,
-                               budget={"max_tokens": cfg.future_flag("budget_max_tokens", 0),
-                                       "max_co2_grams": cfg.future_flag("budget_max_co2_grams", 0),
-                                       "max_latency_ms": cfg.future_flag("budget_max_latency_ms", 0)})
-                           if cfg.future_flag("cost_accounting", True) else None)
-        if session_id and cfg.ai_flag("conversation_memory", True):
-            self.store.add_turn(session_id, question, result.sql, answer)
+                ctx.question, result.sql, result.confidence,
+                "low confidence" + ("" if ctx.verdict["ok"] else "; critic: "
+                                    + "; ".join(ctx.verdict["issues"])))
+        out = self._finish(
+            ctx.question, result.intent, result.sql, answer, columns, rows, chart,
+            warnings, ctx.started, explanation=result.explanation,
+            confidence=result.confidence, assumptions=result.assumptions,
+            insights=narration["insights"], followups=narration["followups"],
+            plan=ctx.plan, critic=ctx.verdict, entities=ctx.entities,
+            metrics=[m["name"] for m in ctx.matched_metrics],
+            language=ctx.language, followup=ctx.followup, escalated=ctx.escalated,
+            active_learning_id=queued, masked_columns=masked,
+            token_usage=ctx.token_usage, scope='in_scope', outcome='answered',
+            scope_score=ctx.scope.get('score'), session_id=ctx.session_id,
+            catalog_version=ctx.catalog_version, live=ctx.live, cached=False,
+            calibrated_confidence=ctx.calibrated, forecast=forecast,
+            degraded=ctx.degraded, output_guardrail=output_check,
+            canary=future.canary_resolve(cfg, ctx.session_id),
+            provenance=future.provenance(
+                result.sql, ctx.catalog, model=cfg.llm.model,
+                provider=cfg.llm.provider, catalog_version=ctx.catalog_version,
+                row_count=len(rows), columns=columns,
+                adapter=getattr(self.adapter, "name", ""))
+            if cfg.future_flag("provenance", True) else None,
+            cost=future.cost_accounting(
+                latency_ms=round((time.time() - ctx.started) * 1000),
+                tokens=ctx.token_usage.get("total", 0)
+                if isinstance(ctx.token_usage, dict) else 0,
+                rows=len(rows), model=cfg.llm.model,
+                budget={"max_tokens": cfg.future_flag("budget_max_tokens", 0),
+                        "max_co2_grams": cfg.future_flag("budget_max_co2_grams", 0),
+                        "max_latency_ms": cfg.future_flag("budget_max_latency_ms", 0)})
+            if cfg.future_flag("cost_accounting", True) else None)
+        if ctx.session_id and cfg.ai_flag("conversation_memory", True):
+            self.store.add_turn(ctx.session_id, ctx.question, result.sql, answer)
         if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:
-            self.store.cache_put(cache_key, question, out)
+            self.store.cache_put(ctx.cache_key, ctx.question, out)
         return out
+
+    def _chart_for(self, ctx: _AskContext, result: SqlResult,
+                   columns: list[str], rows: list[Any]) -> dict | None:
+        chart = asdict(result.chart) if result.chart else None
+        if self.config.ai_flag("chart_recommender", True):
+            chart = insights.recommend_chart(columns, rows, result.intent.value,
+                                             ctx.question) or chart
+        chart = chart or self._auto_chart(result, columns, rows)
+        if chart and chart.get("chart_type") == "bar" and columns and any(
+                w in columns[0].lower()
+                for w in ("date", "ts", "time", "month", "day", "year")):
+            chart["chart_type"] = "line"
+        return chart
+
+    def _forecast_for(self, columns: list[str], rows: list[Any]) -> dict:
+        cfg = self.config
+        if cfg.future_flag("forecast", True) and len(columns) >= 2 and len(rows) >= 4:
+            labels = [r[0] for r in rows]
+            values = [r[1] for r in rows if isinstance(r[1], (int, float))]
+            if len(values) == len(rows):
+                return {"forecast": future.forecast_series(labels, values),
+                        "period_comparison": future.period_comparison(values),
+                        "anomalies": future.anomaly_explanation(labels, values)}
+        return {}
+
+    def _narration_for(self, ctx: _AskContext, result: SqlResult, answer: str,
+                       columns: list[str],
+                       rows: list[Any]) -> tuple[dict, dict]:
+        narration = insights.narrate(columns, rows, result.intent.value) \
+            if self.config.ai_flag("insights", True) \
+            else {"insights": [], "followups": []}
+        output_check = audit.verify_narration_numbers(
+            [answer] + narration["insights"], rows)
+        if not output_check["ok"]:
+            narration = {"insights": [], "followups": narration["followups"]}
+            ctx.warnings.append(
+                "output guardrail removed narration with numbers "
+                "not present in result rows: "
+                + ", ".join(map(str, output_check["invented_numbers"])))
+        return narration, output_check
 
     # --- helpers ---
     @staticmethod
-    def _prompt(question, intent, tables, catalog, glossary, grounded, examples,
+    def _prompt(question: str, intent: Intent, tables: list[Any],
+                catalog: Catalog, glossary: list[Any],
+                grounded: list[dict[str, Any]], examples: list[dict[str, Any]],
                 dialect: str = 'ansi') -> str:
         parts = [f"INTENT: {intent.value}", f"DIALECT: {dialect}",
                  "SCHEMA:\n" + retrieval.schema_prompt(tables, catalog, glossary)]
@@ -358,7 +463,8 @@ class ChatEngine:
         parts.append(f"QUESTION: {question}")
         return "\n\n".join(parts)
 
-    def _generate_with_correction(self, prompt: str):
+    def _generate_with_correction(
+            self, prompt: str) -> tuple[SqlResult | None, str | None]:
         """Generate SQL, feeding validation errors back for self-correction."""
         result, error = None, None
         for _attempt in range(self.config.self_correction_retries + 1):
@@ -374,9 +480,11 @@ class ChatEngine:
                 result = None
         return result, error
 
-    def _critic_round(self, result, question, catalog, matched_metrics, prompt):
+    def _critic_round(self, result: SqlResult, question: str, catalog: Catalog,
+                      matched_metrics: list[dict[str, Any]],
+                      prompt: str) -> tuple[SqlResult, dict[str, Any]]:
         """Verify SQL with the critic; one correction attempt if it fails."""
-        verdict = {"ok": True, "issues": [], "warnings": []}
+        verdict: dict[str, Any] = {"ok": True, "issues": [], "warnings": []}
         if not (self.config.ai_flag("critic", True) and result.sql):
             return result, verdict
         verdict = critic.verify_sql(result.sql, question, catalog, matched_metrics)
@@ -395,12 +503,12 @@ class ChatEngine:
         return result, verdict
 
     @staticmethod
-    def _with_sql(result, sql):
+    def _with_sql(result: SqlResult, sql: str) -> SqlResult:
         from dataclasses import replace
         return replace(result, sql=sql)
 
     @staticmethod
-    def _with_intent(result, intent):
+    def _with_intent(result: SqlResult, intent: Intent) -> SqlResult:
         from dataclasses import replace
         chart = result.chart
         if intent is Intent.CHART and chart is None:
@@ -409,7 +517,7 @@ class ChatEngine:
         return replace(result, intent=intent, chart=chart)
 
     @staticmethod
-    def _answer(result, columns, rows) -> str:
+    def _answer(result: SqlResult, columns: list[str], rows: list[Any]) -> str:
         if result.intent is Intent.SQL_ONLY:
             return result.explanation or "Here is the SQL."
         if not rows:
@@ -421,7 +529,8 @@ class ChatEngine:
                 + ", ".join(f"{c}={v}" for c, v in zip(columns, top)) + ".")
 
     @staticmethod
-    def _auto_chart(result, columns, rows):
+    def _auto_chart(result: SqlResult, columns: list[str],
+                    rows: list[Any]) -> dict | None:
         if result.intent in (Intent.CHART, Intent.COMPARE) and len(columns) >= 2 and rows:
             temporal = any(w in columns[0].lower()
                            for w in ("date", "ts", "time", "month", "day", "year"))
@@ -429,8 +538,8 @@ class ChatEngine:
                     "x": columns[0], "y": columns[1], "title": result.explanation}
         return None
 
-    def _log(self, question, out, started, session_id, catalog_version,
-             outcome=None) -> None:
+    def _log(self, question: str, out: dict, started: float, session_id: str,
+             catalog_version: Any, outcome: str | None = None) -> None:
         if not self.config.scope_flag("log_questions", True):
             return
         q, sql = question, out.get("sql")
@@ -444,8 +553,9 @@ class ChatEngine:
                                round((time.time() - started) * 1000)),
             session_id=session_id, catalog_version=catalog_version)
 
-    def _finish(self, question, intent, sql, answer, columns, rows, chart, warnings,
-                started, **extra) -> dict:
+    def _finish(self, question: str, intent: Intent, sql: str | None, answer: str,
+                columns: list[str], rows: list[Any], chart: dict | None,
+                warnings: list[str], started: float, **extra: Any) -> dict:
         out = {"intent": intent.value, "sql": sql, "answer": answer,
                "columns": columns, "rows": rows, "chart": chart,
                "warnings": warnings,

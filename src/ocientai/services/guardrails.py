@@ -4,6 +4,9 @@ Uses sqlglot AST checks when installed; falls back to strict token checks.
 """
 import re
 
+from ocientai.core.logging_setup import get_logger
+log = get_logger("guardrails")
+
 FORBIDDEN = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|MERGE|"
     r"COPY|CALL|EXEC|EXECUTE|PRAGMA|ATTACH|VACUUM|REPLACE)\b", re.I)
@@ -29,7 +32,7 @@ def validate_sql(sql: str) -> str:
         if len(parsed) != 1 or parsed[0] is None:
             raise ValueError("could not parse SQL")
     except ImportError:
-        pass
+        log.debug("sqlglot not installed; token-level SQL checks only")
     return cleaned
 
 

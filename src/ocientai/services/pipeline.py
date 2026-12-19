@@ -47,6 +47,9 @@ def run_metadata(adapter, store) -> Catalog:
                         col.distinct_approx = oc.distinct_approx
                         col.null_pct, col.min_value, col.max_value = oc.null_pct, oc.min_value, oc.max_value
                         col.sample_values, col.pii_tag = oc.sample_values, oc.pii_tag
+                        col.approx_distinct_count = getattr(oc, "approx_distinct_count", None)
+                        col.approx_quantiles = getattr(oc, "approx_quantiles", {}) or {}
+                        col.approx_stats_meta = getattr(oc, "approx_stats_meta", {}) or {}
         catalog.joins = catalog.joins or old.joins
     store.save_catalog(catalog)
     store.log_run("metadata", "ok", f"{len(catalog.tables)} tables")
@@ -76,6 +79,73 @@ def _infer_joins(catalog: Catalog) -> list[Join]:
     return joins
 
 
+def _sketches_enabled(config: AppConfig) -> bool:
+    """[scale] sketches flag (default on); tolerant of older config objects."""
+    flag = getattr(config, "scale_flag", None)
+    if callable(flag):
+        return bool(flag("sketches", True))
+    return True
+
+
+def _apply_sketches(col, stats: dict, config: AppConfig) -> None:
+    """HLL distinct + t-digest-lite quantiles from profile sample values.
+
+    Stored only in labelled ``approx_*`` fields; exact profile stats are
+    untouched. Raw sample values are preferred when an adapter provides
+    them (``sketch_values``/``sample_values_all``/``values``); otherwise
+    the distinct+sample values already fetched are used and the meta
+    records that source, since quantiles over distinct values are
+    unweighted. PII columns are skipped unless PII values may be stored.
+    Sketch failures never break profiling.
+    """
+    col.approx_distinct_count = None
+    col.approx_quantiles = {}
+    col.approx_stats_meta = {}
+    if not _sketches_enabled(config):
+        return
+    if col.pii_tag and not config.store_pii_values:
+        log.debug("sketches skipped for PII column %s", col.name)
+        return
+    raw = None
+    for key in ("sketch_values", "sample_values_all", "raw_sample_values", "values"):
+        if stats.get(key):
+            raw = list(stats[key])
+            source = key
+            break
+    if raw is None:
+        seen: set = set()
+        raw = []
+        for value in list(stats.get("distinct_values") or []) + \
+                list(stats.get("sample_values") or []):
+            marker = (type(value).__name__, repr(value))
+            if marker not in seen:
+                seen.add(marker)
+                raw.append(value)
+        source = "distinct_values+sample_values"
+    if not raw:
+        return
+    cap = 100_000
+    if len(raw) > cap:
+        log.debug("sketch input for %s truncated %d -> %d values",
+                  col.name, len(raw), cap)
+        raw = raw[:cap]
+    try:
+        from ocientai.services.sketches import profile_sketches
+        result = profile_sketches(raw)
+    except Exception as exc:
+        log.warning("sketch profiling failed for %s: %s", col.name, exc)
+        return
+    col.approx_distinct_count = result["approx_distinct_count"]
+    col.approx_quantiles = result["approx_quantiles"]
+    col.approx_stats_meta = {
+        "approx": True,
+        "method": result["method"],
+        "source": source,
+        "sample_size": result["sample_size"],
+        "numeric_sample_size": result["numeric_sample_size"],
+    }
+
+
 def _apply_profile(table, profile: dict, config: AppConfig, only_columns=None) -> None:
     """Apply profiling stats to a table (or only named columns)."""
     if only_columns is None:
@@ -98,6 +168,7 @@ def _apply_profile(table, profile: dict, config: AppConfig, only_columns=None) -
                        and (config.store_pii_values or not col.pii_tag))
         col.distinct_values = stats["distinct_values"][:config.distinct_value_cap] if keep_values else []
         col.sample_values = [] if col.pii_tag and not config.store_pii_values else stats["sample_values"]
+        _apply_sketches(col, stats, config)
 
 
 def sampling_strategy(row_count, sample_rows: int) -> dict:
@@ -451,6 +522,7 @@ def refresh_values(adapter, store, config: AppConfig, table_name: str,
         col.distinct_values = stats["distinct_values"][:config.distinct_value_cap] if keep else []
         col.sample_values = [] if col.pii_tag and not config.store_pii_values else stats["sample_values"]
         col.min_value, col.max_value = stats["min_value"], stats["max_value"]
+        _apply_sketches(col, stats, config)
         refreshed[col.name] = col.distinct_values
     store.save_catalog(catalog)
     store.log_run("refresh_values", "ok",
