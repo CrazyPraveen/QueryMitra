@@ -31,6 +31,7 @@ class SqlResult:
     assumptions: list[str] = field(default_factory=list)
     chart: ChartSpec | None = None
     confidence: float = 0.0
+    understanding: dict = field(default_factory=dict)
 
     def validate(self) -> None:
         if not 0.0 <= self.confidence <= 1.0:

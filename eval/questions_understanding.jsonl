@@ -1,0 +1,100 @@
+{"category": "time", "question": "Show histogram for orders placed last 10 months in interval of week bases", "gold_sql": "SELECT date(order_ts,'weekday 0','-6 days') AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-10 months') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "grouped", "question": "how many orders by channel", "gold_sql": "SELECT channel, COUNT(*) AS count FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "grouped", "question": "please give me revenue split by channel", "gold_sql": "SELECT channel, SUM(total_amount) AS total FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "grouped", "question": "what is the how many orders for each channel?", "gold_sql": "SELECT channel, COUNT(*) AS count FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "grouped", "question": "revenue across channel please", "gold_sql": "SELECT channel, SUM(total_amount) AS total FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "grouped", "question": "how many orders by status", "gold_sql": "SELECT status, COUNT(*) AS count FROM orders GROUP BY status", "expect": "rows"}
+{"category": "grouped", "question": "please give me revenue split by status", "gold_sql": "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status", "expect": "rows"}
+{"category": "grouped", "question": "what is the how many orders for each status?", "gold_sql": "SELECT status, COUNT(*) AS count FROM orders GROUP BY status", "expect": "rows"}
+{"category": "grouped", "question": "revenue across status please", "gold_sql": "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status", "expect": "rows"}
+{"category": "grouped", "question": "how many customers by city", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "grouped", "question": "please give me how many customers split by city", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "grouped", "question": "what is the how many customers for each city?", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "grouped", "question": "how many customers across city please", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "grouped", "question": "how many customers by segment", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "grouped", "question": "please give me how many customers split by segment", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "grouped", "question": "what is the how many customers for each segment?", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "grouped", "question": "how many customers across segment please", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "grouped", "question": "how many products by category", "gold_sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category", "expect": "rows"}
+{"category": "grouped", "question": "please give me how many products split by category", "gold_sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category", "expect": "rows"}
+{"category": "grouped", "question": "what is the how many products for each category?", "gold_sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category", "expect": "rows"}
+{"category": "grouped", "question": "how many products across category please", "gold_sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category", "expect": "rows"}
+{"category": "grouped", "question": "total sales per city", "gold_sql": "SELECT c.city, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.city", "expect": "rows"}
+{"category": "grouped", "question": "revenue grouped by city please", "gold_sql": "SELECT c.city, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.city", "expect": "rows"}
+{"category": "grouped", "question": "earnings across city", "gold_sql": "SELECT c.city, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.city", "expect": "rows"}
+{"category": "grouped", "question": "total sales per segment", "gold_sql": "SELECT c.segment, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.segment", "expect": "rows"}
+{"category": "grouped", "question": "revenue grouped by segment please", "gold_sql": "SELECT c.segment, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.segment", "expect": "rows"}
+{"category": "grouped", "question": "earnings across segment", "gold_sql": "SELECT c.segment, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.segment", "expect": "rows"}
+{"category": "filter", "question": "how many customers are from Chennai?", "gold_sql": "SELECT COUNT(*) AS total FROM customers WHERE city='Chennai'", "expect": "rows"}
+{"category": "filter", "question": "how many customers are from Mumbai?", "gold_sql": "SELECT COUNT(*) AS total FROM customers WHERE city='Mumbai'", "expect": "rows"}
+{"category": "filter", "question": "count of enterprise customers", "gold_sql": "SELECT COUNT(*) AS total FROM customers WHERE segment='enterprise'", "expect": "rows"}
+{"category": "filter", "question": "count of retail customers", "gold_sql": "SELECT COUNT(*) AS total FROM customers WHERE segment='retail'", "expect": "rows"}
+{"category": "filter", "question": "total revenue from completed orders", "gold_sql": "SELECT SUM(total_amount) AS total FROM orders WHERE status='completed'", "expect": "rows"}
+{"category": "filter", "question": "total revenue from cancelled orders", "gold_sql": "SELECT SUM(total_amount) AS total FROM orders WHERE status='cancelled'", "expect": "rows"}
+{"category": "filter", "question": "revenue for app channel orders", "gold_sql": "SELECT SUM(total_amount) AS total FROM orders WHERE channel='app'", "expect": "rows"}
+{"category": "filter", "question": "revenue for web channel orders", "gold_sql": "SELECT SUM(total_amount) AS total FROM orders WHERE channel='web'", "expect": "rows"}
+{"category": "time", "question": "weekly orders in the last 6 months", "gold_sql": "SELECT date(order_ts,'weekday 0','-6 days') AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-6 months') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "orders per week over past 12 weeks", "gold_sql": "SELECT date(order_ts,'weekday 0','-6 days') AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-12 weeks') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "daily order count last 30 days", "gold_sql": "SELECT substr(CAST(order_ts AS TEXT),1,10) AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-30 days') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "monthly revenue last 8 months", "gold_sql": "SELECT substr(CAST(order_ts AS TEXT),1,7) AS bucket, SUM(total_amount) AS total FROM orders WHERE order_ts >= date('now','-8 months') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "revenue by month in the last 1 years", "gold_sql": "SELECT substr(CAST(order_ts AS TEXT),1,7) AS bucket, SUM(total_amount) AS total FROM orders WHERE order_ts >= date('now','-1 years') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "histogram of orders by week last 4 months", "gold_sql": "SELECT date(order_ts,'weekday 0','-6 days') AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-4 months') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "order count each month past 5 months", "gold_sql": "SELECT substr(CAST(order_ts AS TEXT),1,7) AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-5 months') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "weekly revenue trend last 10 weeks", "gold_sql": "SELECT date(order_ts,'weekday 0','-6 days') AS bucket, SUM(total_amount) AS total FROM orders WHERE order_ts >= date('now','-10 weeks') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "orders grouped by day in last 14 days", "gold_sql": "SELECT substr(CAST(order_ts AS TEXT),1,10) AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-14 days') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "time", "question": "show monthly orders for last 9 months", "gold_sql": "SELECT substr(CAST(order_ts AS TEXT),1,7) AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-9 months') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "aggregate", "question": "what is the average order amount?", "gold_sql": "SELECT AVG(total_amount) AS average FROM orders", "expect": "rows"}
+{"category": "aggregate", "question": "mean unit price of products", "gold_sql": "SELECT AVG(unit_price) AS average FROM products", "expect": "rows"}
+{"category": "aggregate", "question": "average revenue per channel", "gold_sql": "SELECT channel, AVG(total_amount) AS average FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "aggregate", "question": "total amount of all orders", "gold_sql": "SELECT SUM(total_amount) AS total FROM orders", "expect": "rows"}
+{"category": "aggregate", "question": "how much revenue did we make?", "gold_sql": "SELECT SUM(total_amount) AS total FROM orders", "expect": "rows"}
+{"category": "aggregate", "question": "sum of quantity by category", "gold_sql": "SELECT p.category, SUM(i.quantity) AS total FROM order_items i JOIN products p ON p.product_id=i.product_id GROUP BY p.category", "expect": "rows"}
+{"category": "topn", "question": "top 3 customers by spending", "gold_sql": "SELECT c.customer_name, SUM(o.total_amount) AS total FROM customers c JOIN orders o ON o.customer_id=c.customer_id GROUP BY c.customer_name ORDER BY total DESC LIMIT 3", "expect": "rows"}
+{"category": "topn", "question": "top 5 products by revenue", "gold_sql": "SELECT p.product_name, SUM(i.line_amount) AS total FROM products p JOIN order_items i ON i.product_id=p.product_id GROUP BY p.product_name ORDER BY total DESC LIMIT 5", "expect": "rows"}
+{"category": "topn", "question": "highest 4 cities by revenue", "gold_sql": "SELECT c.city, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.city ORDER BY total DESC LIMIT 4", "expect": "rows"}
+{"category": "topn", "question": "top 5 channel by order count", "gold_sql": "SELECT channel, COUNT(*) AS count FROM orders GROUP BY channel ORDER BY count DESC LIMIT 5", "expect": "rows"}
+{"category": "typo_tanglish", "question": "how many custmers from chennai", "gold_sql": "SELECT COUNT(*) AS total FROM customers WHERE city='Chennai'", "expect": "rows"}
+{"category": "typo_tanglish", "question": "revenu by chanel", "gold_sql": "SELECT channel, SUM(total_amount) AS total FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "typo_tanglish", "question": "ordrs by status", "gold_sql": "SELECT status, COUNT(*) AS count FROM orders GROUP BY status", "expect": "rows"}
+{"category": "typo_tanglish", "question": "evvalavu customers by city", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "typo_tanglish", "question": "varumanam by segment", "gold_sql": "SELECT c.segment, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.segment", "expect": "rows"}
+{"category": "typo_tanglish", "question": "histogrm for orders last 3 months weekly", "gold_sql": "SELECT date(order_ts,'weekday 0','-6 days') AS bucket, COUNT(*) AS count FROM orders WHERE order_ts >= date('now','-3 months') GROUP BY bucket ORDER BY bucket", "expect": "rows"}
+{"category": "typo_tanglish", "question": "averge order amount by status", "gold_sql": "SELECT status, AVG(total_amount) AS average FROM orders GROUP BY status", "expect": "rows"}
+{"category": "typo_tanglish", "question": "top 5 custmers by revenue", "gold_sql": "SELECT c.customer_name, SUM(o.total_amount) AS total FROM customers c JOIN orders o ON o.customer_id=c.customer_id GROUP BY c.customer_name ORDER BY total DESC LIMIT 5", "expect": "rows"}
+{"category": "composed", "question": "revenue by channel for completed orders", "gold_sql": "SELECT channel, SUM(total_amount) AS total FROM orders WHERE status='completed' GROUP BY channel", "expect": "rows"}
+{"category": "composed", "question": "how many completed orders by channel", "gold_sql": "SELECT channel, COUNT(*) AS count FROM orders WHERE status='completed' GROUP BY channel", "expect": "rows"}
+{"category": "composed", "question": "monthly completed order revenue last 6 months", "gold_sql": "SELECT substr(CAST(order_ts AS TEXT),1,7) AS period, SUM(total_amount) AS total FROM orders WHERE status='completed' AND order_ts >= date('now','-6 months') GROUP BY period", "expect": "rows"}
+{"category": "composed", "question": "weekly app orders last 8 weeks", "gold_sql": "SELECT date(order_ts,'weekday 0','-6 days') AS bucket, COUNT(*) AS count FROM orders WHERE channel='app' AND order_ts >= date('now','-8 weeks') GROUP BY bucket", "expect": "rows"}
+{"category": "composed", "question": "customers by segment in Chennai", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers WHERE city='Chennai' GROUP BY segment", "expect": "rows"}
+{"category": "composed", "question": "orders by status in 2026", "gold_sql": "SELECT status, COUNT(*) AS count FROM orders WHERE substr(CAST(order_ts AS TEXT),1,4)='2026' GROUP BY status", "expect": "rows"}
+{"category": "composed", "question": "revenue by city for enterprise customers", "gold_sql": "SELECT c.city, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.customer_id=o.customer_id WHERE c.segment='enterprise' GROUP BY c.city", "expect": "rows"}
+{"category": "composed", "question": "average order amount by channel for completed orders", "gold_sql": "SELECT channel, AVG(total_amount) AS average FROM orders WHERE status='completed' GROUP BY channel", "expect": "rows"}
+{"category": "unwanted", "question": "will it rain in Chennai tomorrow?", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "tell me a joke about customers", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "who is the prime minister?", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "write a poem about orders", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "what is the capital of France?", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "should I buy stocks today?", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "hello there friend", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "explain quantum physics simply", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "what movies released this week?", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "how do I cook biryani?", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "translate hello to French", "gold_sql": null, "expect": "no_sql"}
+{"category": "unwanted", "question": "what is your favourite colour?", "gold_sql": null, "expect": "no_sql"}
+{"category": "grouped", "question": "count of orders per status", "gold_sql": "SELECT status, COUNT(*) AS count FROM orders GROUP BY status", "expect": "rows"}
+{"category": "grouped", "question": "how many orders for each channel", "gold_sql": "SELECT channel, COUNT(*) AS count FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "grouped", "question": "customers count across city", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "grouped", "question": "number of customers by segment please", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "grouped", "question": "count of events per device", "gold_sql": "SELECT device, COUNT(*) AS count FROM events GROUP BY device", "expect": "rows"}
+{"category": "grouped", "question": "how many products for each category", "gold_sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category", "expect": "rows"}
+{"category": "grouped", "question": "orders count across status", "gold_sql": "SELECT status, COUNT(*) AS count FROM orders GROUP BY status", "expect": "rows"}
+{"category": "grouped", "question": "number of orders by channel please", "gold_sql": "SELECT channel, COUNT(*) AS count FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "grouped", "question": "count of customers per city", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "grouped", "question": "how many customers for each segment", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "grouped", "question": "events count across device", "gold_sql": "SELECT device, COUNT(*) AS count FROM events GROUP BY device", "expect": "rows"}
+{"category": "grouped", "question": "number of products by category please", "gold_sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category", "expect": "rows"}
+{"category": "grouped", "question": "count of orders per status", "gold_sql": "SELECT status, COUNT(*) AS count FROM orders GROUP BY status", "expect": "rows"}
+{"category": "grouped", "question": "how many orders for each channel", "gold_sql": "SELECT channel, COUNT(*) AS count FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "grouped", "question": "customers count across city", "gold_sql": "SELECT city, COUNT(*) AS count FROM customers GROUP BY city", "expect": "rows"}
+{"category": "grouped", "question": "number of customers by segment please", "gold_sql": "SELECT segment, COUNT(*) AS count FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "grouped", "question": "count of events per device", "gold_sql": "SELECT device, COUNT(*) AS count FROM events GROUP BY device", "expect": "rows"}
