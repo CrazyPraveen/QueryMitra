@@ -3,7 +3,7 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 COPY config ./config
-RUN pip install --no-cache-dir . && mkdir -p data && python -c "from ocientai.api.server import STATIC; assert STATIC.is_file(), STATIC"
+RUN pip install --no-cache-dir '.[mysql]' && mkdir -p data && python -c "from ocientai.api.server import STATIC; assert STATIC.is_file(), STATIC"
 EXPOSE 8765
 # $PORT honoured for Render/Railway/Heroku-style hosts; sample DB +
 # Run All on boot so the chatbot answers immediately. Model is external

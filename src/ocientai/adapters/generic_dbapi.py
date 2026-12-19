@@ -29,6 +29,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from urllib.parse import parse_qs, unquote, urlparse
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -50,6 +51,100 @@ _WS = re.compile(r"\s+")
 _TABLE_REF = re.compile(r"\b(?:from|join)\s+[\"`\[]?([A-Za-z_][\w.]*)", re.I)
 _PLACEHOLDERS = (re.compile(r"\?"), re.compile(r"%s"),
                  re.compile(r"\$\d+"), re.compile(r":[A-Za-z_]\w*"))
+
+_DEFAULT_CA = "/etc/ssl/certs/ca-certificates.crt"
+_SSL_TRUE = {"1", "true", "yes", "required", "require", "verify_ca",
+             "verify_identity", "preferred"}
+
+
+def parse_mysql_dsn(dsn: str, driver: str = "pymysql") -> dict[str, Any]:
+    """mysql://user:pass@host:port/db?ssl=true -> driver connect kwargs.
+
+    pymysql/mysql-connector reject a URL string (unlike psycopg), and
+    TiDB Cloud's public endpoint requires TLS, so ``ssl=true`` maps to
+    a CA-verified TLS config per driver. Non-URL DSNs return {} so the
+    caller can pass them through unchanged. Password is never logged.
+    """
+    if "://" not in dsn:
+        return {}
+    parsed = urlparse(dsn)
+    if parsed.scheme.lower() not in ("mysql", "mysql2", "tidb", "mariadb"):
+        return {}
+    query = {k.lower(): v[0] for k, v in parse_qs(parsed.query).items()}
+    kwargs: dict[str, Any] = {}
+    if parsed.hostname:
+        kwargs["host"] = parsed.hostname
+    if parsed.port:
+        kwargs["port"] = parsed.port
+    if parsed.username:
+        kwargs["user"] = unquote(parsed.username)
+    if parsed.password:
+        kwargs["password"] = unquote(parsed.password)
+    database = unquote(parsed.path.lstrip("/"))
+    if database:
+        kwargs["database"] = database
+    ssl_mode = str(query.get("ssl", query.get("ssl_mode", ""))).lower()
+    ca = query.get("ssl_ca") or query.get("ssl-ca") or _DEFAULT_CA
+    if ssl_mode in _SSL_TRUE:
+        if driver == "mysql.connector":
+            kwargs["ssl_ca"] = ca
+            kwargs["ssl_disabled"] = False
+            if ssl_mode == "verify_identity":
+                kwargs["ssl_verify_identity"] = True
+        else:  # pymysql
+            kwargs["ssl"] = {"ca": ca}
+    if query.get("charset"):
+        kwargs["charset"] = query["charset"]
+    # Bounded waits: a dead/unreachable endpoint must fail fast with a
+    # classified error, not hang until the connection pool exhausts.
+    def _timeout(name: str, default: int) -> int:
+        value = query.get(name, "")
+        return int(value) if value.isdigit() and int(value) > 0 else default
+    if driver == "mysql.connector":
+        kwargs["connection_timeout"] = _timeout("connect_timeout", 10)
+    else:  # pymysql
+        kwargs["connect_timeout"] = _timeout("connect_timeout", 10)
+        kwargs["read_timeout"] = _timeout("read_timeout", 60)
+        kwargs["write_timeout"] = _timeout("write_timeout", 60)
+    return kwargs
+
+
+def parse_postgres_dsn(dsn: str) -> dict[str, Any]:
+    """postgres://user:pass@host:port/db?ssl=true -> psycopg kwargs.
+
+    psycopg accepts a URI natively, but parsing gives the same bounded
+    connect_timeout and ssl=true -> sslmode=require handling as MySQL,
+    and lets the adapter learn the database name for the catalog.
+    Non-URL DSNs return {} so the caller passes them through unchanged.
+    """
+    if "://" not in dsn:
+        return {}
+    parsed = urlparse(dsn)
+    if parsed.scheme.lower() not in ("postgres", "postgresql"):
+        return {}
+    query = {k.lower(): v[0] for k, v in parse_qs(parsed.query).items()}
+    kwargs: dict[str, Any] = {}
+    if parsed.hostname:
+        kwargs["host"] = parsed.hostname
+    if parsed.port:
+        kwargs["port"] = parsed.port
+    if parsed.username:
+        kwargs["user"] = unquote(parsed.username)
+    if parsed.password:
+        kwargs["password"] = unquote(parsed.password)
+    database = unquote(parsed.path.lstrip("/"))
+    if database:
+        kwargs["dbname"] = database
+    ssl_mode = str(query.get("ssl", query.get("sslmode", ""))).lower()
+    if ssl_mode in _SSL_TRUE:
+        kwargs["sslmode"] = "require" if ssl_mode in (
+            "1", "true", "yes", "preferred") else ssl_mode
+    elif ssl_mode:
+        kwargs["sslmode"] = ssl_mode
+    timeout = query.get("connect_timeout", "")
+    kwargs["connect_timeout"] = (
+        int(timeout) if timeout.isdigit() and int(timeout) > 0 else 10)
+    return kwargs
 
 
 def normalize_sql(sql: str) -> str:
@@ -247,7 +342,26 @@ class GenericDbApiAdapter:
                 f"(install driver: pip install ocientai[{self.name}]); "
                 "use a read-only user. Run `ocientai preflight` to diagnose.")
         try:
-            driver = importlib.import_module(DRIVERS[self.name])
+            try:
+                driver = importlib.import_module(DRIVERS[self.name])
+                driver_name = DRIVERS[self.name]
+            except ImportError:
+                if self.name != "mysql":
+                    raise
+                driver = importlib.import_module("mysql.connector")
+                driver_name = "mysql.connector"
+            if self.name == "mysql":
+                kwargs = parse_mysql_dsn(dsn, driver_name)
+                if kwargs:
+                    if kwargs.get("database") and not self.database:
+                        self.database = kwargs["database"]
+                    return driver.connect(**kwargs)
+            if self.name == "postgres":
+                kwargs = parse_postgres_dsn(dsn)
+                if kwargs:
+                    if kwargs.get("dbname") and not self.database:
+                        self.database = kwargs["dbname"]
+                    return driver.connect(**kwargs)
             return driver.connect(dsn)
         except Exception as exc:
             from ocientai.core.errors import AdapterError
@@ -295,6 +409,9 @@ class GenericDbApiAdapter:
             for schema, tname, cname, dtype, nullable in cur.fetchall():
                 if str(schema).lower() in SYSTEM_SCHEMAS:
                     continue
+                if (self.name == "mysql" and self.database
+                        and str(schema) != self.database):
+                    continue  # MySQL: schema == database (e.g. TiDB `test`)
                 table = tables.setdefault((schema, tname),
                                           Table(name=tname, schema=schema))
                 table.columns.append(Column(

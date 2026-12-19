@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.4 — MySQL/TiDB connection fix
+- Dockerfile installs `.[mysql]` so PyMySQL ships in the image.
+- MySQL DSN URLs (`mysql://user:pass@host:port/db?ssl=true`) are
+  parsed into driver kwargs with CA-verified TLS (TiDB Cloud) and
+  bounded connect/read/write timeouts; Postgres DSNs likewise
+  (`ssl=true` -> `sslmode=require`). Fixes "connection pool
+  exhausted" when pointing the deployed app at TiDB.
+
 ## v1.8.3 — split large functions, behaviour unchanged
 - Every function >60 lines split into single-purpose helpers by pure
   extraction (26 functions across 12 files; largest understand()

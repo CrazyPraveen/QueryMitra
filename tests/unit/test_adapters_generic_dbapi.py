@@ -2,7 +2,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _oa_helpers import env, raises, run_tests
-from ocientai.adapters.generic_dbapi import GenericDbApiAdapter
+from ocientai.adapters.generic_dbapi import (
+    GenericDbApiAdapter, parse_mysql_dsn, parse_postgres_dsn)
 
 
 class FakeCursor:
@@ -199,6 +200,39 @@ def test_fetch_query_history_sources():
     assert rows and rows[0]["sql"] == "SELECT 3" and rows[0]["calls"] == 9
     my, _, _ = _adapter("mysql", [])
     assert my.fetch_query_history() == []  # no history source
+
+
+def test_parse_mysql_dsn_tidb_tls():
+    dsn = ("mysql://prefix.root:p%40ss@gateway01.example.com:4000/test"
+           "?ssl=true")
+    kw = parse_mysql_dsn(dsn, "pymysql")
+    assert kw["host"] == "gateway01.example.com" and kw["port"] == 4000
+    assert kw["user"] == "prefix.root" and kw["password"] == "p@ss"
+    assert kw["database"] == "test" and kw["ssl"]["ca"].endswith(".crt")
+    kw2 = parse_mysql_dsn(dsn, "mysql.connector")
+    assert kw2["ssl_ca"].endswith(".crt") and kw2["ssl_disabled"] is False
+    assert "ssl" not in parse_mysql_dsn(
+        "mysql://u:p@h:3306/db", "pymysql")  # no ssl param, no TLS
+    assert parse_mysql_dsn("host=h user=u", "pymysql") == {}  # passthrough
+    assert parse_mysql_dsn("postgres://u:p@h/db", "pymysql") == {}
+    # bounded waits by default, overridable via query params
+    assert kw["connect_timeout"] == 10
+    assert kw["read_timeout"] == 60 and kw["write_timeout"] == 60
+    assert kw2["connection_timeout"] == 10
+    kw3 = parse_mysql_dsn(
+        "mysql://u:p@h:3306/db?connect_timeout=3&read_timeout=9", "pymysql")
+    assert kw3["connect_timeout"] == 3 and kw3["read_timeout"] == 9
+
+
+def test_parse_postgres_dsn():
+    kw = parse_postgres_dsn(
+        "postgres://u:p%40ss@db.example.com:5432/app?ssl=true")
+    assert kw["host"] == "db.example.com" and kw["port"] == 5432
+    assert kw["user"] == "u" and kw["password"] == "p@ss"
+    assert kw["dbname"] == "app" and kw["sslmode"] == "require"
+    assert kw["connect_timeout"] == 10
+    assert parse_postgres_dsn("host=h dbname=d") == {}  # passthrough
+    assert parse_postgres_dsn("mysql://u:p@h/db") == {}
 
 
 if __name__ == "__main__":
