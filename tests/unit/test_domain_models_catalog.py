@@ -10,7 +10,8 @@ from ocientai.domain.models import ChartSpec, Intent, SqlResult
 def test_intent_values_are_stable_strings():
     assert [i.value for i in Intent] == [
         "sql_only", "answer", "chart", "table", "explain", "compare",
-        "metadata_question", "clarify"]
+        "metadata_question", "clarify", "forecast", "anomaly", "report",
+        "troubleshoot", "data_quality", "followup", "correction"]
     assert Intent("sql_only") is Intent.SQL_ONLY
     assert isinstance(Intent.ANSWER, str)
     with raises(ValueError):

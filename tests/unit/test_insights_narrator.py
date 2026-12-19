@@ -10,7 +10,7 @@ def test_narrate_leader_share_and_followups():
     out = insights.narrate(["status", "total"], rows)
     assert any("completed leads" in i and "80.0%" in i for i in out["insights"])
     assert out["followups"] and "Only completed" in out["followups"]
-    assert len(out["insights"]) <= 3
+    assert len(out["insights"]) <= 5
 
 
 def test_narrate_trend_anomaly_concentration():
@@ -28,13 +28,14 @@ def test_narrate_trend_anomaly_concentration():
 
 
 def test_narrate_degenerate_inputs_never_invent():
-    assert insights.narrate(["a", "b"], []) == {"insights": [], "followups": []}
+    empty = insights.narrate(["a", "b"], [])
+    assert empty["insights"] and empty["followups"]  # empty guidance
     out = insights.narrate(["total"], [[42]])
     assert out["insights"] == [] and out["followups"]
     out = insights.narrate(["name", "city"], [["a", "Chennai"], ["b", "Mumbai"]])
     assert out["insights"] == [] and "counts by name" in out["followups"][0]
     out = insights.narrate(["status", "total"], [["x", 0], ["y", 0]])
-    assert out["insights"] == []  # zero total: no share claim
+    assert not any("%" in i for i in out["insights"])  # no share claim
 
 
 def test_recommend_chart_types():

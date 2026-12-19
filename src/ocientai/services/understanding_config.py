@@ -87,7 +87,15 @@ class UnderstandingConfig:
 
     # -- accessors ------------------------------------------------------
     def vocab(self, name: str) -> tuple:
-        return tuple(self.raw.get("vocabulary", {}).get(name, []) or [])
+        words = self.raw.get("vocabulary", {}).get(name, []) or []
+        if not words:
+            # universal vocabulary bank fallback (45 categories)
+            words = self.raw.get("vocabulary_bank", {}).get(name, []) or []
+        return tuple(words)
+
+    def vocabulary_bank(self) -> dict:
+        return {k: tuple(v) for k, v in
+                (self.raw.get("vocabulary_bank", {}) or {}).items()}
 
     def agg(self) -> dict:
         return {k: tuple(v) for k, v in
@@ -97,6 +105,10 @@ class UnderstandingConfig:
         return {k: tuple(v) for k, v in
                 (self.raw.get("vocabulary", {}).get("granularity", {})
                  or {}).items()}
+
+    def mapping(self, name: str) -> dict:
+        value = self.raw.get(name, {}) or {}
+        return dict(value) if isinstance(value, dict) else {}
 
     def precedence(self, name: str, default=True):
         return self.raw.get("precedence", {}).get(name, default)

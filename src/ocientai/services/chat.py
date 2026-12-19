@@ -82,14 +82,28 @@ class ChatEngine:
         ctx = _AskContext(
             question=question, session_id=session_id,
             role=role or str(self.config.ai_flag("default_role", "owner")))
+        out = None
         for stage in (self._stage_prepare, self._stage_cache,
                       self._stage_metadata, self._stage_retrieve,
                       self._stage_prompt, self._stage_generate,
                       self._stage_execute):
             early = stage(ctx)
             if early is not None:
-                return early
-        return self._stage_present(ctx)
+                out = early
+                break
+        if out is None:
+            out = self._stage_present(ctx)
+        # universal scope-guard observability: route + handler on
+        # every answer (config/scope.toml [[route]])
+        if "route" not in out:
+            from ocientai.services import scope as _scope
+            _route = _scope.route_category(
+                question, self.tenant_id,
+                operation=getattr(ctx.understanding, "operation", "")
+                if ctx.understanding else "")
+            out["route"] = _route["category"]
+            out["handler"] = _route["handler"]
+        return out
 
     # --- pipeline stages (each returns an early-exit dict or None) ---
     def _stage_prepare(self, ctx: _AskContext) -> dict | None:

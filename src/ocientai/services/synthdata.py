@@ -91,7 +91,8 @@ def build_catalog(db_path: str) -> Catalog:
 
 
 def _values(catalog: Catalog, table: str, column: str) -> list:
-    col = catalog.table(table).column(column)
+    tbl = catalog.table(table)
+    col = tbl.column(column) if tbl else None
     return list(col.distinct_values) if col else []
 
 
@@ -442,6 +443,78 @@ def _candidates_paraphrases(add: _AddFn, vals: _ProfileValues, ex: list[Example]
     ex.extend(variants)
 
 
+
+def _candidates_scenarios_generic(add: _AddFn, catalog: Catalog) -> None:
+    """Scenario-matrix families parameterised by ANY catalog: negation
+    scope, club/unique grouping, top/bottom ranking, quantifiers,
+    comparisons/ranges, corrections, distinct-positive. No table or
+    column names are assumed — dimensions/values come from profiling,
+    so a hospital/education DB generates its own training data."""
+    def esc(v):
+        return str(v).replace("'", "''")
+    for table in catalog.tables:
+        numeric = [c for c in table.columns
+                   if any(k in (c.data_type or "").upper()
+                          for k in ("INT", "REAL", "NUM", "DEC", "FLOAT"))
+                   and not c.name.endswith("_id")
+                   and not c.is_primary_key]
+        for col in table.columns:
+            vals = [v for v in (col.distinct_values or [])
+                    if isinstance(v, str) and v]
+            if not (2 <= len(vals) <= 20) or col.is_primary_key:
+                continue
+            dim = col.name.replace("_", " ")
+            ent = table.name.replace("_", " ")
+            a, b = vals[0], vals[1]
+            grouped = (f"SELECT {col.name}, COUNT(*) AS count FROM "
+                       f"{table.name} WHERE {col.name} NOT IN "
+                       f"('{esc(a)}', '{esc(b)}') GROUP BY {col.name} "
+                       f"ORDER BY count DESC LIMIT 10")
+            add(f"Get me {ent} and its sum of {ent}. All {ent} should be "
+                f"unique values. Club up them by {dim} and list out "
+                f"top 10. {dim} must not be in {a} and {b}.",
+                grouped, "scenario_negation_group_top", "hard",
+                ("negation", "group", "top", "unique"))
+            add(f"{ent} by {dim} excluding {a}. Top 5.",
+                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+                f"WHERE {col.name} NOT IN ('{esc(a)}') "
+                f"GROUP BY {col.name} ORDER BY count DESC LIMIT 5",
+                "scenario_negation_group_top", "medium",
+                ("negation", "group", "top"))
+            add(f"Count of {ent} for every {dim}",
+                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+                f"GROUP BY {col.name} ORDER BY count DESC",
+                "scenario_quantifier", "easy", ("quantifier", "group"))
+            add(f"Bottom 3 {dim} by number of {ent}",
+                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+                f"GROUP BY {col.name} ORDER BY count ASC LIMIT 3",
+                "scenario_ranking", "medium", ("ranking", "bottom"))
+            add(f"Distinct values of {dim} in {ent} with count and "
+                f"list few samples",
+                f"SELECT {col.name} AS value, COUNT(*) AS distinct_count "
+                f"FROM {table.name} GROUP BY {col.name} "
+                f"ORDER BY distinct_count DESC",
+                "scenario_distinct", "medium", ("distinct",))
+            add(f"{ent} by {dim}, not {a}, {b} instead",
+                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+                f"WHERE {col.name} = '{esc(b)}' GROUP BY {col.name}",
+                "scenario_correction", "hard", ("correction",))
+            if numeric:
+                m = numeric[0]
+                add(f"How many {ent} with {m.name.replace('_', ' ')} "
+                    f"between 100 and 10000?",
+                    f"SELECT COUNT(*) AS total FROM {table.name} WHERE "
+                    f"{m.name} >= 100 AND {m.name} <= 10000",
+                    "scenario_range", "medium", ("range", "comparison"))
+                add(f"Average {m.name.replace('_', ' ')} by {dim} "
+                    f"excluding {a}. Top 3.",
+                    f"SELECT {col.name}, AVG({m.name}) AS average FROM "
+                    f"{table.name} WHERE {col.name} NOT IN ('{esc(a)}') "
+                    f"GROUP BY {col.name} ORDER BY average DESC LIMIT 3",
+                    "scenario_aggregation", "medium",
+                    ("avg", "negation", "top"))
+
+
 def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
     """All template families, parameterised by profiled values."""
     vals = _ProfileValues(
@@ -454,6 +527,12 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
         devices=_values(catalog, "events", "device"))
     ex: list[Example] = []
     add = _make_add(ex)
+    if not {"customers", "orders", "products", "events"} <= \
+            set(catalog.tables if isinstance(catalog.tables, dict)
+                else [t.name for t in catalog.tables]):
+        # non-sample schema: generic scenario families only
+        _candidates_scenarios_generic(add, catalog)
+        return ex
     _candidates_counts(add, vals, ex)
     _candidates_aggregates(add, vals, ex)
     _candidates_joins(add, vals, ex)
@@ -461,6 +540,7 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
     _candidates_harder(add, vals, ex)
     _candidates_hard_negatives(add, vals, ex)
     _candidates_paraphrases(add, vals, ex)
+    _candidates_scenarios_generic(add, catalog)
     return ex
 
 
@@ -594,7 +674,9 @@ def hard_negative_dpo(examples: list[Example], catalog: Catalog,
         if not ex.sql or len(pairs) >= limit:
             continue
         wrong = None
-        if "order_ts >=" in ex.sql:      # drop the TimeKey filter (Ocient anti-pattern)
+        if "NOT IN" in ex.sql:            # inverted negation (the bug)
+            wrong = ex.sql.replace("NOT IN", "IN")
+        elif "order_ts >=" in ex.sql:      # drop the TimeKey filter (Ocient anti-pattern)
             wrong = re.sub(r"\s*AND order_ts >= '[^']+'( AND order_ts < '[^']+')?",
                            "", ex.sql)
             wrong = re.sub(r"WHERE order_ts >= '[^']+' AND ", "WHERE ", wrong)

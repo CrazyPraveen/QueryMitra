@@ -21,8 +21,28 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
     from ocientai.services.rules_config import load_rules
     rules = load_rules("narrator", tenant_id)
     th, tpl = rules.get("thresholds", {}), rules.get("templates", {})
+    bank = rules.get("bank", {}) or {}
     insights, followups = [], []
-    if not rows or len(columns) < 2:
+
+    def pick(category, fallback, **fields):
+        """Deterministic variant from the 500+ narrator bank."""
+        variants = bank.get(category) or [fallback]
+        seed = sum(ord(c) for c in str(fields.get("label", category)))
+        template = variants[seed % len(variants)]
+        try:
+            return template.format(**fields)
+        except (KeyError, IndexError, ValueError):
+            return fallback.format(**fields)
+
+    if not rows:
+        if th.get("empty_suggest_filters", True):
+            insights.append(pick(
+                "empty",
+                tpl.get("empty_template", "No matching rows found.")))
+        return {"insights": insights,
+                "followups": ["Show counts by a dimension",
+                              "Remove filters and show again"]}
+    if len(columns) < 2:
         if rows and len(columns) == 1:
             followups.append(tpl.get("breakdown_followup",
                                      "Break this down by a dimension"))
@@ -69,8 +89,47 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
                 "concentrated_template",
                 "Concentrated: top {top_n} account for over {pct}% of the total."
             ).format(top_n=top_n, pct=int(conc * 100)))
+    if len(vals) >= 2 and total:
+        bottom_i = min(range(len(vals)), key=lambda i: vals[i])
+        insights.append(pick(
+            "bottom", tpl.get("bottom_template",
+                              "{label} is lowest at {value}."),
+            label=rows[bottom_i][0], value=f"{vals[bottom_i]:,.2f}",
+            share_pct=f"{vals[bottom_i] / total * 100:.1f}",
+            total=f"{total:,.2f}"))
+        insights.append(pick(
+            "spread", tpl.get("spread_template",
+                              "Spread: {min_value} to {max_value}."),
+            min_value=f"{min(vals):,.2f}", max_value=f"{max(vals):,.2f}",
+            range_value=f"{max(vals) - min(vals):,.2f}"))
+        if vals[0]:
+            pct = (vals[-1] - vals[0]) / abs(vals[0]) * 100
+            if abs(pct) >= float(th.get("growth_min_pct", 5.0)):
+                cat = "growth" if pct > 0 else "decline"
+                insights.append(pick(
+                    cat, tpl.get(f"{cat}_template", "{pct}% change."),
+                    pct=f"{abs(pct):.1f}"))
+        if len(vals) >= 3:
+            mean = statistics.mean(vals)
+            if mean and statistics.pstdev(vals) / abs(mean) <= \
+                    float(th.get("stable_cv_ratio", 0.1)):
+                insights.append(pick(
+                    "stable", tpl.get("stable_template",
+                                      "Stable around {average}."),
+                    average=f"{mean:,.2f}"))
+            if len(vals) >= int(th.get("forecast_min_points", 3)):
+                step = (vals[-1] - vals[0]) / (len(vals) - 1)
+                insights.append(pick(
+                    "forecast",
+                    tpl.get("forecast_template",
+                            "Next roughly {value} ({direction})."),
+                    value=f"{vals[-1] + step:,.2f}",
+                    direction="rising" if step > 0 else
+                    "falling" if step < 0 else "flat"))
     followups = [f"Only {top_label}", f"Compare {columns[0]} with previous period",
-                 f"Chart {columns[1]} by {columns[0]}"]
+                 f"Chart {columns[1]} by {columns[0]}",
+                 f"Exclude {top_label} and show again",
+                 f"Top 5 {columns[0]} by {columns[1]}"]
     return {"insights": insights[:int(th.get("max_insights", 3))], "followups": followups}
 
 
@@ -98,7 +157,13 @@ def recommend_chart(columns: list[str], rows: list, intent: str = "answer",
         return None
     first = columns[0].lower()
     temporal = any(w in first for w in rules.get("temporal_hints", []))
-    if temporal or "trend" in q:
+    if any(w in q for w in rules.get("scatter_words", [])) and \
+            len(columns) >= 3:
+        return {"chart_type": "scatter", "x": columns[1],
+                "y": columns[2], "title": f"{columns[2]} vs {columns[1]}"}
+    if any(w in q for w in rules.get("area_words", [])):
+        chart_type = "area"
+    elif temporal or "trend" in q:
         chart_type = "line"
     elif len(rows) <= int(rules.get('pie_max_rows', 6)) and all(v >= 0 for v in vals) and \
             any(w in q for w in rules.get("pie_words", [])):

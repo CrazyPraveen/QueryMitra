@@ -66,7 +66,41 @@ def _capabilities(catalog, metrics) -> str:
     return "; ".join(bits) or "the connected database"
 
 
-def classify(question: str, catalog, glossary=None, metrics=None,
+def route_category(question: str, tenant_id: str = "",
+                   operation: str = "") -> dict:
+    """Universal scope-guard routing: DB discovery / retrieval /
+    analytics / SQL generation+explain / data quality / visualization /
+    reporting / troubleshooting are IN-SCOPE and routed to handlers.
+    Only mutation/DDL, admin, backup/HA, external actions and general
+    topics are out. Patterns live in config/scope.toml [[route]]."""
+    rules = _rules(tenant_id)
+    text = re.sub(r"\s+", " ", unicodedata.normalize(
+        "NFKC", question or "")).strip()
+    if re.match(r"(delete|update|insert|drop|truncate|alter|create|"
+                r"remove all|erase|wipe)\b", text, re.I):
+        return {"category": "mutation_ddl", "handler": "blocked_write",
+                "in_scope": False}
+    for entry in rules.get("out_of_scope", []) or []:
+        if entry.get("label") in ("admin ops", "backup/HA",
+                                  "external actions",
+                                  "general topics") and re.search(
+                entry.get("pattern_regex", r"^$"), text, re.I):
+            return {"category": entry["label"].replace(" ", "_")
+                    .replace("/", "_").lower(),
+                    "handler": "redirect", "in_scope": False}
+    for entry in rules.get("route", []) or []:
+        if re.search(entry.get("pattern_regex", r"^$"), text, re.I):
+            return {"category": entry.get("category", "data_retrieval"),
+                    "handler": entry.get("handler", "query"),
+                    "in_scope": True}
+    if operation:
+        return {"category": "data_retrieval", "handler": "query",
+                "in_scope": True}
+    return {"category": "general", "handler": "redirect",
+            "in_scope": False}
+
+
+def _classify_inner(question: str, catalog, glossary=None, metrics=None,
              threshold: float = 0.2, tenant_id: str = "") -> dict:
     """Return {scope, score, reason, answer} — answer set when we must not
     run any SQL (greeting / out_of_scope / ambiguous)."""
@@ -78,15 +112,47 @@ def classify(question: str, catalog, glossary=None, metrics=None,
                 "answer": f"Hello! I answer questions about your connected data "
                           f"({caps}). Try: \"how many rows\", \"total by status\", "
                           f"or \"chart by month\"."}
+    # Universal guard hard-outs: admin / backup-HA / external actions
+    # are out however data-like the wording (mutation handled below).
+    for entry in rules.get("out_of_scope", []) or []:
+        if entry.get("label") in ("admin ops", "backup/HA",
+                                  "external actions") and re.search(
+                entry.get("pattern_regex", r"^$"), text, re.I):
+            return {"scope": "out_of_scope", "score": 0.0,
+                    "reason": entry["label"],
+                    "answer": "That's outside what I can do — I only "
+                              "answer read-only questions about your "
+                              f"connected database ({caps}). I didn't "
+                              "run or change anything."}
     if re.search(rules.get("metadata_regex", r"^$"), text, re.I):
         return {"scope": "in_scope", "score": 1.0, "reason": "metadata question",
                 "answer": ""}
+    _route = route_category(text, tenant_id)
+    if _route["category"] in ("sql_explain", "troubleshooting"):
+        guidance = (
+            "Paste the SQL you want explained and I'll walk through "
+            "what it selects, joins, filters and aggregates."
+            if _route["category"] == "sql_explain" else
+            "Empty/wrong results usually mean a filter excluded "
+            "everything, a value spelling differs from the data, or "
+            "the date range has no rows. Tell me the question and "
+            "I'll re-check it against the actual values.")
+        return {"scope": "ambiguous", "score": 0.6,
+                "reason": _route["category"], "answer": guidance}
     # General understanding first: a parsed operation grounded in the
     # catalog (entity/measure/dimension/value/time) is in-scope however
     # it is worded; no catalog link at all is not.
     from ocientai.services import understanding as understanding_svc
     parsed = understanding_svc.understand(text, catalog, glossary, metrics,
                                          tenant_id=tenant_id)
+    if parsed.scope == "out_of_scope" and \
+            "write request" in parsed.signals:
+        return {"scope": "out_of_scope", "score": 0.0,
+                "reason": "write request (read-only)",
+                "answer": "I only run read-only SELECT queries, so I "
+                          "didn't change any data. Ask me to count, "
+                          "list or summarise instead.",
+                "understanding": parsed.to_dict()}
     if parsed.operation == "clarify_ambiguous":
         return {"scope": "ambiguous", "score": 0.5,
                 "reason": "understanding: clarify_ambiguous",
@@ -132,3 +198,20 @@ def classify(question: str, catalog, glossary=None, metrics=None,
                           f"Could you name the table or metric?"}
     return {"scope": "in_scope", "score": round(score, 3), "reason": "catalog relevance",
             "answer": ""}
+
+
+def classify(question: str, catalog, glossary=None, metrics=None,
+             threshold: float = 0.2, tenant_id: str = "") -> dict:
+    """Classify + universal route (category/handler) for observability."""
+    out = _classify_inner(question, catalog, glossary, metrics,
+                          threshold=threshold, tenant_id=tenant_id)
+    route = route_category(question, tenant_id)
+    if out.get("scope") == "in_scope" and not route["in_scope"]:
+        route = {"category": "data_retrieval", "handler": "query",
+                 "in_scope": True}
+    if out.get("scope") == "greeting":
+        route = {"category": "conversation", "handler": "conversation",
+                 "in_scope": True}
+    out["route"] = route["category"]
+    out["handler"] = route["handler"]
+    return out

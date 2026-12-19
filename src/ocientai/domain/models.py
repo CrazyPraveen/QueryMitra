@@ -12,6 +12,13 @@ class Intent(str, Enum):
     COMPARE = "compare"
     METADATA = "metadata_question"
     CLARIFY = "clarify"
+    FORECAST = "forecast"
+    ANOMALY = "anomaly"
+    REPORT = "report"
+    TROUBLESHOOT = "troubleshoot"
+    DATA_QUALITY = "data_quality"
+    FOLLOWUP = "followup"
+    CORRECTION = "correction"
 
 
 @dataclass(frozen=True)

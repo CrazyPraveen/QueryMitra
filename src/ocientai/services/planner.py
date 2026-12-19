@@ -45,4 +45,9 @@ def resolve_followup(question: str, history: list[dict]) -> tuple[str, bool]:
     if not prev_q:
         return question, False
     cleaned = re.sub(r"^\s*(now|and|also)\s+", "", question, flags=re.I)
+    switch = re.match(r"(?:what about|how about|by|split by|group by)\s+"
+                      r"(.+?)\??$", cleaned, flags=re.I)
+    if switch:
+        # dimension switch: keep prior constraints, new dimension last
+        return f"{prev_q} by {switch.group(1)}", True
     return f"{prev_q} — follow-up: {cleaned}", True

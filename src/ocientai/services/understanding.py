@@ -144,7 +144,7 @@ class _Vocab:
                     self._add(last, ("column", table.name, col.name),
                               weak=True)
                 for value in col.distinct_values or []:
-                    if isinstance(value, str) and len(value) > 2 \
+                    if isinstance(value, str) and len(value) >= 1 \
                             and not col.name.endswith("_name") \
                             and "email" not in col.name:
                         self.values.append((value.lower(), table.name,
@@ -235,7 +235,9 @@ def _correct_typos(text: str, vocab: _Vocab, cfg=None) -> tuple[str, list[str]]:
             yield node
     generic.update(_tokens(" ".join(_all_vocab(
         cfg.raw.get("vocabulary", {})))))
-    known = vocab.words | generic | set(cfg.vocab('stop_words')) | set(TIME_UNITS) | {
+    generic.update(_tokens(" ".join(_all_vocab(
+        cfg.raw.get("vocabulary_bank", {})))))
+    known = vocab.words | generic | set(cfg.vocab('stop_words')) | set(cfg.vocab("known_words")) | set(TIME_UNITS) | {
         "last", "past", "previous", "recent", "top", "bottom", "highest",
         "lowest", "between", "since", "before", "after", "only", "where",
         "when", "than", "more", "less", "above", "below", "over", "under",
@@ -245,8 +247,17 @@ def _correct_typos(text: str, vocab: _Vocab, cfg=None) -> tuple[str, list[str]]:
         "tomorrow", "placed", "orders", "order", "customers", "customer"}
     fixed, notes = [], []
     for token in _tokens(text):
-        if token in known or token.isdigit() or len(token) <= 3:
+        if token in known or token.isdigit() or len(token) < 3:
             fixed.append(token)
+            continue
+        if len(token) == 3:
+            match = difflib.get_close_matches(token, known, n=1,
+                                              cutoff=0.8)
+            if match:
+                fixed.append(match[0])
+                notes.append(f"typo:{token}->{match[0]}")
+            else:
+                fixed.append(token)
             continue
         if _singular(token) in known:
             fixed.append(_singular(token))
@@ -282,6 +293,171 @@ def _find_phrases(text: str, vocab: _Vocab) -> list[tuple]:
         kept.append((pos, phrase, target))
         spans.append((span[0], span[1], target[0]))
     return sorted(kept)
+
+
+
+# ------------------------------------------------- negation / value filters
+_NEG_CUES_DEFAULT = (
+    "must not be in", "must not be", "should not be in", "should not be",
+    "not be in", "not in", "not from", "not equal to", "is not", "isn't",
+    "are not", "do not include", "don't include", "not include",
+    "not included", "exclude", "excluding", "excluded", "except",
+    "other than", "apart from", "without", "remove", "removing",
+    "outside", "not", "no")
+_CLUB_DEFAULT = ("club up", "clubbed", "club", "group them", "grouped by",
+                 "group by", "combine", "combined", "merge", "roll up",
+                 "aggregate", "together", "dedupe", "no duplicates")
+
+
+def _render_filter(col_expr: str, f: dict) -> str:
+    """Render one filter dict; value may be a list for IN / NOT IN."""
+    def lit(v):
+        return (f"'{str(v).replace(chr(39), chr(39) * 2)}'"
+                if isinstance(v, str) else str(v))
+    value = f.get("value")
+    op = str(f.get("op") or "=").lower()
+    if isinstance(value, (list, tuple)):
+        vals = ", ".join(lit(v) for v in value)
+        return f"{col_expr} {'NOT IN' if 'not' in op else 'IN'} ({vals})"
+    return f"{col_expr} {f.get('op') or '='} {lit(value)}"
+
+
+def _value_occurrences(text: str, vocab: _Vocab, cfg,
+                       preferred: set) -> list[dict]:
+    """Profiled-value occurrences in text with negation polarity.
+
+    General rule: a value shortly after a negation cue ("must not be
+    in", "exclude", "other than", "do not include", "remove", "not")
+    is an exclusion; coordinated values after a negated value
+    ("...chennai and bangalore") inherit the negation. Values after
+    the list ("chennai and bangalore should be excluded") too.
+    Place aliases (bangalore -> bengaluru) apply only when the
+    canonical value exists and the alias is not itself a value."""
+    aliases = {}
+    try:
+        aliases = {str(k).lower(): str(v).lower()
+                   for k, v in (cfg.mapping("value_aliases") or {}).items()}
+    except Exception:
+        aliases = {}
+    known_values = {v[0] for v in vocab.values}
+    cues = [c.lower() for c in (cfg.vocab("negation_phrases")
+                                or _NEG_CUES_DEFAULT)]
+    cues.sort(key=len, reverse=True)
+    # candidate occurrences: (pos, end, table, column, value)
+    raw = []
+    for value_lower, tname, cname, value in vocab.values:
+        if value_lower in ("view", "click", "login", "logout",
+                           "purchase") and tname not in preferred:
+            continue
+        phrases = [value_lower] + [a for a, canon in aliases.items()
+                                   if canon == value_lower
+                                   and a not in known_values]
+        for phrase in phrases:
+            for m in re.finditer(r"\b" + re.escape(phrase) + r"\b", text):
+                if len(phrase) <= 2:
+                    # short values (grade "A") only with explicit
+                    # filter context, never as an article ("a customer")
+                    before = text[:m.start()].rstrip().split()
+                    after = text[m.end():].lstrip().split()
+                    ctx = (before[-1] if before else "") in (
+                        "in", "excluding", "exclude", "not", "or", "and",
+                        "only", "from", "is", "be") or \
+                        (after[0] if after else "") in (
+                            "instead", "excluded", "and", "or")
+                    dim_named = cname.replace("_", " ") in text or \
+                        cname.split("_")[-1] in text.split()
+                    if not ctx or not (dim_named or tname in preferred):
+                        continue
+                score = (10 if tname in preferred else 0) + len(phrase)
+                raw.append((m.start(), m.end(), tname, cname, value, score))
+    # best column per occurrence span/value
+    best: dict = {}
+    for pos, end, tname, cname, value, score in raw:
+        key = (pos, str(value).lower())
+        if key not in best or score > best[key][5]:
+            best[key] = (pos, end, tname, cname, value, score)
+    occ = sorted(best.values())
+    out = []
+    for pos, end, tname, cname, value, _score in occ:
+        before = text[max(0, pos - 60):pos]
+        # clause-local: only look after last sentence/clause break
+        before = re.split(r"[.;]", before)[-1]
+        negated = False
+        for cue in cues:
+            idx = before.rfind(cue)
+            if idx < 0:
+                continue
+            # cue must be a whole phrase and close to the value
+            if idx > 0 and before[idx - 1].isalnum():
+                continue
+            between = before[idx + len(cue):].strip()
+            words_between = [w for w in re.findall(r"[a-z]+", between)
+                             if w not in ("the", "a", "an", "any", "be",
+                                          "in", "from", "of", "to")]
+            if len(words_between) <= 2:
+                negated = True
+                break
+        if not negated:
+            after = text[end:end + 50]
+            after = re.split(r"[.;]", after)[0]
+            if re.match(r"\s*(and\s+\w+\s+)?(should be|must be|to be|"
+                        r"are|is)?\s*(excluded|removed|not included)\b",
+                        after):
+                negated = True
+        out.append({"pos": pos, "end": end, "table": tname,
+                    "column": cname, "value": value, "negated": negated})
+    # coordinated inheritance: "not in X and Y", "exclude X, Y and Z"
+    for i in range(1, len(out)):
+        prev, cur = out[i - 1], out[i]
+        if prev["negated"] and not cur["negated"]:
+            between = text[prev["end"]:cur["pos"]].strip(" ,")
+            if between in ("and", "or", "&", "and also", "also"):
+                cur["negated"] = True
+    # reverse: "X and Y should be excluded" (last already negated)
+    for i in range(len(out) - 2, -1, -1):
+        cur, nxt = out[i], out[i + 1]
+        if nxt["negated"] and not cur["negated"]:
+            between = text[cur["end"]:nxt["pos"]].strip(" ,")
+            if between in ("and", "or", "&"):
+                # only inherit backwards when a postposed cue did it
+                after = text[nxt["end"]:nxt["end"] + 40]
+                if re.search(r"\b(excluded|removed|not included)\b",
+                             after):
+                    cur["negated"] = True
+    return out
+
+
+def _grouped_filters(occurrences: list[dict]) -> list[dict]:
+    """Occurrences -> filters, grouping same column+polarity into
+    IN / NOT IN lists. A negated value wins over a positive mention
+    of the same value+column."""
+    neg_keys = {(o["table"], o["column"], str(o["value"]).lower())
+                for o in occurrences if o["negated"]}
+    groups: dict = {}
+    order = []
+    for o in occurrences:
+        if not o["negated"] and (o["table"], o["column"],
+                                 str(o["value"]).lower()) in neg_keys:
+            continue
+        key = (o["table"], o["column"], o["negated"])
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        if o["value"] not in groups[key]:
+            groups[key].append(o["value"])
+    filters = []
+    for table, column, negated in order:
+        values = groups[(table, column, negated)]
+        if negated:
+            filters.append({"table": table, "column": column,
+                            "op": "not in", "value": values})
+        elif len(values) > 1:
+            filters.append({"table": table, "column": column,
+                            "op": "in", "value": values})
+        else:
+            filters.append({"table": table, "column": column,
+                            "op": "=", "value": values[0]})
+    return filters
 
 
 # ------------------------------------------------------- distinct values
@@ -400,6 +576,18 @@ def _distinct_request(text: str, vocab: _Vocab, cfg=None):
     cfg = cfg or _DEFAULT_CFG
     if not cfg.precedence("distinct_before_sum", True):
         return None
+    # Explicit negation + club/group/top-N is a grouped ranking with
+    # exclusions, even when it says "unique values": distinct-sample
+    # exploration only wins for distinct/unique VALUES on their own.
+    if cfg.precedence("negation_group_before_distinct", True):
+        club = any(w in padded for w in
+                   (cfg.vocab("club_words") or _CLUB_DEFAULT))
+        top_n = bool(re.search(r"\b(top|bottom)\s+\d+\b", text))
+        negated = bool(re.search(
+            r"\b(must not|should not|not in|not from|exclude|excluding|"
+            r"except|other than|do not include|without|remove)\b", text))
+        if (club and (top_n or negated)) or (negated and top_n):
+            return None
     if not any(f" {w} " in padded or f" {w}s " in padded
                for w in (cfg.vocab("distinct_words") or DISTINCT_WORDS)):
         return None
@@ -614,7 +802,8 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
             return ("ranking", {"kind": "frequency", "columns": cols[:1],
                                 "limit": 1, "asc": False}, "")
     # ranking: best/worst selling, superlative measure/entity
-    rank_asc = has(cfg.vocab("ranking_asc_words"))
+    rank_asc = has(cfg.vocab("ranking_asc_words")) and not re.search(
+        r"\bbottom\s+\d+\b", text)
     rank_desc = has(cfg.vocab("ranking_desc_words")) and not re.search(
         r"\btop\s+\d+\b", text)
     if (rank_asc or rank_desc) and entity and not re.search(
@@ -912,7 +1101,12 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     normalised, _lang = entity_link.normalise_question(
         question or "", tenant_id)
     vocab = _Vocab(catalog, glossary, metrics)
-    text, typo_notes = _correct_typos(normalised.lower(), vocab, cfg)
+    _voice = normalised.lower()
+    _voice = re.sub(r"\bsome of\b", "sum of", _voice)
+    _voice = re.sub(r"\bbuy\b(?=\s+\w+\s+(excluding|top|by)\b)",
+                    "by", _voice)
+    _voice = re.sub(r"\bodours\b|\bodors\b", "orders", _voice)
+    text, typo_notes = _correct_typos(_voice, vocab, cfg)
     text = re.sub(r"[,;:()?!]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     u = Understanding(question=question, signals=list(typo_notes),
@@ -926,6 +1120,12 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         u.intent, u.chart = "chart", "bar"
     elif any(w in padded for w in (" list ", " top ", " bottom ")):
         u.intent = "table"
+    if re.match(r"(delete|update|insert|drop|truncate|alter|create|"
+                r"remove all|erase|wipe)\b", text) and not re.search(
+            r"\b(sql|query) (for|to)\b", text):
+        u.operation, u.scope, u.confidence = "", "out_of_scope", 0.95
+        u.signals.append("write request")
+        return u
     if re.search(r"\b(what tables|which columns|schema|describe|list tables)\b", text):
         u.intent, u.operation, u.scope, u.confidence = \
             "metadata", "metadata", "in_scope", 0.95
@@ -951,6 +1151,9 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     year = re.search(r"\b(?:in|since|during|from|of)\s+(20\d{2})\b", text)
     if year and not u.time_range:
         u.time_range = {"kind": "year", "year": int(year.group(1))}
+        if re.search(r"\b(signed up|signup|sign up|registered|"
+                     r"enrolled|admitted|joined)\b", text):
+            u.time_range["hint"] = "signup"
     if u.time_range and not u.granularity and \
             any(w in padded for w in histogram_words):
         u.granularity = "month"
@@ -958,7 +1161,9 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     # limit / sort
     sample_num = re.search(
         r"\b(?:list|show|give me|sample|first)\s+(?:out\s+)?(\d+)\b", text)
-    top = re.search(r"\b(top|bottom|first|last|highest|lowest)\s+(\d+)\b", text)
+    top = re.search(r"\b(top|bottom|first|last|highest|lowest)\s+(\d+)\b"
+                    r"(?!\s+(?:day|days|week|weeks|month|months|year|"
+                    r"years|quarter|quarters)\b)", text)
     if sample_num and not top:
         u.limit = int(sample_num.group(1))
     elif top:
@@ -979,16 +1184,40 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     if table_hits:
         u.entity_table = table_hits[0][2][1]
         u.signals.append(f"entity:{u.entity_table}")
-    # dimension: phrase after by/per/across/for each, else a dim-hint column
-    dim_match = re.search(
-        r"\b(?:by|per|across|for each|in each|each|grouped by|split by)\s+"
-        r"([a-z]+(?:\s+[a-z]+)?)", text)
+    # dimension: phrase after by/per/across/grouped by (strong) or
+    # each/every/all (quantifier, weaker). Best-scoring match wins so
+    # "sum of customers each. club up customers by city" -> city.
     dim_words = ""
-    if dim_match:
-        dim_words = " ".join(w for w in dim_match.group(1).split()
-                             if w not in stop_words and w not in TIME_UNITS
-                             and w not in ("revenue", "sales", "count",
-                                           "total", "amount", "spending"))
+    _dim_candidates = []
+    for _m in re.finditer(
+            r"\b(by|per|across|for each|in each|grouped by|split by|"
+            r"each|every|all)\s+([a-z]+(?:\s+[a-z]+)?)", text):
+        _kw, _phrase = _m.group(1), _m.group(2)
+        _words = [w for w in _phrase.split()
+                  if w not in stop_words and w not in TIME_UNITS
+                  and w not in ("revenue", "sales", "count", "total",
+                                "amount", "spending")]
+        if not _words:
+            continue
+        _col_tokens = {_singular(c.name.split("_")[-1])
+                       for t in vocab.tables.values() for c in t.columns}
+        _col_phrases = {c.name.replace("_", " ")
+                        for t in vocab.tables.values() for c in t.columns}
+        if len(_words) > 1 and " ".join(_words) not in _col_phrases and \
+                _singular(_words[0]) in _col_tokens and _words[-1] in (
+                "sum", "count", "total", "list", "show", "top", "please",
+                "each", "only", "club", "group", "excluding", "exclude",
+                "not", "where", "for", "signed", "in", "and", "or"):
+            _words = _words[:1]
+        _cand = " ".join(_words)
+        _is_col = _cand in _col_phrases or \
+            _singular(_cand.split()[-1]) in _col_tokens
+        _score = (3 if _kw in ("by", "per", "across", "grouped by",
+                               "split by", "for each", "in each") else 1) \
+            + (2 if _is_col else 0)
+        _dim_candidates.append((_score, _m.start(), _cand))  # later wins ties (corrections)
+    if _dim_candidates:
+        dim_words = max(_dim_candidates)[2]
     # measure: explicit numeric column phrase, else revenue-word -> measure col
     revenueish = any(w in padded for w in
                      (" revenue ", " sales ", " income ", " earnings ",
@@ -1038,17 +1267,25 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                 u.entity_table = found[0]
             u.signals.append(f"measure~{found[0]}.{found[1]}")
     top_dim = re.search(r"\b(?:top|highest|lowest|bottom)\s+\d+\s+"
-                        r"([a-z]+)(?:\s+values)?(?:\s+in\s+[a-z]+)?\s+by\b",
-                        text)
+                        r"([a-z]+(?:\s+[a-z]+)?)(?:\s+values)?"
+                        r"(?:\s+in\s+[a-z]+)?\s+by\b", text) or \
+        re.search(r"\b(?:top|bottom)\s+\d+\s+([a-z]+)\s+values\b",
+                  text)
     if top_dim and not u.dimension_column:
-        word = _singular(top_dim.group(1))
+        _phrase = re.sub(r"\s+values$", "", top_dim.group(1).strip())
         for table in vocab.tables.values():
+            for col in table.columns:
+                if col.name.replace("_", " ") == _phrase:
+                    u.dimension_table, u.dimension_column = \
+                        table.name, col.name
+        word = _singular(_phrase.split()[-1])
+        for table in vocab.tables.values():
+            if u.dimension_column:
+                break
             for col in table.columns:
                 if _singular(col.name.split("_")[-1]) == word:
                     u.dimension_table, u.dimension_column = table.name, col.name
                     break
-            if u.dimension_column:
-                break
         if not u.dimension_column:
             # top N cities -> dimension is the city column of its table
             for table in vocab.tables.values():
@@ -1082,6 +1319,15 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                       "")
             if fk:
                 u.dimension_table, u.dimension_column = base_for_fk, fk
+    if u.dimension_column and u.entity_table and \
+            u.entity_table != u.dimension_table and \
+            _singular(u.entity_table) == \
+            _singular(u.dimension_column.split("_")[-1]):
+        # "top 3 course by number of students": courses is the
+        # dimension's namesake table, students is the entity
+        _num = re.search(r"\b(?:number|count) of ([a-z_ ]+?)\b", text)
+        u.entity_table = u.dimension_table
+        u.signals.append(f"entity~dimension-table:{u.entity_table}")
     if u.dimension_column:
         u.signals.append(
             f"dimension:{u.dimension_table}.{u.dimension_column}")
@@ -1121,42 +1367,139 @@ def understand(question: str, catalog, glossary=None, metrics=None,
             found = _default_measure(vocab, u.entity_table)
             if found and found[0] == u.entity_table:
                 u.measure_table, u.measure_column = found
-    # filters: profiled distinct values present (exact or fuzzy token)
-    seen_cols = set()
+    # filters: profiled values with negation polarity. Exclusions
+    # ("must not be in chennai and bangalore", "exclude cancelled")
+    # become NOT IN; coordinated positives become IN. Never invert.
     preferred = {u.entity_table, u.measure_table, u.dimension_table}
-    ordered_values = sorted(
-        vocab.values,
-        key=lambda v: (v[1] not in preferred, v[1]))
-    seen_values = set()
-    for value_lower, tname, cname, value in ordered_values:
-        if value_lower in seen_values:
-            continue
-        if value_lower in ("view", "click", "login", "logout", "purchase") \
-                and u.entity_table != tname:
-            continue
-        if (tname, cname) in seen_cols:
-            continue
-        if f" {value_lower} " in padded:
-            # a value that is also the dimension/measure word is not a filter
-            u.filters.append({"table": tname, "column": cname,
-                              "op": "=", "value": value})
-            seen_cols.add((tname, cname))
-            seen_values.add(value_lower)
-            u.signals.append(f"filter:{tname}.{cname}={value}")
-    # numeric comparison filters: "amount above 5000", "price under 100"
-    cmp_match = re.search(
-        r"\b(above|over|greater than|more than|at least|below|under|"
-        r"less than|at most)\s+([\d,]+(?:\.\d+)?)\b", text)
-    if cmp_match and u.measure_column and "having" not in text:
-        op = {"above": ">", "over": ">", "greater than": ">",
-              "more than": ">", "at least": ">=", "below": "<",
-              "under": "<", "less than": "<", "at most": "<="}[cmp_match.group(1)]
-        # only a row filter when not an aggregate threshold question
-        if not any(w in padded for w in (" who ", " customers who ",
+    occurrences = _value_occurrences(text, vocab, cfg, preferred)
+    # a value that merely names the dimension column's own label in a
+    # grouped question is still a filter when negated or listed;
+    # single positive dimension-value mentions keep prior behaviour.
+    if re.search(r"\binstead\b", text):
+        # correction: value before "instead" is the wanted one; drop
+        # negation on its column ("not chennai, mumbai instead")
+        _inst = text.find("instead")
+        _wanted = [o for o in occurrences if o["pos"] < _inst]
+        if _wanted:
+            _last = _wanted[-1]
+            for o in occurrences:
+                if o["table"] == _last["table"] and \
+                        o["column"] == _last["column"]:
+                    o["negated"] = o is not _last and o["pos"] < _last["pos"]
+                    if o is _last:
+                        o["negated"] = False
+            occurrences = [o for o in occurrences
+                           if not (o["negated"]
+                                   and o["table"] == _last["table"]
+                                   and o["column"] == _last["column"])]
+    u.filters.extend(_grouped_filters(occurrences))
+    for f in u.filters:
+        u.signals.append(
+            f"filter:{f['table']}.{f['column']}{f['op']}{f['value']}")
+    # numeric comparison / range filters: "amount above 5000",
+    # "price under 100", "amount between 1000 and 5000". Measure
+    # column from explicit token or parsed measure; row filters, not
+    # aggregate thresholds (who/having/repeat handled as complex).
+    _cmp_table, _cmp_col = u.measure_table, u.measure_column
+    if not _cmp_col:
+        for _tok in ("amount", "price", "quantity", "value", "cost"):
+            if f" {_tok} " in padded:
+                _found = _default_measure(vocab, u.entity_table)
+                if _found:
+                    _cmp_table, _cmp_col = _found
+                break
+    _agg_threshold = bool(re.search(
+        r"\b(revenue|sales|quantity sold|total amount|spending)\s+"
+        r"(above|over|more than|below|under)\b", text)) and \
+        "amount above" not in text and "where" not in text
+    _between = re.search(
+        r"\bbetween\s+([\d,]+(?:\.\d+)?)\s+and\s+"
+        r"([\d,]+(?:\.\d+)?)\b", text)
+    if _between and _cmp_col and not _agg_threshold:
+        for _op, _val in ((">=", _between.group(1)),
+                          ("<=", _between.group(2))):
+            u.filters.append({"table": _cmp_table, "column": _cmp_col,
+                              "op": _op,
+                              "value": float(_val.replace(",", ""))})
+    else:
+        for cmp_match in re.finditer(
+                r"\b(above|over|greater than|more than|at least|below|"
+                r"under|less than|at most)\s+([\d,]+(?:\.\d+)?)\b",
+                text):
+            if not _cmp_col or "having" in text or _agg_threshold:
+                continue
+            if any(w in padded for w in (" who ", " customers who ",
                                          " having ", " repeat ")):
-            u.filters.append({"table": u.measure_table,
-                              "column": u.measure_column, "op": op,
-                              "value": float(cmp_match.group(2).replace(",", ""))})
+                continue
+            op = {"above": ">", "over": ">", "greater than": ">",
+                  "more than": ">", "at least": ">=", "below": "<",
+                  "under": "<", "less than": "<", "at most": "<="}[
+                      cmp_match.group(1)]
+            u.filters.append({"table": _cmp_table, "column": _cmp_col,
+                              "op": op,
+                              "value": float(
+                                  cmp_match.group(2).replace(",", ""))})
+
+    # Composed multi-sentence requests: negation/exclusion + club/
+    # group/unique + top-N is a grouped ranking (count or sum by a
+    # dimension, exclusions as NOT IN) — it beats distinct-sample
+    # exploration even when the wording says "unique values".
+    _club = any(w in padded for w in
+                (cfg.vocab("club_words") or _CLUB_DEFAULT))
+    _top_n = bool(re.search(r"\b(top|bottom)\s+\d+\b", text))
+    _unique = bool(re.search(r"\b(unique|distinct|different|dedupe|"
+                             r"no duplicates)\b", text))
+    _neg = [f for f in u.filters if "not" in str(f.get("op", ""))]
+    _group_word = bool(re.search(
+        r"\b(group|grouped|grouping|club|combine|combined|merge|"
+        r"roll up|aggregate|together|summary|summarise|summarize)\b",
+        text))
+    if cfg.precedence("negation_group_before_distinct", True) and \
+            not u.granularity and (
+            _club or (_unique and (_top_n or u.dimension_column))
+            or (_neg and (_top_n or _group_word or u.dimension_column))
+            or (_group_word and _top_n and u.dimension_column)
+            or (_top_n and u.dimension_column and re.search(
+                r"\b(number|count) of\b|\bby count\b|\bvalues\b",
+                text))):
+        entity = u.entity_table or u.dimension_table or \
+            (_neg[0]["table"] if _neg else "")
+        if entity and entity in vocab.tables:
+            if not u.dimension_column:
+                dim_src = next((f for f in _neg
+                                if f["table"] in vocab.tables), None)
+                if dim_src:
+                    u.dimension_table = dim_src["table"]
+                    u.dimension_column = dim_src["column"]
+                else:
+                    keys = _key_columns(vocab.tables[entity], cfg, cap=1)
+                    if keys:
+                        u.dimension_table, u.dimension_column = \
+                            entity, keys[0]
+            if u.dimension_column:
+                wants_avg = bool(re.search(
+                    r"\b(average|avg|mean)\b", text))
+                wants_sum = revenueish or bool(re.search(
+                    r"\b(sum|total)\s+(of\s+)?(revenue|sales|amount|"
+                    r"order amount|spending)\b", text)) or bool(
+                    re.search(r"\b(revenue|sales|spending)\b", text))
+                if wants_avg or wants_sum:
+                    if not u.measure_column:
+                        found = _default_measure(vocab, entity)
+                        if found:
+                            u.measure_table, u.measure_column = found
+                    u.operation = ("avg" if wants_avg else "sum") \
+                        if u.measure_column else "count"
+                else:
+                    # "sum of customers/orders" = COUNT of the entity
+                    u.operation = "count"
+                    u.measure_table = u.measure_column = ""
+                u.entity_table = entity
+                u.intent = "table"
+                u.scope, u.confidence = "in_scope", 0.93
+                u.signals.append(
+                    f"operation:{u.operation}:composed-grouped")
+                return u
 
     # distinct-values precedence: 'total distinct values ... list few'
     # is COUNT(DISTINCT)+samples, never SUM. Checked before complex/sum.
@@ -1236,6 +1579,12 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     two_dim = re.search(r"\bby\s+(?:[a-z]+\s+){1,2}and\s+[a-z]+\b", text)
     threshold = re.search(r"\b(above|over|more than)\s+[\d,]{4,}\b", text)
     complex_hits = [m for m in complex_markers if m in padded]
+    if threshold and any(f.get("op") in (">", ">=", "<", "<=")
+                         for f in u.filters):
+        threshold = None
+        complex_hits = [m for m in complex_hits if m != "more than"]
+    if set(complex_hits) <= {"signed up in"} and u.dimension_column:
+        complex_hits = []
     if (complex_hits or two_dim or threshold) and not is_histogram and not (
             set(complex_hits) <= {"in each", "per group"}
             and u.dimension_column and not two_dim and not threshold
@@ -1254,8 +1603,14 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         u.operation = "sum"
     elif any(w in padded for w in agg_words["count"]) or \
             (u.dimension_column and not u.measure_column) or \
-            (u.granularity and not u.measure_column):
+            (u.granularity and not u.measure_column) or \
+            (u.dimension_column and any(
+                f.get("op") in (">", ">=", "<", "<=")
+                for f in u.filters) and not revenueish and not re.search(
+                r"\b(sum|total|average|avg|revenue|sales)\b", text)):
         u.operation = "count"
+        if u.dimension_column:
+            u.measure_table = u.measure_column = ""
     elif u.measure_column and (revenueish or " total " in padded
                                or " sum " in padded or u.dimension_column
                                or u.granularity or u.limit):
@@ -1507,10 +1862,7 @@ def _compose_distinct(u: Understanding, vocab: _Vocab, dialect: str):
         for f in u.filters:
             if f["table"] != table:
                 continue
-            value = f["value"]
-            rendered = (f"'{str(value).replace(chr(39), chr(39) * 2)}'"
-                        if isinstance(value, str) else str(value))
-            clauses.append(f"{f['column']} {f['op']} {rendered}")
+            clauses.append(_render_filter(f["column"], f))
         return (" AND " + " AND ".join(clauses)) if clauses else ""
 
     if u.distinct_mode == "count" and len(cols) == 1:
@@ -1577,7 +1929,7 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
     if u.dimension_column.endswith("_id"):
         return None  # FK-label grouping semantics: specialised composer
     base_name = u.measure_table or u.entity_table or u.dimension_table
-    if u.operation == "list" and u.entity_table:
+    if u.operation in ("list", "count") and u.entity_table:
         base_name = u.entity_table
     base = vocab.table(base_name)
     if base is None:
@@ -1585,7 +1937,7 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
     needed = {base_name}
     if u.dimension_table:
         needed.add(u.dimension_table)
-    if u.measure_table:
+    if u.measure_table and u.operation != "count":
         needed.add(u.measure_table)
     if u.entity_table and (u.operation in ("list",) or u.limit):
         needed.add(u.entity_table)
@@ -1600,17 +1952,22 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
         alias = aliases.get(table, table)
         return col if alias == table else f"{alias}.{col}"
 
-    clauses = []
-    for f in u.filters:
-        value = f["value"]
-        rendered = (f"'{str(value).replace(chr(39), chr(39) * 2)}'"
-                    if isinstance(value, str) else str(value))
-        clauses.append(f"{q(f['table'], f['column'])} {f['op']} {rendered}")
+    clauses = [_render_filter(q(f["table"], f["column"]), f)
+               for f in u.filters]
     # date column for time range / granularity: prefer base, then entity
     date_table, date_col = "", ""
     candidates = [base_name, u.entity_table, u.measure_table] + \
         [n for n in vocab.tables if _join_path(catalog, base_name, n)
          is not None]
+    if u.time_range.get("hint") == "signup":
+        # "customers who signed up in 2025" filters the signup date,
+        # not the order/event date of the measure table
+        signup_tables = [n for n in vocab.tables
+                         if any("signup" in c.name or "enrolled" in c.name
+                                or "admission" in c.name
+                                or "registered" in c.name
+                                for c in vocab.tables[n].columns)]
+        candidates = signup_tables + candidates
     for candidate in candidates:
         col = _default_date_col(vocab.table(candidate)) if candidate else ""
         if col:
@@ -1878,7 +2235,7 @@ UNDERSTANDING_SCHEMA = (
     '"operation":"count|sum|avg|min|max|list|histogram|distinct_values|complex",'
     '"entity_table":"...","measure_table":"...","measure_column":"...",'
     '"dimension_table":"...","dimension_column":"...",'
-    '"filters":[{"table":"...","column":"...","op":"=","value":"..."}],'
+    '"filters":[{"table":"...","column":"...","op":"=|in|not in","value":"..."}],'
     '"time_range":{"kind":"last|year","amount":10,"unit":"months"},'
     '"granularity":"day|week|month|quarter|year","sort":"desc|asc",'
     '"limit":null,"chart":"bar|line|pie"}')
