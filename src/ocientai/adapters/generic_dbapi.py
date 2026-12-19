@@ -621,8 +621,10 @@ class GenericDbApiAdapter:
             oldest = self._limit(
                 f"SELECT * FROM {quoted} ORDER BY "
                 f"{self._q(partition_column)} ASC", half)
-            source = (f"(SELECT * FROM ({newest}) UNION ALL "
-                      f"SELECT * FROM ({oldest})) oa_sample")
+            # MySQL (1248) requires an alias for EVERY derived table,
+            # including the inner newest/oldest branches.
+            source = (f"(SELECT * FROM ({newest}) oa_newest UNION ALL "
+                      f"SELECT * FROM ({oldest}) oa_oldest) oa_sample")
         elif sampled:
             source = (f"({self._limit(f'SELECT * FROM {quoted}', int(sample_rows))})"
                       " oa_sample")

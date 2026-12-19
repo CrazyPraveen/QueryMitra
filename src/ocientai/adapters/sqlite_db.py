@@ -115,7 +115,8 @@ class SqliteAdapter:
                           f" WHERE rowid % {stride} = 0 LIMIT {half}")
             except Exception:
                 spread = f"SELECT * FROM {_q(table)} LIMIT {half}"
-            source = f"(SELECT * FROM ({newest}) UNION ALL SELECT * FROM ({spread}))"
+            source = (f"(SELECT * FROM ({newest}) oa_newest UNION ALL "
+                      f"SELECT * FROM ({spread}) oa_spread) oa_sample")
         else:
             source = _q(table)
         sample_n = min(total, sample_rows) if sampled else total

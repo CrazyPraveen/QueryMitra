@@ -179,6 +179,26 @@ def test_profile_table_shape_and_sampling():
     assert any("oa_sample" in q for q in cursor.queries)  # bounded sample
 
 
+def test_mysql_profile_partition_sample_aliases_derived_tables():
+    # MySQL/TiDB error 1248: every derived table needs its own alias,
+    # including inner newest/oldest branches of stratified sample.
+    routes = [("count(*) from", [(2964624,)], None),
+              ("count(distinct", [(4, 0, "a", "z")], None),
+              ("select distinct", [("completed",)], None),
+              ("is not null", [("completed",)], None)]
+    adapter, cursor, _ = _adapter("mysql", routes)
+    profile = adapter.profile_table(
+        "nyc_yellow_taxi", sample_rows=100000,
+        columns=["payment_type"], partition_column="pickup_ts")
+    assert profile["sampled"] is True
+    sampled = [q for q in cursor.queries if "oa_sample" in q]
+    assert sampled
+    for q in sampled:
+        assert ") oa_newest UNION ALL" in q
+        assert ") oa_oldest) oa_sample" in q
+        assert ") UNION ALL" not in q
+
+
 def test_explain_and_missing_dsn_error():
     adapter, _, _ = _adapter("postgres", [("explain", [("Seq Scan rows=42",)], None)])
     assert "rows=42" in adapter.explain("SELECT 1")

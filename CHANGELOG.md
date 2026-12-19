@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.8.7 — MySQL derived-table alias fix (error 1248)
+- Stratified profiling sample now aliases inner newest/oldest derived
+  tables (`oa_newest`/`oa_oldest`) as well as outer `oa_sample`;
+  MySQL/TiDB rejected unaliased branches during Run Profiling on
+  large partitioned tables.
+- Audit: same alias added to SQLite stratified sample and generated
+  distinct-value / repeat-customer derived tables.
+- Regression test covers MySQL profile_table with partition_column.
+
 ## v1.8.6 — connection pool recursion fix (generic/MySQL adapters)
 - Root cause of "connection pool exhausted" on TiDB Run Metadata:
   `pooled_adapter` used `adapter._connect` as the pool factory while

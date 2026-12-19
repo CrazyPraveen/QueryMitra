@@ -2300,7 +2300,8 @@ def _compose_distinct_multi(ctx: _ComposeDistinctCtx):
             parts.append(
                 f"SELECT '{tname}' AS table_name, '{cname}' AS column_name, "
                 f"{count_expr} AS distinct_count, "
-                f"CAST(v AS {cast}) AS sample_value FROM ({inner})")
+                f"CAST(v AS {cast}) AS sample_value FROM ({inner}) "
+                f"oa_distinct")
     sql = " UNION ALL ".join(parts) + " ORDER BY 1, 2" + \
         (", 4" if u.distinct_mode != "count" else "")
     tables = ", ".join(u.distinct_tables or sorted({c['table'] for c in cols}))

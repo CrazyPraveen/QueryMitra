@@ -463,7 +463,8 @@ class MockLlmProvider:
                 f"SELECT '{table.name}' AS table_name, '{col}' AS column_name, "
                 f"(SELECT COUNT(DISTINCT {col}) FROM {table.name}) AS distinct_count, "
                 f"CAST(v AS TEXT) AS sample_value FROM (SELECT DISTINCT {col} AS v "
-                f"FROM {table.name} WHERE {col} IS NOT NULL ORDER BY {col} LIMIT 5)")
+                f"FROM {table.name} WHERE {col} IS NOT NULL ORDER BY {col} "
+                f"LIMIT 5) oa_distinct")
         sql = " UNION ALL ".join(parts) + " ORDER BY 1, 2, 4"
         return self._ok(Intent.TABLE if intent is Intent.ANSWER else intent,
                         sql, "Distinct-value counts with sample values per "
@@ -837,7 +838,8 @@ class MockLlmProvider:
         if "repeat customers" in q and above:
             return self._ok(intent,
                 "SELECT COUNT(*) AS total FROM (SELECT customer_id FROM orders "
-                f"GROUP BY customer_id HAVING COUNT(*) > {num(above.group(1))})",
+                f"GROUP BY customer_id HAVING COUNT(*) > {num(above.group(1))}) "
+                "oa_repeat",
                 "Repeat customers via HAVING subquery.", 0.94)
         return None
 
