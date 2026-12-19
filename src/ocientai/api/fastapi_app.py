@@ -83,6 +83,10 @@ def _register_read_routes(api: Any, core: App) -> None:
     def glossary() -> list[dict]:
         return core.glossary()
 
+    @api.get("/api/metrics")
+    def metrics_list() -> list[dict]:
+        return core.store.load_metrics()
+
 
 def _register_write_routes(api: Any, core: App) -> None:
     from pydantic import BaseModel
@@ -124,6 +128,24 @@ def _register_write_routes(api: Any, core: App) -> None:
     def feedback(request: FeedbackRequest) -> dict:
         core.store.add_feedback(request.question, request.sql, request.rating)
         return {"status": "ok"}
+
+    @api.put("/api/glossary")
+    def upsert_glossary(payload: dict) -> Any:
+        from fastapi.responses import JSONResponse
+        try:
+            return core.upsert_term(payload)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc),
+                                 "code": "validation_error"}, status_code=400)
+
+    @api.put("/api/metrics")
+    def upsert_metric(payload: dict) -> Any:
+        from fastapi.responses import JSONResponse
+        try:
+            return core.upsert_metric(payload)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc),
+                                 "code": "validation_error"}, status_code=400)
 
 
 def create_app(db_path: str = "data/sample.db",

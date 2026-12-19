@@ -207,10 +207,48 @@ class App:
         return [asdict(t) for t in self.store.load_glossary()]
 
     def upsert_term(self, payload: dict) -> dict:
-        term = GlossaryTerm(term=payload["term"], definition=payload.get("definition", ""),
-                            synonyms=payload.get("synonyms", []),
-                            maps_to=payload.get("maps_to", ""), kind=payload.get("kind", "term"))
+        """Human glossary edit/add; validated, source=human so auto
+        regeneration (Run Glossary) never overwrites it."""
+        name = str(payload.get("term") or "").strip()
+        if not name or len(name) > 120:
+            raise ValueError("term is required (max 120 chars)")
+        synonyms = payload.get("synonyms", [])
+        if isinstance(synonyms, str):
+            synonyms = [s.strip() for s in synonyms.split(",") if s.strip()]
+        if not isinstance(synonyms, list) or \
+                not all(isinstance(s, str) and s.strip() for s in synonyms):
+            raise ValueError("synonyms must be a list of non-empty strings")
+        kind = str(payload.get("kind") or "term")
+        if kind not in ("term", "metric", "entity"):
+            raise ValueError("kind must be term, metric or entity")
+        term = GlossaryTerm(
+            term=name, definition=str(payload.get("definition") or "")[:2000],
+            synonyms=[s.strip()[:120] for s in synonyms[:50]],
+            maps_to=str(payload.get("maps_to") or "")[:500], kind=kind)
         return asdict(self.store.upsert_term(term))
+
+    def upsert_metric(self, payload: dict) -> dict:
+        """Human metric edit/add; validated, source=human so auto
+        regeneration never overwrites it. Expression must be a plain
+        aggregate expression -- no statements, no DDL/DML keywords."""
+        import re
+        name = str(payload.get("name") or "").strip()
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_ ]{0,79}", name):
+            raise ValueError("metric name must start with a letter "
+                             "(letters, digits, _ or space, max 80 chars)")
+        expression = str(payload.get("expression") or "").strip()
+        if not expression or len(expression) > 1000 or ";" in expression or \
+                re.search(r"\b(insert|update|delete|drop|alter|create|"
+                          r"truncate|grant|merge|copy)\b", expression, re.I):
+            raise ValueError("expression is required and must be a single "
+                             "read-only aggregate expression")
+        metric = {"name": name, "expression": expression,
+                  "definition": str(payload.get("definition") or "")[:2000],
+                  "synonyms": [str(s).strip()[:120] for s in
+                               (payload.get("synonyms") or [])
+                               if str(s).strip()][:50]
+                  if isinstance(payload.get("synonyms") or [], list) else []}
+        return self.store.upsert_metric(metric)
 
 
 def _learn_from_correction(store, question: str, corrected: str):
@@ -618,8 +656,11 @@ class _Handler(BaseHTTPRequestHandler):
             return
         try:
             self._dispatch(
-                {"/api/glossary": lambda: self._send(self._t().upsert_term(self._body()))},
+                {"/api/glossary": lambda: self._send(self._t().upsert_term(self._body())),
+                 "/api/metrics": lambda: self._send(self._t().upsert_metric(self._body()))},
                 ())
+        except ValueError as exc:  # validation -> 400, not 500
+            self._send({"error": str(exc), "code": "validation_error"}, 400)
         except Exception as exc:
             log.exception("request failed: %s %s", self.command, self.path)
             self._send(error_payload(exc), 500)

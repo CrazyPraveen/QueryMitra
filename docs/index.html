@@ -74,6 +74,12 @@ table.cols{width:100%;border-collapse:collapse;font-size:12.5px;margin:4px 0 8px
 table.cols td{border-top:1px solid var(--border);padding:4px 6px;vertical-align:top}
 .col-name{background:none;border:0;padding:0;color:var(--accent);font-weight:600;text-align:left}
 .tag{font-size:11px;border:1px solid var(--border);border-radius:999px;padding:0 6px;color:var(--muted)}
+.edit-form{display:grid;gap:6px;margin:8px 0;padding:8px;border:1px solid var(--border);border-radius:8px}
+.edit-form label{font-size:12px;color:var(--muted);display:grid;gap:2px}
+.edit-form input,.edit-form textarea{width:100%;padding:6px 8px;border:1px solid var(--border);
+ border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px;box-sizing:border-box}
+.edit-form .row{display:flex;gap:6px}
+.col-detail{font-size:11.5px;color:var(--muted);display:block;margin-top:2px;word-break:break-word}
 .search{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;
  background:var(--bg);color:var(--text);font:inherit;margin-bottom:6px}
 details.tbl>summary{cursor:pointer;padding:6px 4px;font-weight:600;font-size:13.5px}
@@ -521,6 +527,8 @@ async function api(path,opts){
  return d;}
 const postJson=(path,body)=>api(path,{method:'POST',
  headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+const putJson=(path,body)=>api(path,{method:'PUT',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 async function askBackend(q){
  if(DEMO){await new Promise(r=>setTimeout(r,350));const d=answer(q);
   return{answer:d.a,sql:d.sql,columns:d.c,rows:d.r,intent:d.intent,
@@ -582,40 +590,136 @@ $('saveCurrent').addEventListener('click',()=>
 /* ---------- sidebar panels ---------- */
 const panelErr=(el,e)=>{el.innerHTML='<p class="muted">Unavailable ('+esc(e.message)+
  '). Run the pipeline or check the server.</p>';};
+let catalogJoins=[],metricsList=[];
+const fmtVal=v=>v==null?'—':esc(String(v).slice(0,60));
+function colDetail(t,c){
+ const fk=catalogJoins.filter(j=>j.left_table===t.name&&j.left_column===c.name)
+  .map(j=>'FK → '+esc(j.right_table)+'.'+esc(j.right_column)).join(', ');
+ const bits=[];
+ if(fk)bits.push(fk);
+ if(c.distinct_count!=null)bits.push(Number(c.distinct_count).toLocaleString()+
+  ' distinct'+(c.distinct_approx?' (approx, sampled)':''));
+ if(c.distinct_values&&c.distinct_values.length)
+  bits.push('values: '+c.distinct_values.slice(0,12).map(fmtVal).join(', ')+
+   (c.distinct_values.length>12?' …':''));
+ if(c.null_pct!=null)bits.push(esc(c.null_pct)+'% null');
+ if(c.min_value!=null||c.max_value!=null)
+  bits.push('min '+fmtVal(c.min_value)+' · max '+fmtVal(c.max_value));
+ if(c.sample_values&&c.sample_values.length&&!(c.distinct_values||[]).length)
+  bits.push('samples: '+c.sample_values.slice(0,5).map(fmtVal).join(', '));
+ if(c.quality_score!=null)bits.push('quality '+esc(c.quality_score));
+ if(c.comment)bits.push(esc(c.comment));
+ return bits.length?'<span class="col-detail">'+bits.join('<br>')+'</span>':'';}
 function renderTables(tables,joins){
+ catalogJoins=joins||[];
  if(!tables.length){$('tablesBody').innerHTML=
   '<p class="muted">No catalog yet — run Metadata.</p>';return;}
- $('tablesBody').innerHTML=tables.map(t=>'<details class="tbl"><summary>'+esc(t.name)+
-  ' <span class="muted">'+(t.row_count!=null?Number(t.row_count).toLocaleString()+' rows · ':'')+
-  (t.columns||[]).length+' cols</span></summary>'+
+ $('tablesBody').innerHTML=tables.map(t=>{
+  const meta=[t.schema&&t.schema!=='main'?esc(t.schema):'',esc(t.kind||'table'),
+   t.row_count!=null?Number(t.row_count).toLocaleString()+' rows':'',
+   (t.columns||[]).length+' cols',
+   t.time_key?'TimeKey: '+esc(t.time_key):'',
+   t.clustering_key&&t.clustering_key.length?'Clustering: '+esc(t.clustering_key.join(', ')):'',
+   t.profile_sampled?'profiled from sample ('+esc(t.profile_sample_size||'')+')':'',
+   t.quality_score!=null?'quality '+esc(t.quality_score):''].filter(Boolean).join(' · ');
+  const idx=(t.indexes||[]).map(i=>esc(i.name||'index')+' ('+
+   esc([].concat(i.columns||i.column||[]).join(', '))+')'+(i.unique?' unique':'')).join('; ');
+  const rel=catalogJoins.filter(j=>j.left_table===t.name||j.right_table===t.name)
+   .map(j=>esc(j.left_table)+'.'+esc(j.left_column)+' → '+esc(j.right_table)+'.'+
+    esc(j.right_column)+' ('+esc(j.source||'inferred')+')').join('<br>');
+  return '<details class="tbl"><summary>'+esc(t.name)+
+  ' <span class="muted">'+meta+'</span></summary>'+
+  (t.comment?'<p class="muted">'+esc(t.comment)+'</p>':'')+
+  (idx?'<p class="muted">Indexes: '+idx+'</p>':'')+
+  (rel?'<p class="muted">Joins:<br>'+rel+'</p>':'')+
   '<table class="cols"><tbody>'+(t.columns||[]).map(c=>'<tr><td>'+
    '<button type="button" class="col-name" data-insert="'+esc(t.name+'.'+c.name)+
    '" title="Insert into question">'+esc(c.name)+'</button>'+
    (c.is_primary_key?' <span class="tag">PK</span>':'')+
-   (c.pii_tag?' <span class="tag">'+esc(c.pii_tag)+'</span>':'')+'</td><td class="muted">'+
-   esc(c.data_type||'')+(c.null_pct!=null?'<br>'+esc(c.null_pct)+'% null':'')+
-   (c.distinct_count!=null?'<br>'+esc(c.distinct_count)+' distinct':'')+'</td></tr>').join('')+
+   (c.pii_tag?' <span class="tag">PII: '+esc(c.pii_tag)+'</span>':'')+
+   colDetail(t,c)+'</td><td class="muted">'+
+   esc(c.data_type||'')+(c.nullable===false?'<br>not null':'')+'</td></tr>').join('')+
   '</tbody></table><button type="button" class="mini" data-ask="How many rows in '+
-  esc(t.name)+' table?">Ask about '+esc(t.name)+'</button></details>').join('')+
-  (joins&&joins.length?'<p class="muted">'+joins.length+' join(s) detected.</p>':'');}
+  esc(t.name)+' table?">Ask about '+esc(t.name)+'</button></details>';}).join('')+
+  (catalogJoins.length?'<p class="muted">'+catalogJoins.length+' join(s) detected.</p>':'');}
 function renderMetrics(metrics){
- $('metricsBody').innerHTML=metrics.length?'<ul class="list">'+metrics.map(m=>
+ metricsList=metrics||[];
+ $('metricsBody').innerHTML=(metricsList.length?'<ul class="list">'+metricsList.map((m,i)=>
   '<li><button type="button" class="item" data-ask="What is '+
   esc(String(m.name).replace(/_/g,' '))+'?" title="'+esc(m.definition||'')+'">'+
-  esc(m.name)+'<small>'+esc(m.expression||'')+'</small></button></li>').join('')+'</ul>'
-  :'<p class="muted">No metrics yet — run Glossary.</p>';}
+  esc(m.name)+(m.source==='human'?' <span class="tag">edited</span>':'')+
+  '<small>'+esc(m.expression||'')+'</small>'+
+  (m.definition?'<small>'+esc(m.definition)+'</small>':'')+'</button>'+
+  '<button type="button" class="mini" data-edit-metric="'+i+'">Edit</button></li>').join('')+'</ul>'
+  :'<p class="muted">No metrics yet — run Glossary.</p>')+
+  '<button type="button" class="mini" data-add-metric="1">+ Add metric</button>'+
+  '<div id="metricForm"></div>';}
 let glossaryTerms=[];
 function renderGlossary(){
  const f=($('glossSearch').value||'').toLowerCase();
- const terms=glossaryTerms.filter(t=>!f||JSON.stringify(t).toLowerCase().includes(f));
- $('glossaryBody').innerHTML=terms.length?'<ul class="list">'+terms.slice(0,60).map(t=>
+ const terms=glossaryTerms.map((t,i)=>[t,i])
+  .filter(([t])=>!f||JSON.stringify(t).toLowerCase().includes(f));
+ $('glossaryBody').innerHTML=(terms.length?'<ul class="list">'+terms.slice(0,60).map(([t,i])=>
   '<li><button type="button" class="item" data-ask="What is '+esc(t.term)+
   '?" title="'+esc(t.definition||'')+'">'+esc(t.term)+
+  (t.source==='human'?' <span class="tag">edited</span>':'')+
   (t.maps_to?'<small>→ '+esc(t.maps_to)+'</small>':'')+
-  (t.definition?'<small>'+esc(t.definition)+'</small>':'')+'</button></li>').join('')+'</ul>'+
+  (t.synonyms&&t.synonyms.length?'<small>aka '+esc(t.synonyms.join(', '))+'</small>':'')+
+  (t.definition?'<small>'+esc(t.definition)+'</small>':'')+'</button>'+
+  '<button type="button" class="mini" data-edit-term="'+i+'">Edit</button></li>').join('')+'</ul>'+
   (terms.length>60?'<p class="muted">…and '+(terms.length-60)+' more (filter to narrow).</p>':'')
-  :'<p class="muted">No glossary terms yet — run Glossary.</p>';}
+  :'<p class="muted">No glossary terms yet — run Glossary.</p>')+
+  '<button type="button" class="mini" data-add-term="1">+ Add term</button>'+
+  '<div id="glossForm"></div>';}
 $('glossSearch').addEventListener('input',renderGlossary);
+/* ---------- glossary / metric editing (human edits survive Run All) ---------- */
+function editForm(el,fields,onSave){
+ el.innerHTML='<div class="edit-form">'+fields.map(f=>
+  '<label>'+esc(f.label)+(f.area
+   ?'<textarea data-f="'+f.key+'" rows="2">'+esc(f.value||'')+'</textarea>'
+   :'<input data-f="'+f.key+'" value="'+esc(f.value||'')+'"'+
+    (f.readonly?' readonly':'')+'>')+'</label>').join('')+
+  '<div class="row"><button type="button" class="primary" data-save-edit="1">Save</button>'+
+  '<button type="button" data-cancel-edit="1">Cancel</button></div>'+
+  '<p class="muted" role="status"></p></div>';
+ el.querySelector('[data-cancel-edit]').addEventListener('click',()=>{el.innerHTML='';});
+ el.querySelector('[data-save-edit]').addEventListener('click',async()=>{
+  const vals={};el.querySelectorAll('[data-f]').forEach(i=>vals[i.dataset.f]=i.value.trim());
+  const st=el.querySelector('[role=status]');st.textContent='Saving…';
+  try{await onSave(vals);el.innerHTML='';}
+  catch(e){st.textContent='Error: '+e.message;}});}
+function showTermForm(t){
+ editForm($('glossForm'),[
+  {key:'term',label:'Term',value:t?t.term:'',readonly:!!t},
+  {key:'definition',label:'Definition',value:t?t.definition:'',area:true},
+  {key:'synonyms',label:'Synonyms (comma separated)',
+   value:t?(t.synonyms||[]).join(', '):''},
+  {key:'maps_to',label:'Maps to (table.column or expression)',value:t?t.maps_to:''}],
+ async v=>{
+  if(!v.term)throw new Error('Term is required');
+  const payload={term:v.term,definition:v.definition,maps_to:v.maps_to,
+   synonyms:v.synonyms.split(',').map(s=>s.trim()).filter(Boolean)};
+  if(DEMO){const i=glossaryTerms.findIndex(x=>x.term.toLowerCase()===v.term.toLowerCase());
+   const saved={...payload,source:'human'};
+   if(i>=0)glossaryTerms[i]=saved;else glossaryTerms.push(saved);renderGlossary();}
+  else{await putJson('/api/glossary',payload);
+   glossaryTerms=await api('/api/glossary');renderGlossary();}
+  announce('Glossary term saved');setStatus('Saved term: '+v.term);});}
+function showMetricForm(m){
+ editForm($('metricForm'),[
+  {key:'name',label:'Metric name',value:m?m.name:'',readonly:!!m},
+  {key:'expression',label:'Expression (e.g. SUM(orders.total_amount))',
+   value:m?m.expression:''},
+  {key:'definition',label:'Definition',value:m?m.definition:'',area:true}],
+ async v=>{
+  if(!v.name||!v.expression)throw new Error('Name and expression are required');
+  const payload={name:v.name,expression:v.expression,definition:v.definition};
+  if(DEMO){const i=metricsList.findIndex(x=>x.name===v.name);
+   const saved={...payload,source:'human'};
+   if(i>=0)metricsList[i]=saved;else metricsList.push(saved);renderMetrics(metricsList);}
+  else{await putJson('/api/metrics',payload);
+   renderMetrics(await api('/api/metrics'));}
+  announce('Metric saved');setStatus('Saved metric: '+v.name);});}
 function renderInsights(analytics,alerts){
  let h='';
  if(analytics)h+='<dl class="kv"><dt>Questions</dt><dd>'+esc(analytics.total??0)+'</dd>'+
@@ -694,8 +798,13 @@ async function run(kind){
 /* ---------- delegated clicks ---------- */
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-ask],[data-restore],[data-reask],[data-chart],'+
-  '[data-copy],[data-feedback],[data-save],[data-insert],[data-run]');
+  '[data-copy],[data-feedback],[data-save],[data-insert],[data-run],'+
+  '[data-edit-term],[data-add-term],[data-edit-metric],[data-add-metric]');
  if(!el)return;
+ if(el.dataset.editTerm!=null){showTermForm(glossaryTerms[+el.dataset.editTerm]);return;}
+ if(el.dataset.addTerm){showTermForm(null);return;}
+ if(el.dataset.editMetric!=null){showMetricForm(metricsList[+el.dataset.editMetric]);return;}
+ if(el.dataset.addMetric){showMetricForm(null);return;}
  if(el.dataset.run){run(el.dataset.run);return;}
  if(el.dataset.ask){closeOnMobile();ask(el.dataset.ask);return;}
  if(el.dataset.restore!=null){const h=history[+el.dataset.restore];if(!h)return;

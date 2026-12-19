@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.8.5 — metadata/profiling view + glossary/metric editing in UI
+- Sidebar Tables: click a table for full metadata + profiling per
+  column — type, PK/FK, PII tag, distinct count (approx labelled)
+  and values, null %, min/max, samples, quality; table schema/kind,
+  row count, TimeKey/clustering key, indexes, joins, sampled flag.
+- Glossary: Edit any term (definition, synonyms, maps_to) and
+  + Add term; Metrics: Edit and + Add metric (name, expression,
+  definition). Saves via `PUT /api/glossary` / `PUT /api/metrics`
+  (new; stdlib + FastAPI), validated (400 on bad input, read-only
+  expressions only), stored as human edits so Run All / Run Glossary
+  regeneration never overwrites them. Demo copies edit locally.
+- All three UI copies updated; tests for API edit roundtrip +
+  frontend wiring.
+
 ## v1.8.4 — MySQL/TiDB connection fix
 - Dockerfile installs `.[mysql]` so PyMySQL ships in the image.
 - MySQL DSN URLs (`mysql://user:pass@host:port/db?ssl=true`) are
