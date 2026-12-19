@@ -1,0 +1,2 @@
+recursive-include src/ocientai/static *.html
+include README.md LICENSE CHANGELOG.md
