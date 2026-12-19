@@ -43,15 +43,21 @@ is proven.
 
 ## Few-shot examples: exact numbers
 
-- **Seeded:** up to **3 execution-verified examples per table**
-  (`[retrieval] examples_per_table = 3`, env `OA_EXAMPLES_PER_TABLE`),
-  created on Run All / Run Glossary. A 5-table DB → up to 15 seeds;
-  fewer if a table has no suitable dimension/measure columns or a
-  candidate query fails execution. Reseeding replaces seeds only.
-- **Retrieved per question:** top **5** (`top_k_examples = 5`) most
-  relevant from the whole pool — not 5 per table.
-- **History-mined:** `mine-history` fetches up to 500 recent completed
-  queries, queues up to 50 candidates; **only approved** candidates
+- **Seeded:** up to **10 diverse execution-verified examples per
+  table** (`[retrieval] examples_per_table = 10`, env
+  `OA_EXAMPLES_PER_TABLE`), created on Run All / Run Glossary.
+  Patterns: count, group-by each dimension, distinct count, aggregate
+  by dimension, filter by a real profiled value, monthly time trend,
+  avg/min/max stats, null check, recent rows, top-N by measure, and a
+  join example. A 5-table DB → up to 50 seeds; fewer if a table lacks
+  suitable columns or a candidate fails execution. Deduped;
+  reseeding replaces seeds only.
+- **Retrieved per question:** top **8** (`top_k_examples = 8`) most
+  relevant from the whole pool — not 8 per table — with diversity
+  (max 3 per table) and a token budget (examples section of the
+  context window), so more examples never blow the prompt.
+- **History-mined:** `mine-history` fetches up to 2,000 recent
+  completed queries, queues up to 200 candidates; **only approved** candidates
   become few-shot examples (tagged `source=history`, one row per table
   in the query). Pending/rejected candidates are never used.
 - **Feedback:** thumbs-up/approved answers are added as examples

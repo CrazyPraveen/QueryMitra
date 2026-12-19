@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.5.6 — more few-shot examples
+- Seed examples per table 3 -> **10** diverse execution-verified
+  patterns: count, group-by each dimension, distinct count, aggregate
+  by dimension, filter by real profiled value, monthly trend,
+  avg/min/max, null check, recent rows, top-N, join example. Deduped.
+  Sample DB: 5 tables x 10 = 50 seeds (was 15).
+- Retrieval per question top 5 -> **8**, with diversity (max 3 per
+  table) and context-token-budget awareness (examples section budget;
+  over-long examples skipped, never prompt-blowing).
+- History mining: fetch limit 500 -> 2,000, approval-queue
+  max_candidates 50 -> 200 (approval still required by default).
+
 ## v1.5.5 — dynamic suggestions + first-connect preflight
 - Suggestion chips are no longer hardcoded: `/api/suggestions` builds
   them from few-shot examples (diverse by table) -> metrics ->

@@ -31,8 +31,8 @@ store_pii_values = false
 [retrieval]
 top_k_tables = 8
 top_k_columns = 40
-top_k_examples = 5             # dynamic few-shot retrieved per question
-examples_per_table = 3         # verified seed examples generated per table on Run All/Glossary
+top_k_examples = 8             # dynamic few-shot retrieved per question (max 3 per table, token-budget aware)
+examples_per_table = 10        # diverse verified seed examples per table on Run All/Glossary
 rerank = true
 
 [generation]
@@ -100,9 +100,9 @@ tokenizer = "approx"           # approx (chars/4) | tiktoken | transformers (opt
 [history_mining]
 enabled = true                 # mine completed-query history as few-shot source
 source = "auto"                # auto | ocient | pg_stat_statements | none
-limit = 500                    # recent completed queries to fetch
+limit = 2000                   # recent completed queries to fetch
 min_frequency = 1              # structure must appear at least this often
-max_candidates = 50            # approval-queue candidates per mining run
+max_candidates = 200           # approval-queue candidates per mining run
 redact_literals = true         # parameterise literals for privacy before storing
 auto_approve = false           # false = human approval queue (recommended)
 auto_approve_threshold = 0     # >0: auto-approve candidates scoring >= this (0 = off)
