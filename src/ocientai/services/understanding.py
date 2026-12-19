@@ -134,9 +134,17 @@ class _Vocab:
             self._add(table.name.replace("_", " "), ("table", table.name, ""))
             self._add(_singular(table.name).replace("_", " "),
                       ("table", table.name, ""))
+            # compound spelling customers actually type: orderitems,
+            # orderitem, customerid -- squashed form of any catalog
+            # table/column name, derived from the catalog, never listed
+            self._add(table.name.replace("_", ""), ("table", table.name, ""))
+            self._add(_singular(table.name).replace("_", ""),
+                      ("table", table.name, ""))
             for col in table.columns:
                 phrase = col.name.replace("_", " ")
                 self._add(phrase, ("column", table.name, col.name))
+                self._add(col.name.replace("_", ""),
+                          ("column", table.name, col.name))
                 # distinctive last token, e.g. "city" -> customers.city
                 last = _singular(phrase.split()[-1])
                 if len(last) > 2 and last not in ("id", "name", "amount",
@@ -173,6 +181,7 @@ class _Vocab:
             self._add(str(metric.get("name", "")).lower(), ("term", "", ""))
         self.words = set()
         for phrase in self.phrases:
+            self.words.add(phrase.replace(" ", ""))  # compound form known
             for token in _tokens(phrase):
                 self.words.add(token)
                 self.words.add(token + "s")
@@ -502,6 +511,8 @@ def _mentioned_tables(text: str, vocab: _Vocab) -> list[str]:
     for name in vocab.tables:
         parts = [_singular(p) for p in name.split("_")]
         forms.append((len(parts), name, parts))
+        if len(parts) > 1:  # compound spelling: orderitems
+            forms.append((1, name, ["".join(parts)]))
     forms.sort(key=lambda f: -f[0])
     found, used = [], [False] * len(tokens)
     for length, name, parts in forms:
@@ -573,6 +584,11 @@ def _distinct_columns_in(text: str, vocab: _Vocab,
                                      "ts", "at")
                     and last not in table_tokens and len(last) > 2)
             if explicit or weak:
+                if explicit and table.name not in tables and \
+                        _singular(col.name) in \
+                        {_singular(n) for n in tables}:
+                    continue  # column namesake of a mentioned table
+                    # ("distinct level in courses" != students.course)
                 if col.name.endswith("_id") and not explicit:
                     continue
                 if ("email" in col.name or "name" in col.name) \
@@ -642,8 +658,8 @@ def _distinct_guards(ctx: _DistinctCtx):
             r"category)\b", text):
         return None
     if not (has_values or wants_count or wants_list
-            or re.search(r"\b(distinct|unique|different)\s+\w+\s+"
-                         r"(in|of|from|for|who)\b", text)):
+            or re.search(r"\b(distinct|unique|different)\s+"
+                         r"\w+(?:\s+\w+)?\s+(in|of|from|for|who)\b", text)):
         return None
     (ctx.cfg, ctx.padded, ctx.has_values, ctx.wants_count, ctx.wants_list) = (
         cfg, padded, has_values, wants_count, wants_list)
@@ -944,6 +960,11 @@ def _trap_ratio(ctx: _TrapCtx):
         denom = _singular(per.group(1))
         denom_table = next((n for n in vocab.tables
                             if _singular(n) == denom), "")
+        if denom_table and per.group(1) != denom:
+            # "X per customers" (plural table) is grouping by that
+            # table, not a ratio; only singular "per customer" is
+            # the average-per-entity reading
+            denom_table = ""
         if denom_table:
             fk = f"{denom}_id"
             if re.search(r"\b(revenue|sales|amount|spending|income)\b", text):
@@ -1328,7 +1349,10 @@ def _understand_intent(ctx: _UnderstandCtx):
         u.operation, u.scope, u.confidence = "", "out_of_scope", 0.95
         u.signals.append("write request")
         return u
-    if re.search(r"\b(what tables|which columns|schema|describe|list tables)\b", text):
+    if re.search(r"\b(what tables|which columns|schema|describe|list tables)\b", text) \
+            or re.fullmatch(r"(show|list|give|tell)?\s*(me\s+)?"
+                            r"(tables?|columns?|schema)", text):
+        # bare noun default: "tables" = list the tables
         u.intent, u.operation, u.scope, u.confidence = \
             "metadata", "metadata", "in_scope", 0.95
         return u
@@ -1584,20 +1608,38 @@ def _understand_dimension_fallbacks(ctx: _UnderstandCtx):
             if u.dimension_column:
                 break
     if not u.dimension_column and dim_words:
+        # "X by Y" where Y names a TABLE (show orderitems by customers):
+        # group X by Y through the join graph, however many hops --
+        # dimension is Y's label column, else its primary key. The
+        # composer joins the path; operation defaults to count below.
         dim_table_name = next(
             (n for n in vocab.tables
              if _singular(n) == _singular(dim_words.split()[-1])
-             or n.replace("_", " ") == dim_words), "")
-        base_for_fk = u.measure_table or u.entity_table
+             or n.replace("_", " ") == dim_words
+             or n.replace("_", "") == dim_words.replace(" ", "")), "")
+        base_for_fk = u.entity_table or u.measure_table
+        if base_for_fk == dim_table_name and u.measure_table:
+            base_for_fk = u.measure_table  # "revenue by customers"
         if dim_table_name and base_for_fk and \
-                dim_table_name != base_for_fk:
-            etable = vocab.table(base_for_fk)
-            fk = next((c.name for c in etable.columns
-                       if c.name.endswith("_id")
-                       and vocab.table(dim_table_name).column(c.name)),
-                      "")
-            if fk:
-                u.dimension_table, u.dimension_column = base_for_fk, fk
+                dim_table_name != base_for_fk and \
+                (ctx.catalog is None or _join_path(
+                    ctx.catalog, base_for_fk, dim_table_name) is not None):
+            dim_table = vocab.table(dim_table_name)
+            label = next((c.name for c in dim_table.columns
+                          if "name" in c.name or "title" in c.name), "")
+            pk = _pk_column(dim_table)
+            base_table = vocab.table(base_for_fk)
+            if dim_words == _singular(dim_table_name).replace("_", " ") \
+                    and pk and base_table is not None \
+                    and base_table.column(pk) is not None:
+                # singular "by product" = the FK id dimension on X
+                u.dimension_table, u.dimension_column = base_for_fk, pk
+            elif label or pk:
+                u.dimension_table = dim_table_name
+                u.dimension_column = label or pk
+                u.signals.append(
+                    f"dimension~by-table:{dim_table_name}."
+                    f"{u.dimension_column}")
     if u.dimension_column and u.entity_table and \
             u.entity_table != u.dimension_table and \
             _singular(u.entity_table) == \
@@ -1610,6 +1652,71 @@ def _understand_dimension_fallbacks(ctx: _UnderstandCtx):
     if u.dimension_column:
         u.signals.append(
             f"dimension:{u.dimension_table}.{u.dimension_column}")
+    return _CONTINUE
+
+
+def _pk_column(table):
+    if table is None:
+        return ""
+    pk = next((c.name for c in table.columns if c.is_primary_key), "")
+    if pk:
+        return pk
+    singular = _singular(table.name)
+    return next((c.name for c in table.columns
+                 if c.name in (f"{singular}_id", "id")), "")
+
+
+def _understand_entity_id(ctx: _UnderstandCtx):
+    """Entity+id slot default, for any catalog: "<singular table> 8",
+    "<table> id 8", "<table> #8" is a primary-key filter on that
+    table. If another table is also mentioned it is the entity being
+    asked about ("customer 8 orderitems count" -> count order_items
+    joined to customers where customer_id = 8); alone, the entity
+    itself is listed ("customer 8" -> that row)."""
+    vocab, text, u = ctx.vocab, ctx.text, ctx.u
+    forms = {}
+    for name in vocab.tables:
+        singular = _singular(name)
+        for form in (singular.replace("_", " "), singular.replace("_", ""),
+                     name.replace("_", " "), name.replace("_", "")):
+            forms.setdefault(form, (name, form == singular.replace("_", " ")
+                                    or form == singular.replace("_", "")))
+    found = []
+    for form, (name, is_singular) in sorted(
+            forms.items(), key=lambda kv: -len(kv[0])):
+        for m in re.finditer(
+                r"\b" + re.escape(form) +
+                r"\s+(?:id\s+|#\s*)?(\d+)\b", text):
+            explicit_id = bool(re.search(r"(?:id|#)\s*$",
+                                         text[m.start():m.end()
+                                              - len(m.group(1))]))
+            if not is_singular and not explicit_id:
+                continue  # "customers 10" is a limit/count, not an id
+            if any(abs(m.start() - pos) < len(form) for pos, *_ in found):
+                continue
+            found.append((m.start(), name, int(m.group(1))))
+    if not found:
+        return _CONTINUE
+    mentioned = _mentioned_tables(text, vocab)
+    for _pos, name, value in sorted(found):
+        pk = _pk_column(vocab.table(name))
+        if not pk:
+            continue
+        if any(f["table"] == name and f["column"] == pk
+               for f in u.filters):
+            continue
+        u.filters.append({"table": name, "column": pk, "op": "=",
+                          "value": value})
+        u.signals.append(f"filter~entity-id:{name}.{pk}={value}")
+        others = [t for t in mentioned if t != name]
+        if others:
+            # the other mentioned table is what is being counted/listed
+            u.entity_table = others[0]
+            if u.measure_table == name:
+                u.measure_table = u.measure_column = ""
+        elif not u.entity_table or u.entity_table == name:
+            u.entity_table = name
+            u.detail = {**(u.detail or {}), "entity_id": True}
     return _CONTINUE
 
 
@@ -1745,8 +1852,9 @@ def _understand_composed_setup(ctx: _UnderstandCtx):
     # group/unique + top-N is a grouped ranking (count or sum by a
     # dimension, exclusions as NOT IN) — it beats distinct-sample
     # exploration even when the wording says "unique values".
-    _club = any(w in padded for w in
-                (cfg.vocab("club_words") or _CLUB_DEFAULT))
+    _club = any(re.search(r"\b" + re.escape(w.strip()) + r"\b", text)
+                for w in (cfg.vocab("club_words") or _CLUB_DEFAULT))
+    # word boundaries: "emergency" must not read as club word "merge"
     _top_n = bool(re.search(r"\b(top|bottom)\s+\d+\b", text))
     _unique = bool(re.search(r"\b(unique|distinct|different|dedupe|"
                              r"no duplicates)\b", text))
@@ -1935,6 +2043,12 @@ def _understand_operation_choice(ctx: _UnderstandCtx):
     elif revenueish and re.search(r"\bhow many\b", text) and \
             cfg.precedence("how_many_money_is_sum", True):
         u.operation = "sum"  # how many rupees of revenue -> SUM, not COUNT
+    elif u.measure_column and any(
+            w in padded for w in agg_words.get("min", [])):
+        u.operation = "min"
+    elif u.measure_column and any(
+            w in padded for w in agg_words.get("max", [])):
+        u.operation = "max"
     elif any(w in padded for w in agg_words["avg"]):
         u.operation = "avg"
     elif re.search(r"\bhow much\b", text) and u.measure_column:
@@ -1959,6 +2073,8 @@ def _understand_operation_choice(ctx: _UnderstandCtx):
         u.operation = "list"
     elif u.measure_column:
         u.operation = "sum"
+    elif (u.detail or {}).get("entity_id") and u.entity_table:
+        u.operation = "list"  # bare "customer 8" -> that row
     elif u.entity_table and (u.filters or " who " in padded) and not any(
             w in padded for w in agg_words["count"] + agg_words["sum"]):
         u.operation = "list"
@@ -1970,11 +2086,20 @@ def _understand_operation_choice(ctx: _UnderstandCtx):
 def _understand_operation_refine(ctx: _UnderstandCtx):
     (vocab, text, u, col_hits, revenueish) = (
         ctx.vocab, ctx.text, ctx.u, ctx.col_hits, ctx.revenueish)
-    total_noun = re.search(r"\btotal\s+(\w+)\b", text)
-    if total_noun and u.entity_table and not revenueish and \
-            _singular(total_noun.group(1)) in \
-            {_singular(n) for n in vocab.tables} and \
-            u.operation == "sum":
+    # "total <table>" (any spelling: total audit logs / total
+    # orderitems) is COUNT of that table, never SUM of some other
+    # table's measure -- unless a measure column was named explicitly
+    _total_table = any(
+        re.search(r"\btotal\s+(?:number\s+of\s+)?" + re.escape(form) +
+                  r"\b", text)
+        for name in vocab.tables
+        for form in (name.replace("_", " "), name.replace("_", ""),
+                     _singular(name).replace("_", " "),
+                     _singular(name).replace("_", "")))
+    if _total_table and u.entity_table and not revenueish and \
+            u.operation == "sum" and not any(
+                phrase == u.measure_column.replace("_", " ")
+                for _p, phrase, _t in col_hits):
         u.operation, u.measure_table, u.measure_column = "count", "", ""
     if (u.sort and not u.limit and u.entity_table
             and u.operation in ("sum", "count")):
@@ -2099,6 +2224,7 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                    _understand_hits_dim_words, _understand_measure_hits,
                    _understand_measure_fallback, _understand_top_dimension,
                    _understand_top_noun_dimension, _understand_dimension_fallbacks,
+                   _understand_entity_id,
                    _understand_entity_histogram, _understand_value_filters,
                    _understand_numeric_filters, _understand_composed_setup,
                    _understand_composed_grouped, _understand_distinct_precedence,
@@ -2687,7 +2813,11 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
                        "today_count"):
         return _compose_trap(u, vocab, dialect)
     if u.dimension_column.endswith("_id"):
-        return None  # FK-label grouping semantics: specialised composer
+        dim_col = vocab.column(u.dimension_table, u.dimension_column)
+        if not (dim_col is not None and dim_col.is_primary_key
+                and u.dimension_table not in
+                (u.entity_table, u.measure_table)):
+            return None  # FK-label grouping: specialised composer
     base_name = u.measure_table or u.entity_table or u.dimension_table
     if u.operation in ("list", "count") and u.entity_table:
         base_name = u.entity_table

@@ -83,10 +83,20 @@ class MockLlmProvider:
         question = re.sub(r"\s+", " ", unicodedata.normalize(
             "NFKC", user_prompt.rsplit("QUESTION:", 1)[-1])).strip()
         q = " " + question.lower().strip(" ?.!,") + " "
-        q = q.replace("order items", "order_items").replace("order item", "order_items")
         q = re.sub(r"[,;:()]", " ", q)
         tables = [_Table(name, cols) for name, cols in
                   re.findall(r"TABLE (\w+) \(([^)]*)\)", user_prompt)]
+        # compound/spaced spellings of any schema table, derived from
+        # the schema itself: orderitems / order items -> order_items
+        for table in sorted(tables, key=lambda t: -len(t.name)):
+            if "_" not in table.name:
+                continue
+            for form in (table.name.replace("_", ""),
+                         _singular(table.name).replace("_", ""),
+                         table.name.replace("_", " "),
+                         _singular(table.name).replace("_", " ")):
+                q = re.sub(r"\b" + re.escape(form) + r"\b",
+                           table.name, q)
         if not tables:
             return self._clarify("No schema available — run metadata first.")
         joins = re.findall(r"JOIN (\w+)\.(\w+) = (\w+)\.(\w+)", user_prompt)

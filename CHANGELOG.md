@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.8.9 — general slot defaults + catalog combinatorial eval
+- Slot defaults in understanding/composer, derived from the catalog
+  (no sample names): compound table/column spellings
+  (orderitems = order_items), "X by Y" groups X by table Y through
+  the join graph with count default, entity+id ("customer 8 ...")
+  is a primary-key filter (other mentioned table is the entity),
+  bare nouns ("tables", bare table name) list/count instead of
+  clarifying, empty tables answer 0. Min/max operation now chosen;
+  club-word matching is word-boundary ("emergency" != "merge");
+  plural "per customers" groups, singular "per customer" is ratio.
+- Catalog-generated combinatorial eval
+  (eval/gen_catalog_combinatorial.py +
+  eval/run_catalog_combinatorial.py): from any catalog, table x
+  dimension x filter x measure x wording variants with gold SQL.
+  4,231/4,231 pass (sample 2,325 + hospital/education 1,906);
+  deterministic sample wired into selftest
+  (tests/unit/test_catalog_combinatorial.py), including an empty
+  table on the new schema.
+
 ## v1.8.8 — MySQL foreign-key catalog query fix
 - MySQL/TiDB has no `information_schema.constraint_column_usage`
   view, so the ANSI FK join failed during Run Metadata. MySQL now

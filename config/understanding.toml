@@ -107,8 +107,8 @@ pondicherry = "puducherry"
 count = ["how many", "count", "number of", "no of", "total number", "evvalavu", "ethanai"]
 sum = ["total", "sum", "revenue", "sales", "income", "earnings", "spending", "spent", "varumanam", "virpanai"]
 avg = ["average", "avg", "mean", "typical", "per order average"]
-min = ["minimum", "lowest", "smallest", "cheapest", "least"]
-max = ["maximum", "highest", "largest", "biggest", "most expensive"]
+min = ["minimum", "min", "lowest", "smallest", "cheapest"]
+max = ["maximum", "max", "highest", "largest", "biggest", "most expensive"]
 distinct = ["distinct", "unique", "different"]
 
 [vocabulary.granularity]

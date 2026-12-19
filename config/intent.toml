@@ -11,7 +11,7 @@ intent = "explain"
 pattern_regex = '\b(explain|what does|meaning of)\b'
 [[patterns]]
 intent = "metadata_question"
-pattern_regex = '\b(what tables|which columns|schema|describe)\b'
+pattern_regex = '\b(what tables|which columns|schema|describe|list tables)\b|^\s*(show|list|give|tell)?\s*(me\s+)?(tables?|columns?|schema)\s*[?.!]*$'
 [[patterns]]
 intent = "compare"
 pattern_regex = '\b(compare|vs\.?|versus|difference between)\b'
