@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.5.5 — dynamic suggestions + first-connect preflight
+- Suggestion chips are no longer hardcoded: `/api/suggestions` builds
+  them from few-shot examples (diverse by table) -> metrics ->
+  catalog-derived questions -> generic fallback. All three UI copies
+  fetch them; demo chips derive from the demo DB's own tables.
+- `ocientai preflight` (alias `doctor`) + `GET /api/preflight`:
+  connection, schema discovery (0-tables fails loudly), stored vs
+  live metadata freshness, profiling, TimeKey/Clustering coverage,
+  huge tables, joins/PK-less fan-out risk, glossary/metrics, few-shot
+  counts, completed-query history access + approval queue, mock-vs-
+  real model labelling. Never raises, never prints credentials.
+- Connection errors are classified (auth/permission/network/driver/
+  missing DSN/TLS/database) with plain-English fixes; secrets redacted.
+- FIRST_CONNECT.md: audit table of first-time Ocient failure modes and
+  false-result risks (handled / degraded / mitigated), exact few-shot
+  numbers (seed 3/table, retrieve top 5/question, history only after
+  approval), and the recommended first-connect sequence.
+
 ## v1.5.4 — live-browser bug fixes
 - Question box: ordinary Space now inserts a space explicitly at the
   caret (some browsers/automation dropped it, joining words); NBSP from

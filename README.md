@@ -18,6 +18,7 @@ make test          # run the test suite (zero installs)
 make selftest      # suite + demo + eval, clear pass/fail summary (see TESTING.md)
 make eval          # golden-question eval (execution accuracy)
 make serve         # web UI + API on http://localhost:8765
+ocientai preflight # first-connect doctor: connection/schema/keys/history/few-shot checks (see FIRST_CONNECT.md)
 ```
 
 Or manually:

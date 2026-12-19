@@ -415,8 +415,23 @@ function renderChart(type,rows){
   '" '+mut+' font-size="13">'+esc(d[1])+'</text>').join('')+'</svg>';}
 
 /* ---------- chat rendering ---------- */
-const EXAMPLES=['How many customers?','Chart orders by channel','Revenue by status',
- 'Revenue by city','Top 5 customers','Top 5 products','Average order value','Total revenue'];
+/* Suggestion chips are DYNAMIC: fetched from /api/suggestions, which
+   builds them from the connected catalog/glossary/metrics/few-shot
+   examples. Fallback is generic (no hardcoded table names); in the
+   in-browser demo they derive from the demo DB's own table names. */
+const GENERIC_SUGGESTIONS=['What tables are available?',
+ 'How many rows are in the largest table?','Show me the columns of the first table'];
+let suggestionChips=null;
+async function loadSuggestions(){
+ if(suggestionChips)return suggestionChips;
+ if(DEMO&&typeof DB!=='undefined'){
+  suggestionChips=Object.keys(DB).slice(0,4).map(t=>'How many rows in '+t+'?');
+  return suggestionChips;}
+ try{const d=await api('/api/suggestions');
+  const qs=(d.suggestions||[]).map(s=>s.question).filter(Boolean);
+  suggestionChips=qs.length?qs:GENERIC_SUGGESTIONS;
+ }catch(e){suggestionChips=GENERIC_SUGGESTIONS;}
+ return suggestionChips;}
 let lastQA=null,busy=false;
 function scrollChat(){$('main').scrollTop=$('main').scrollHeight;}
 function addUser(q){const d=document.createElement('div');d.className='msg q';d.textContent=q;
@@ -463,10 +478,12 @@ function answerHtml(q,d){
 function addAnswer(q,d){const el=document.createElement('div');el.className='msg';
  el.dataset.question=q;el.dataset.sql=d.sql||'';el.innerHTML=answerHtml(q,d);
  log.appendChild(el);scrollChat();return el;}
-function showEmpty(){if(log.children.length)return;
+async function showEmpty(){if(log.children.length)return;
+ const chips=await loadSuggestions();
+ if(log.children.length)return;
  const d=document.createElement('div');d.className='empty';d.id='emptyState';
  d.innerHTML='<p>'+esc(I18N[lang].empty)+'</p><div class="chips">'+
-  EXAMPLES.map(c=>'<button type="button" class="chip" data-ask="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
+  chips.map(c=>'<button type="button" class="chip" data-ask="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
  log.appendChild(d);}
 
 /* ---------- history (localStorage) ---------- */
