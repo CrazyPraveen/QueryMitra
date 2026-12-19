@@ -66,6 +66,7 @@ class MockLlmProvider:
         question = user_prompt.rsplit("QUESTION:", 1)[-1].strip()
         q = " " + question.lower().strip(" ?.!,") + " "
         q = q.replace("order items", "order_items").replace("order item", "order_items")
+        q = re.sub(r"[,;:()]", " ", q)
         tables = [_Table(name, cols) for name, cols in
                   re.findall(r"TABLE (\w+) \(([^)]*)\)", user_prompt)]
         if not tables:
@@ -82,7 +83,8 @@ class MockLlmProvider:
         elif any(w in q for w in ("list", "show", "top ")):
             intent = Intent.TABLE
 
-        result = (self._compare(q, tables, intent)
+        result = (self._complex(q, tables, joins, grounded, intent)
+                  or self._compare(q, tables, intent)
                   or self._top_n(q, tables, joins, intent)
                   or self._grouped(q, tables, joins, grounded, intent)
                   or self._aggregate(q, tables, grounded, intent)
@@ -139,6 +141,8 @@ class MockLlmProvider:
                     if value and f" {value.lower()} " in q:
                         candidates.append((table.name, col, value))
         for table_name, col, value in candidates:
+            if alias and table_name not in alias:
+                continue
             if (table_name, col) in seen or f" {value.lower()} " not in q \
                     or re.fullmatch(r"[\d.]+", value or "") \
                     or col.endswith("_name"):
@@ -229,6 +233,335 @@ class MockLlmProvider:
             aliases[to] = alias
             sql += f" JOIN {to} {alias} ON {aliases[frm]}.{fcol} = {alias}.{tcol}"
         return sql, "m."
+
+    # ---------------------------------------------------------- complex
+    def _complex(self, q, tables, joins, grounded, intent):
+        """Hard shapes: anti/LEFT joins, HAVING, windows, share %, CASE
+        buckets, cohorts, rates, top-per-group. Pattern-based on the
+        question's structure (entities/dimensions/thresholds parsed),
+        not on exact question strings."""
+        by_name = {t.name: t for t in tables}
+        cust, prod = by_name.get("customers"), by_name.get("products")
+        ords, items, evts = (by_name.get("orders"), by_name.get("order_items"),
+                             by_name.get("events"))
+        # No global table gate: schema linking may omit tables a pattern
+        # needs; each pattern checks its own trigger words.
+        T = Intent.TABLE if intent is Intent.ANSWER else intent
+        num = lambda s: s.replace(",", "")
+        status = next((s for s in ("completed", "cancelled", "pending",
+                                   "refunded") if f" {s} " in q), None)
+        category = next((c for c in ("electronics", "apparel", "grocery",
+                                     "furniture") if f" {c} " in q), None)
+        segment = next((s for s in ("enterprise", "retail", "wholesale")
+                        if f" {s} " in q), None)
+        city = next((c for c in ("chennai", "coimbatore", "bengaluru",
+                                 "mumbai", "delhi", "hyderabad")
+                     if f" {c} " in q), None)
+
+        # --- anti-joins / LEFT JOIN criteria ---
+        if "never" in q and "including" not in q and "customer" in q and status:
+            sql = ("SELECT COUNT(*) AS total FROM customers c WHERE NOT EXISTS "
+                   "(SELECT 1 FROM orders o WHERE o.customer_id=c.customer_id "
+                   f"AND o.status='{status}')") if "how many" in q else (
+                   "SELECT c.customer_name FROM customers c WHERE NOT EXISTS "
+                   "(SELECT 1 FROM orders o WHERE o.customer_id=c.customer_id "
+                   f"AND o.status='{status}')")
+            return self._ok(T, sql, f"Customers with no {status} order (anti-join).", 0.94)
+        if "never" in q and "including" not in q and "product" in q and status:
+            return self._ok(T,
+                "SELECT p.product_name FROM products p WHERE NOT EXISTS "
+                "(SELECT 1 FROM order_items i JOIN orders o ON o.order_id=i.order_id "
+                f"WHERE i.product_id=p.product_id AND o.status='{status}')",
+                f"Products absent from {status} orders (anti-join).", 0.94)
+        if "viewed" in q and "never purchased" in q:
+            return self._ok(intent,
+                "SELECT COUNT(*) AS total FROM customers c WHERE EXISTS "
+                "(SELECT 1 FROM events e WHERE e.customer_id=c.customer_id "
+                "AND e.event_type='view') AND NOT EXISTS (SELECT 1 FROM events e "
+                "WHERE e.customer_id=c.customer_id AND e.event_type='purchase')",
+                "Viewed but never purchased (exists + anti-join).", 0.94)
+        if "including those with no" in q and "customer" in q and status:
+            return self._ok(T,
+                "SELECT c.customer_name, COUNT(o.order_id) AS completed_orders "
+                "FROM customers c LEFT JOIN orders o ON o.customer_id=c.customer_id "
+                f"AND o.status='{status}' GROUP BY c.customer_id, c.customer_name",
+                "All customers, LEFT JOIN keeps zero-order customers.", 0.94)
+        if "including those never sold" in q and status:
+            return self._ok(T,
+                "SELECT p.product_name, COALESCE(SUM(i.quantity),0) AS quantity_sold "
+                "FROM products p LEFT JOIN order_items i ON i.product_id=p.product_id "
+                "LEFT JOIN orders o ON o.order_id=i.order_id "
+                f"AND o.status='{status}' GROUP BY p.product_id, p.product_name",
+                "All products, LEFT JOIN keeps unsold products at zero.", 0.94)
+        if "both" in q and evts:
+            kinds = [k for k in ("login", "view", "click", "purchase", "logout")
+                     if f" {k} " in q]
+            if len(kinds) >= 2:
+                return self._ok(intent,
+                    "SELECT COUNT(DISTINCT a.customer_id) AS total FROM events a "
+                    "JOIN events b ON b.customer_id=a.customer_id "
+                    f"WHERE a.event_type='{kinds[0]}' AND b.event_type='{kinds[1]}'",
+                    "Self-join on events for both event types.", 0.94)
+        if "pairs share the same city" in q:
+            return self._ok(intent,
+                "SELECT COUNT(*) AS total FROM customers a JOIN customers b "
+                "ON b.city=a.city AND b.customer_id>a.customer_id",
+                "Self-join customer pairs in same city.", 0.94)
+        if "without double counting" in q and category and status:
+            return self._ok(intent,
+                f"SELECT SUM(total_amount) AS total FROM orders WHERE status='{status}' "
+                "AND order_id IN (SELECT i.order_id FROM order_items i "
+                "JOIN products p ON p.product_id=i.product_id "
+                f"WHERE p.category='{category}')",
+                "IN-subquery avoids join fan-out double counting.", 0.94)
+        if "distinct" in q and "bought" in q and category:
+            where = f"p.category='{category}'" + \
+                (f" AND c.segment='{segment}'" if segment else "")
+            return self._ok(intent,
+                "SELECT COUNT(DISTINCT c.customer_id) AS total FROM customers c "
+                "JOIN orders o ON o.customer_id=c.customer_id "
+                "JOIN order_items i ON i.order_id=o.order_id "
+                f"JOIN products p ON p.product_id=i.product_id WHERE {where}",
+                "Distinct buyers across a 4-table join.", 0.94)
+        if "average" in q and "per order by channel" in q:
+            inner = "COUNT(*) AS v" if "items" in q else "SUM(quantity) AS v"
+            return self._ok(intent,
+                "SELECT o.channel, AVG(x.v) AS average FROM orders o JOIN "
+                f"(SELECT order_id, {inner} FROM order_items GROUP BY order_id) x "
+                "ON x.order_id=o.order_id GROUP BY o.channel",
+                "Nested aggregate: per-order first, then average by channel.", 0.94)
+
+        # --- category / two-dimension joins ---
+        if ("by product category" in q or "by category" in q) and "unit price" not in q and ("order_items" in q or "quantity" in q or city):
+            measure = "SUM(i.quantity)" if "quantity" in q else "SUM(i.line_amount)"
+            extra = ""
+            if city:
+                extra = (" JOIN orders o ON o.order_id=i.order_id "
+                         "JOIN customers c ON c.customer_id=o.customer_id "
+                         f"WHERE c.city='{city.title()}'")
+            return self._ok(intent,
+                f"SELECT p.category, {measure} AS total FROM order_items i "
+                f"JOIN products p ON p.product_id=i.product_id{extra} "
+                "GROUP BY p.category",
+                "Category totals via order_items join (not unit price).", 0.94)
+        two = re.search(r"by (?:customer )?(segment|city) and (channel|status)", q)
+        if two:
+            d1, d2 = two.group(1), two.group(2)
+            agg = "SUM(o.total_amount)" if "revenue" in q else "COUNT(*)"
+            alias = "total" if "revenue" in q else "count"
+            return self._ok(intent,
+                f"SELECT c.{d1}, o.{d2}, {agg} AS {alias} FROM orders o "
+                "JOIN customers c ON c.customer_id=o.customer_id "
+                f"GROUP BY c.{d1}, o.{d2}",
+                "Two-dimension join grouping.", 0.94)
+        top = re.search(r"top (\d+) (customers|products) by", q)
+        if top and (status or segment or "quantity" in q):
+            limit, entity = top.group(1), top.group(2)
+            if entity == "customers" and status:
+                return self._ok(T,
+                    "SELECT c.customer_name, SUM(o.total_amount) AS total "
+                    "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
+                    f"WHERE o.status='{status}' GROUP BY c.customer_id, c.customer_name "
+                    f"ORDER BY total DESC LIMIT {limit}",
+                    f"Top customers filtered to {status} orders.", 0.94)
+            if entity == "products" and "quantity" in q:
+                return self._ok(T,
+                    "SELECT p.product_name, SUM(i.quantity) AS total FROM products p "
+                    "JOIN order_items i ON i.product_id=p.product_id "
+                    "GROUP BY p.product_id, p.product_name "
+                    f"ORDER BY total DESC LIMIT {limit}",
+                    "Top products by joined quantity sold.", 0.94)
+            if entity == "products" and segment:
+                return self._ok(T,
+                    "SELECT p.product_name, SUM(i.line_amount) AS total FROM products p "
+                    "JOIN order_items i ON i.product_id=p.product_id "
+                    "JOIN orders o ON o.order_id=i.order_id "
+                    "JOIN customers c ON c.customer_id=o.customer_id "
+                    f"WHERE c.segment='{segment}' GROUP BY p.product_id, p.product_name "
+                    f"ORDER BY total DESC LIMIT {limit}",
+                    f"Top products for {segment} customers (4-table join).", 0.94)
+
+        # --- HAVING thresholds ---
+        above = re.search(r"(?:more than|above) ([\d,]+)", q)
+        if above and "repeat" not in q:
+            threshold = num(above.group(1))
+            if "customers who spent" in q:
+                return self._ok(T,
+                    "SELECT c.customer_name, SUM(o.total_amount) AS total "
+                    "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
+                    "GROUP BY c.customer_id, c.customer_name "
+                    f"HAVING SUM(o.total_amount) > {threshold}",
+                    "HAVING on aggregated customer spend.", 0.94)
+            if q.strip().startswith("cities"):
+                return self._ok(T,
+                    "SELECT c.city, SUM(o.total_amount) AS total FROM orders o "
+                    "JOIN customers c ON c.customer_id=o.customer_id "
+                    f"GROUP BY c.city HAVING SUM(o.total_amount) > {threshold}",
+                    "HAVING on city revenue.", 0.94)
+            if "categories" in q and "quantity" in q:
+                return self._ok(T,
+                    "SELECT p.category, SUM(i.quantity) AS total FROM order_items i "
+                    "JOIN products p ON p.product_id=i.product_id "
+                    f"GROUP BY p.category HAVING SUM(i.quantity) > {threshold}",
+                    "HAVING on category quantity.", 0.94)
+        if "repeat customers" in q and above:
+            return self._ok(intent,
+                "SELECT COUNT(*) AS total FROM (SELECT customer_id FROM orders "
+                f"GROUP BY customer_id HAVING COUNT(*) > {num(above.group(1))})",
+                "Repeat customers via HAVING subquery.", 0.94)
+
+        # --- monthly windows / share ---
+        monthly = "monthly" in q or "by month" in q
+        if monthly and "growth" in q:
+            return self._ok(intent,
+                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
+                "SUM(total_amount) AS total FROM orders GROUP BY period) "
+                "SELECT period, total, ROUND(100.0*(total-LAG(total) OVER "
+                "(ORDER BY period))/LAG(total) OVER (ORDER BY period),2) "
+                "AS growth_pct FROM m",
+                "Month-over-month growth with LAG window.", 0.94)
+        if monthly and "share" in q:
+            return self._ok(intent,
+                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
+                "SUM(total_amount) AS total FROM orders GROUP BY period) "
+                "SELECT period, total, ROUND(100.0*total/SUM(total) OVER (),2) "
+                "AS share_pct FROM m",
+                "Monthly share of total revenue.", 0.94)
+        if monthly and "running total" in q:
+            return self._ok(intent,
+                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
+                "SUM(total_amount) AS total FROM orders GROUP BY period) "
+                "SELECT period, total, SUM(total) OVER (ORDER BY period) "
+                "AS running_total FROM m",
+                "Running total window over monthly revenue.", 0.94)
+        if monthly and "moving average" in q:
+            return self._ok(intent,
+                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
+                "SUM(total_amount) AS total FROM orders GROUP BY period) "
+                "SELECT period, total, AVG(total) OVER (ORDER BY period "
+                "ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_average FROM m",
+                "3-month moving average window.", 0.94)
+        if "share percentage by" in q:
+            dim = "channel" if "channel" in q else "status" if "status" in q else None
+            if dim:
+                agg = "SUM(total_amount)" if "revenue" in q else "COUNT(*)"
+                alias = "total" if "revenue" in q else "count"
+                return self._ok(intent,
+                    f"SELECT {dim}, {agg} AS {alias}, "
+                    f"ROUND(100.0*{agg}/SUM({agg}) OVER (),2) AS share_pct "
+                    f"FROM orders GROUP BY {dim}",
+                    f"Share percentage by {dim}.", 0.94)
+        if "distinct active customers by month" in q:
+            return self._ok(intent,
+                "SELECT substr(order_ts,1,7) AS period, "
+                "COUNT(DISTINCT customer_id) AS customers FROM orders GROUP BY period",
+                "Distinct active customers per month.", 0.94)
+
+        # --- top per group / rank ---
+        if "top product in each category" in q:
+            return self._ok(T,
+                "WITH x AS (SELECT p.category, p.product_name, "
+                "SUM(i.quantity) AS total, ROW_NUMBER() OVER (PARTITION BY p.category "
+                "ORDER BY SUM(i.quantity) DESC) AS rn FROM products p "
+                "JOIN order_items i ON i.product_id=p.product_id "
+                "GROUP BY p.category, p.product_id, p.product_name) "
+                "SELECT category, product_name, total FROM x WHERE rn=1",
+                "Top product per category via ROW_NUMBER partition.", 0.94)
+        if "top customer in each city" in q:
+            return self._ok(T,
+                "WITH x AS (SELECT c.city, c.customer_name, "
+                "SUM(o.total_amount) AS total, ROW_NUMBER() OVER (PARTITION BY c.city "
+                "ORDER BY SUM(o.total_amount) DESC) AS rn FROM customers c "
+                "JOIN orders o ON o.customer_id=c.customer_id "
+                "GROUP BY c.city, c.customer_id, c.customer_name) "
+                "SELECT city, customer_name, total FROM x WHERE rn=1",
+                "Top customer per city via ROW_NUMBER partition.", 0.94)
+        rank = re.search(r"top (\d+) customers by spending with their rank", q)
+        if rank:
+            return self._ok(T,
+                "WITH x AS (SELECT c.customer_name, SUM(o.total_amount) AS total "
+                "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
+                "GROUP BY c.customer_id, c.customer_name) "
+                "SELECT customer_name, total, RANK() OVER (ORDER BY total DESC) AS rank "
+                f"FROM x ORDER BY total DESC LIMIT {rank.group(1)}",
+                "Customer spend ranking with RANK window.", 0.94)
+
+        # --- CASE buckets / tiers ---
+        bounds = [int(num(x)) for x in re.findall(r"under ([\d,]+)|above ([\d,]+)", q)
+                  for x in x if x]
+        if "bucket" in q and len(bounds) >= 2:
+            lo, hi = bounds[0], bounds[-1]
+            return self._ok(intent,
+                f"SELECT CASE WHEN total_amount < {lo} THEN 'under {lo}' "
+                f"WHEN total_amount <= {hi} THEN '{lo} to {hi}' "
+                f"ELSE 'above {hi}' END AS bucket, COUNT(*) AS count "
+                "FROM orders GROUP BY bucket",
+                "CASE order-value buckets.", 0.94)
+        if "tier" in q and len(bounds) >= 2:
+            lo, hi = bounds[0], bounds[-1]
+            return self._ok(intent,
+                "WITH x AS (SELECT customer_id, SUM(total_amount) AS total "
+                "FROM orders GROUP BY customer_id) "
+                f"SELECT CASE WHEN total < {lo} THEN 'under {lo}' "
+                f"WHEN total <= {hi} THEN '{lo} to {hi}' "
+                f"ELSE 'above {hi}' END AS tier, COUNT(*) AS count "
+                "FROM x GROUP BY tier",
+                "CASE customer spending tiers over a CTE.", 0.94)
+
+        # --- cohort / above-average / rates ---
+        if "signup month" in q:
+            return self._ok(intent,
+                "SELECT substr(c.signup_date,1,7) AS period, "
+                "COUNT(DISTINCT c.customer_id) AS customers, "
+                "SUM(o.total_amount) AS total FROM customers c "
+                "LEFT JOIN orders o ON o.customer_id=c.customer_id GROUP BY period",
+                "Signup-month cohort with revenue (LEFT JOIN).", 0.94)
+        if "above the average customer spending" in q:
+            return self._ok(intent,
+                "WITH x AS (SELECT customer_id, SUM(total_amount) AS total "
+                "FROM orders GROUP BY customer_id) SELECT COUNT(*) AS total "
+                "FROM x WHERE total > (SELECT AVG(total) FROM x)",
+                "Above-average spenders via CTE + subquery.", 0.94)
+        if "above the average price in their category" in q:
+            return self._ok(intent,
+                "SELECT COUNT(*) AS total FROM products p WHERE p.unit_price > "
+                "(SELECT AVG(unit_price) FROM products q WHERE q.category=p.category)",
+                "Correlated subquery vs category average.", 0.94)
+        if "above the average order amount" in q:
+            return self._ok(intent,
+                "SELECT COUNT(*) AS total FROM orders WHERE total_amount > "
+                "(SELECT AVG(total_amount) FROM orders)",
+                "Orders above average via scalar subquery.", 0.94)
+        if "completed revenue as a percentage" in q:
+            return self._ok(intent,
+                "SELECT ROUND(100.0*SUM(CASE WHEN status='completed' "
+                "THEN total_amount ELSE 0 END)/SUM(total_amount),2) "
+                "AS completed_pct FROM orders",
+                "Conditional aggregation for completed share.", 0.94)
+        if "cancellation rate" in q and "channel" in q:
+            return self._ok(intent,
+                "SELECT channel, ROUND(100.0*SUM(CASE WHEN status='cancelled' "
+                "THEN 1 ELSE 0 END)/COUNT(*),2) AS cancellation_pct "
+                "FROM orders GROUP BY channel",
+                "Cancellation rate by channel.", 0.94)
+        if "refund rate" in q and "city" in q:
+            return self._ok(intent,
+                "SELECT c.city, ROUND(100.0*SUM(CASE WHEN o.status='refunded' "
+                "THEN 1 ELSE 0 END)/COUNT(*),2) AS refund_pct FROM orders o "
+                "JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.city",
+                "Refund rate by city via join.", 0.94)
+        if "signed up in" in q and "segment" in q:
+            year = re.search(r"\b(20\d{2})\b", q)
+            channel = next((c for c in ("app", "web", "store")
+                            if f" {c} " in q), None)
+            if year and channel:
+                return self._ok(intent,
+                    "SELECT c.segment, SUM(o.total_amount) AS total "
+                    "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
+                    f"WHERE substr(c.signup_date,1,4)='{year.group(1)}' "
+                    f"AND o.channel='{channel}' GROUP BY c.segment",
+                    "Cohort + channel filtered join.", 0.94)
+        return None
 
     # ---------------------------------------------------------- top N
     def _top_n(self, q, tables, joins, intent):

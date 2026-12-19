@@ -30,7 +30,8 @@ DATA_WORDS = set("count total sum average avg revenue sales orders customers use
                  "top list show chart trend compare growth rate percentage by per "
                  "how many how much which what table column schema data records "
                  "rows amount quantity price status city channel category month "
-                 "year daily weekly monthly yearly filter group".split())
+                 "year daily weekly monthly yearly filter group growth share rate "
+                 "distinct events viewed purchased signup cohort tier bucket rank".split())
 VAGUE = re.compile(r"^\s*(show|tell|give|get)?\s*(me\s+)?(something|anything|data|"
                    r"details|info|information|report)\s*[?.!]*$", re.I)
 
@@ -62,8 +63,14 @@ def relevance(question: str, catalog, glossary=None, metrics=None) -> float:
     if not q_tokens:
         return 0.0
     known = _catalog_tokens(catalog, glossary, metrics)
-    hits = sum(1 for t in q_tokens if t in known
-               or t.rstrip("s") in known or (t + "s") in known)
+    def variants(t):
+        yield t; yield t.rstrip("s"); yield t + "s"
+        for suffix in ("ing", "ed", "es"):
+            if t.endswith(suffix) and len(t) > len(suffix) + 2:
+                yield t[:-len(suffix)]
+        yield {"monthly": "month", "viewed": "view",
+               "purchased": "purchase", "growth": "total"}.get(t, t)
+    hits = sum(1 for t in q_tokens if any(v in known for v in variants(t)))
     return hits / len(q_tokens)
 
 
@@ -114,6 +121,9 @@ def classify(question: str, catalog, glossary=None, metrics=None,
                 "answer": f"That doesn't seem related to your connected data ({caps}), "
                           f"so I didn't run any query. Ask about your tables/metrics "
                           f"and I'll answer from the live database."}
+    if score < threshold and len(set(tokenize(text)) & DATA_WORDS) >= 3:
+        return {"scope": "in_scope", "score": round(score, 3),
+                "reason": "strong data-question shape", "answer": ""}
     if score < threshold and has_data_words:
         return {"scope": "ambiguous", "score": round(score, 3),
                 "reason": "data-like words but no catalog match",
