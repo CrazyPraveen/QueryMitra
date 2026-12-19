@@ -75,6 +75,116 @@ def _numeric(rows, idx):
     return vals
 
 
+def _narrator_pick(bank, category, fallback, **fields):
+    """Deterministic variant from the 500+ narrator bank."""
+    variants = bank.get(category) or [fallback]
+    seed = sum(ord(c) for c in str(fields.get("label", category)))
+    template = variants[seed % len(variants)]
+    try:
+        return template.format(**fields)
+    except (KeyError, IndexError, ValueError):
+        return fallback.format(**fields)
+
+
+def _narrate_empty(th, tpl, bank):
+    insights = []
+    if th.get("empty_suggest_filters", True):
+        insights.append(_narrator_pick(
+            bank, "empty",
+            tpl.get("empty_template", "No matching rows found.")))
+    return {"insights": insights,
+            "followups": ["Show counts by a dimension",
+                          "Remove filters and show again"]}
+
+
+def _narrate_top(insights, tpl, rows, vals, total):
+    top_label, top_val = rows[0][0], vals[0]
+    if total:
+        insights.append(tpl.get(
+            "top_template",
+            "{label} leads with {value} ({share_pct}% of the total {total})."
+        ).format(label=top_label, value=f"{top_val:,.2f}",
+                 share_pct=f"{top_val / total * 100:.1f}",
+                 total=f"{total:,.2f}"))
+
+
+def _narrate_anomalies_trend(insights, th, tpl, rows, vals, temporal):
+    mean, stdev = statistics.mean(vals), statistics.pstdev(vals)
+    if stdev:
+        outliers = [(rows[i][0], v) for i, v in enumerate(vals)
+                    if abs(v - mean) / stdev > float(th.get('anomaly_zscore', 1.8))]
+        for label, v in outliers[:2]:
+            insights.append(tpl.get(
+                "anomaly_template",
+                "Anomaly: {label} = {value} is far from the average {average}."
+            ).format(label=label, value=f"{v:,.2f}",
+                     average=f"{mean:,.2f}"))
+    # trend only for time series, never categorical breakdowns
+    first_half = statistics.mean(vals[:len(vals) // 2])
+    second_half = statistics.mean(vals[len(vals) // 2:])
+    if temporal and first_half and abs(second_half - first_half) / abs(first_half) > float(th.get('trend_change_ratio', 0.15)):
+        direction = "rising" if second_half > first_half else "falling"
+        insights.append(tpl.get(
+            "trend_template",
+            "Trend is {direction}: later values average {later} vs {earlier} earlier."
+        ).format(direction=direction, later=f"{second_half:,.2f}",
+                 earlier=f"{first_half:,.2f}"))
+
+
+def _narrate_distribution(insights, th, tpl, rows, vals, total, temporal):
+    _narrate_anomalies_trend(insights, th, tpl, rows, vals, temporal)
+    top_n = int(th.get("concentration_top_n", 3))
+    conc = float(th.get("concentration_ratio", 0.8))
+    if total and sum(sorted(vals, reverse=True)[:top_n]) / total > conc and len(vals) > 4:
+        insights.append(tpl.get(
+            "concentrated_template",
+            "Concentrated: top {top_n} account for over {pct}% of the total."
+        ).format(top_n=top_n, pct=int(conc * 100)))
+
+
+def _narrate_bottom_spread(insights, tpl, bank, rows, vals, total):
+    bottom_i = min(range(len(vals)), key=lambda i: vals[i])
+    insights.append(_narrator_pick(
+        bank, "bottom", tpl.get("bottom_template",
+                                "{label} is lowest at {value}."),
+        label=rows[bottom_i][0], value=f"{vals[bottom_i]:,.2f}",
+        share_pct=f"{vals[bottom_i] / total * 100:.1f}",
+        total=f"{total:,.2f}"))
+    insights.append(_narrator_pick(
+        bank, "spread", tpl.get("spread_template",
+                                "Spread: {min_value} to {max_value}."),
+        min_value=f"{min(vals):,.2f}", max_value=f"{max(vals):,.2f}",
+        range_value=f"{max(vals) - min(vals):,.2f}"))
+
+
+def _narrate_growth_stable_forecast(insights, th, tpl, bank, vals,
+                                    temporal):
+    if temporal and vals[0]:
+        pct = (vals[-1] - vals[0]) / abs(vals[0]) * 100
+        if abs(pct) >= float(th.get("growth_min_pct", 5.0)):
+            cat = "growth" if pct > 0 else "decline"
+            insights.append(_narrator_pick(
+                bank, cat, tpl.get(f"{cat}_template", "{pct}% change."),
+                pct=f"{abs(pct):.1f}"))
+    if len(vals) >= 3:
+        mean = statistics.mean(vals)
+        if mean and statistics.pstdev(vals) / abs(mean) <= \
+                float(th.get("stable_cv_ratio", 0.1)):
+            insights.append(_narrator_pick(
+                bank, "stable", tpl.get("stable_template",
+                                        "Stable around {average}."),
+                average=f"{mean:,.2f}"))
+        if temporal and len(vals) >= int(th.get("forecast_min_points", 3)):
+            step = (vals[-1] - vals[0]) / (len(vals) - 1)
+            insights.append(_narrator_pick(
+                bank, "forecast",
+                tpl.get("forecast_template",
+                        "Next roughly {value} ({direction})."),
+                value=f"{vals[-1] + step:,.2f}",
+                direction="rising" if step > 0 else
+                "falling" if step < 0 else "flat"))
+
+
 def narrate(columns: list[str], rows: list, intent: str = "answer",
             tenant_id: str = "") -> dict:
     from ocientai.services.rules_config import load_rules
@@ -82,25 +192,8 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
     th, tpl = rules.get("thresholds", {}), rules.get("templates", {})
     bank = rules.get("bank", {}) or {}
     insights, followups = [], []
-
-    def pick(category, fallback, **fields):
-        """Deterministic variant from the 500+ narrator bank."""
-        variants = bank.get(category) or [fallback]
-        seed = sum(ord(c) for c in str(fields.get("label", category)))
-        template = variants[seed % len(variants)]
-        try:
-            return template.format(**fields)
-        except (KeyError, IndexError, ValueError):
-            return fallback.format(**fields)
-
     if not rows:
-        if th.get("empty_suggest_filters", True):
-            insights.append(pick(
-                "empty",
-                tpl.get("empty_template", "No matching rows found.")))
-        return {"insights": insights,
-                "followups": ["Show counts by a dimension",
-                              "Remove filters and show again"]}
+        return _narrate_empty(th, tpl, bank)
     if len(columns) < 2:
         if rows and len(columns) == 1:
             followups.append(tpl.get("breakdown_followup",
@@ -113,79 +206,15 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
                     "Show counts by {column}").format(column=columns[0])]}
     total = sum(vals)
     temporal = is_temporal_series(columns, rows, tenant_id)
-    top_label, top_val = rows[0][0], vals[0]
-    if total:
-        insights.append(tpl.get(
-            "top_template",
-            "{label} leads with {value} ({share_pct}% of the total {total})."
-        ).format(label=top_label, value=f"{top_val:,.2f}",
-                 share_pct=f"{top_val / total * 100:.1f}",
-                 total=f"{total:,.2f}"))
+    top_label = rows[0][0]
+    _narrate_top(insights, tpl, rows, vals, total)
     if len(vals) >= 3:
-        mean, stdev = statistics.mean(vals), statistics.pstdev(vals)
-        if stdev:
-            outliers = [(rows[i][0], v) for i, v in enumerate(vals)
-                        if abs(v - mean) / stdev > float(th.get('anomaly_zscore', 1.8))]
-            for label, v in outliers[:2]:
-                insights.append(tpl.get(
-                    "anomaly_template",
-                    "Anomaly: {label} = {value} is far from the average {average}."
-                ).format(label=label, value=f"{v:,.2f}",
-                         average=f"{mean:,.2f}"))
-        # trend only for time series, never categorical breakdowns
-        first_half = statistics.mean(vals[:len(vals) // 2])
-        second_half = statistics.mean(vals[len(vals) // 2:])
-        if temporal and first_half and abs(second_half - first_half) / abs(first_half) > float(th.get('trend_change_ratio', 0.15)):
-            direction = "rising" if second_half > first_half else "falling"
-            insights.append(tpl.get(
-                "trend_template",
-                "Trend is {direction}: later values average {later} vs {earlier} earlier."
-            ).format(direction=direction, later=f"{second_half:,.2f}",
-                     earlier=f"{first_half:,.2f}"))
-        top_n = int(th.get("concentration_top_n", 3))
-        conc = float(th.get("concentration_ratio", 0.8))
-        if total and sum(sorted(vals, reverse=True)[:top_n]) / total > conc and len(vals) > 4:
-            insights.append(tpl.get(
-                "concentrated_template",
-                "Concentrated: top {top_n} account for over {pct}% of the total."
-            ).format(top_n=top_n, pct=int(conc * 100)))
+        _narrate_distribution(insights, th, tpl, rows, vals, total,
+                              temporal)
     if len(vals) >= 2 and total:
-        bottom_i = min(range(len(vals)), key=lambda i: vals[i])
-        insights.append(pick(
-            "bottom", tpl.get("bottom_template",
-                              "{label} is lowest at {value}."),
-            label=rows[bottom_i][0], value=f"{vals[bottom_i]:,.2f}",
-            share_pct=f"{vals[bottom_i] / total * 100:.1f}",
-            total=f"{total:,.2f}"))
-        insights.append(pick(
-            "spread", tpl.get("spread_template",
-                              "Spread: {min_value} to {max_value}."),
-            min_value=f"{min(vals):,.2f}", max_value=f"{max(vals):,.2f}",
-            range_value=f"{max(vals) - min(vals):,.2f}"))
-        if temporal and vals[0]:
-            pct = (vals[-1] - vals[0]) / abs(vals[0]) * 100
-            if abs(pct) >= float(th.get("growth_min_pct", 5.0)):
-                cat = "growth" if pct > 0 else "decline"
-                insights.append(pick(
-                    cat, tpl.get(f"{cat}_template", "{pct}% change."),
-                    pct=f"{abs(pct):.1f}"))
-        if len(vals) >= 3:
-            mean = statistics.mean(vals)
-            if mean and statistics.pstdev(vals) / abs(mean) <= \
-                    float(th.get("stable_cv_ratio", 0.1)):
-                insights.append(pick(
-                    "stable", tpl.get("stable_template",
-                                      "Stable around {average}."),
-                    average=f"{mean:,.2f}"))
-            if temporal and len(vals) >= int(th.get("forecast_min_points", 3)):
-                step = (vals[-1] - vals[0]) / (len(vals) - 1)
-                insights.append(pick(
-                    "forecast",
-                    tpl.get("forecast_template",
-                            "Next roughly {value} ({direction})."),
-                    value=f"{vals[-1] + step:,.2f}",
-                    direction="rising" if step > 0 else
-                    "falling" if step < 0 else "flat"))
+        _narrate_bottom_spread(insights, tpl, bank, rows, vals, total)
+        _narrate_growth_stable_forecast(insights, th, tpl, bank, vals,
+                                        temporal)
     followups = [f"Only {top_label}", f"Compare {columns[0]} with previous period",
                  f"Chart {columns[1]} by {columns[0]}",
                  f"Exclude {top_label} and show again",

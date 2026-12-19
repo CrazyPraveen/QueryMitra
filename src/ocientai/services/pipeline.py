@@ -371,31 +371,18 @@ def _literal(value) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, str]]:
-    """Diverse few-shot candidates for one table (verified before storing).
+def _template_question(templates, human, idx, fallback, **kw):
+    try:
+        return templates[idx].format(table=human, **kw)
+    except Exception:
+        return fallback
 
-    Patterns, interleaved for diversity: count, group-by each dimension,
-    distinct count, aggregate by dimension, filter by a real profiled
-    value, monthly time trend, aggregate stats (avg/min/max), null
-    check, recent rows, top-N by measure, and a join example when the
-    catalog knows a join for this table. Execution verification in
-    seed_table_examples drops anything the dialect rejects.
-    """
-    tname = _quote(adapter, table.name)
-    human = _humanise(table.name)
-    dims = _dimension_columns(table)
-    numerics = [c for c in table.columns if _is_numeric(c)]
+
+def _candidates_head(adapter, human, tname, dims, numerics, templates):
     q = lambda c: _quote(adapter, c.name)  # noqa: E731
-    from ocientai.services.rules_config import load_rules
-    templates = load_rules("seeds").get("few_shot", {}) \
-        .get("question_templates", []) or []
-    def _q(idx, fallback, **kw):
-        try:
-            return templates[idx].format(table=human, **kw)
-        except Exception:
-            return fallback
     candidates: list[tuple[str, str]] = [
-        (_q(0, f"how many rows are in {human}?"),
+        (_template_question(templates, human, 0,
+                            f"how many rows are in {human}?"),
          f"SELECT COUNT(*) AS total FROM {tname}")]
     if dims:
         d = dims[0]
@@ -412,6 +399,12 @@ def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, st
             f"total {_humanise(n.name)} by {_humanise(d.name)} in {human}",
             f"SELECT {q(d)}, SUM({q(n)}) AS total FROM {tname} "
             f"GROUP BY {q(d)} ORDER BY total DESC LIMIT 10"))
+    return candidates
+
+
+def _candidates_filter_trend(adapter, table, human, tname, dims):
+    q = lambda c: _quote(adapter, c.name)  # noqa: E731
+    candidates: list[tuple[str, str]] = []
     # filter by a real profiled value (non-PII only)
     for d in dims:
         values = [v for v in (d.distinct_values or [])
@@ -431,6 +424,13 @@ def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, st
             f"COUNT(*) AS total FROM {tname} "
             f"GROUP BY SUBSTR(CAST({q(tcol)} AS VARCHAR), 1, 7) "
             f"ORDER BY month LIMIT 24"))
+    return candidates, tcol
+
+
+def _candidates_numeric_join(adapter, table, catalog, human, tname,
+                             numerics):
+    q = lambda c: _quote(adapter, c.name)  # noqa: E731
+    candidates: list[tuple[str, str]] = []
     if numerics:
         n = numerics[0]
         candidates.append((
@@ -458,6 +458,12 @@ def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, st
                 f"ON {tname}.{_quote(adapter, mine)} = "
                 f"{_quote(adapter, other)}.{_quote(adapter, theirs)}"))
             break
+    return candidates
+
+
+def _candidates_nullable_recent(adapter, table, human, tname, tcol):
+    q = lambda c: _quote(adapter, c.name)  # noqa: E731
+    candidates: list[tuple[str, str]] = []
     nullable = sorted(
         (c for c in table.columns if c.nullable and not c.pii_tag
          and not c.is_primary_key and not c.name.endswith("_id")),
@@ -476,6 +482,12 @@ def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, st
             f"most recent 10 rows in {human}",
             f"SELECT {cols} FROM {tname} "
             f"ORDER BY {q(order_col)} DESC LIMIT 10"))
+    return candidates
+
+
+def _candidates_tail(adapter, human, tname, dims, numerics):
+    q = lambda c: _quote(adapter, c.name)  # noqa: E731
+    candidates: list[tuple[str, str]] = []
     for d in dims[1:]:
         candidates.append((
             f"count of {human} by {_humanise(d.name)}",
@@ -493,6 +505,10 @@ def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, st
         candidates.append((
             f"what is the total {_humanise(n.name)} in {human}?",
             f"SELECT SUM({q(n)}) AS total FROM {tname}"))
+    return candidates
+
+
+def _dedupe_candidates(candidates):
     # dedupe by question + normalised SQL
     seen, unique = set(), []
     for question, sql in candidates:
@@ -501,6 +517,36 @@ def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, st
             seen.add(key)
             unique.append((question, sql))
     return unique
+
+
+def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, str]]:
+    """Diverse few-shot candidates for one table (verified before storing).
+
+    Patterns, interleaved for diversity: count, group-by each dimension,
+    distinct count, aggregate by dimension, filter by a real profiled
+    value, monthly time trend, aggregate stats (avg/min/max), null
+    check, recent rows, top-N by measure, and a join example when the
+    catalog knows a join for this table. Execution verification in
+    seed_table_examples drops anything the dialect rejects.
+    """
+    tname = _quote(adapter, table.name)
+    human = _humanise(table.name)
+    dims = _dimension_columns(table)
+    numerics = [c for c in table.columns if _is_numeric(c)]
+    from ocientai.services.rules_config import load_rules
+    templates = load_rules("seeds").get("few_shot", {}) \
+        .get("question_templates", []) or []
+    candidates = _candidates_head(adapter, human, tname, dims, numerics,
+                                  templates)
+    filter_trend, tcol = _candidates_filter_trend(
+        adapter, table, human, tname, dims)
+    candidates += filter_trend
+    candidates += _candidates_numeric_join(
+        adapter, table, catalog, human, tname, numerics)
+    candidates += _candidates_nullable_recent(
+        adapter, table, human, tname, tcol)
+    candidates += _candidates_tail(adapter, human, tname, dims, numerics)
+    return _dedupe_candidates(candidates)
 
 
 def seed_table_examples(adapter, store, catalog: Catalog, config: AppConfig,

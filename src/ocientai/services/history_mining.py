@@ -113,18 +113,7 @@ def reverse_question(sql: str, llm=None) -> str:
     return template_question(sql)
 
 
-def mine_history(adapter, store, config, llm=None, rows: list[dict] | None = None) -> dict:
-    settings = getattr(config, "history_mining", None) or {}
-    if not settings.get("enabled", True):
-        return {"enabled": False, "queued": 0, "candidates": []}
-    if rows is None:
-        fetch = getattr(adapter, "fetch_query_history", None)
-        rows = fetch(limit=int(settings.get("limit", 2000)),
-                     source=settings.get("source", "auto")) if fetch else []
-    redact = bool(settings.get("redact_literals", True))
-    min_frequency = int(settings.get("min_frequency", 1))
-    max_candidates = int(settings.get("max_candidates", 200))
-
+def _rank_structures(rows, redact, min_frequency):
     # filter -> normalise -> dedupe by structure, rank frequency + recency
     structures: dict[str, dict] = {}
     kept = 0
@@ -146,7 +135,23 @@ def mine_history(adapter, store, config, llm=None, rows: list[dict] | None = Non
         entry["score"] = round(max(entry["frequency"], entry["calls"])
                                + entry["recency"] / max(len(rows), 1), 3)
     ranked.sort(key=lambda e: -e["score"])
+    return structures, kept, ranked
 
+
+def mine_history(adapter, store, config, llm=None, rows: list[dict] | None = None) -> dict:
+    settings = getattr(config, "history_mining", None) or {}
+    if not settings.get("enabled", True):
+        return {"enabled": False, "queued": 0, "candidates": []}
+    if rows is None:
+        fetch = getattr(adapter, "fetch_query_history", None)
+        rows = fetch(limit=int(settings.get("limit", 2000)),
+                     source=settings.get("source", "auto")) if fetch else []
+    redact = bool(settings.get("redact_literals", True))
+    min_frequency = int(settings.get("min_frequency", 1))
+    max_candidates = int(settings.get("max_candidates", 200))
+
+    structures, kept, ranked = _rank_structures(rows, redact,
+                                                min_frequency)
     existing = {structure_key(e["sql"]) for e in store.examples()}
     queued, auto_approved, candidates = 0, 0, []
     for entry in ranked[:max_candidates]:

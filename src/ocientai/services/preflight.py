@@ -78,11 +78,7 @@ def _check(checks, name, status, detail, fix=""):
                    "detail": detail, "fix": fix})
 
 
-def run_preflight(adapter, store, config) -> dict:
-    checks: list[dict] = []
-    name = getattr(adapter, "name", "unknown")
-    dialect = getattr(adapter, "dialect", "ansi")
-
+def _check_llm_mode(checks, config):
     provider = getattr(config.llm, "provider", "mock")
     if provider == "mock":
         _check(checks, "llm_mode", "warn",
@@ -95,20 +91,25 @@ def run_preflight(adapter, store, config) -> dict:
         _check(checks, "llm_mode", "ok",
                f"Real model provider '{provider}' "
                f"({getattr(config.llm, 'model', '')}).")
+    return provider
 
-    connected = False
+
+def _check_connection(checks, adapter, name, dialect):
     try:
         adapter.execute_readonly("SELECT 1 AS oa_ok", 1, 10)
-        connected = True
         _check(checks, "connection", "ok",
                f"Connected to {name} (dialect: {dialect}); "
                "SELECT 1 succeeded.")
+        return True
     except Exception as exc:
         err = classify_connection_error(exc, name)
         _check(checks, "connection", "fail",
                f"{err['message']} [{err['category']}] {err['detail']}",
                err["fix"])
+        return False
 
+
+def _check_schema_discovery(checks, adapter, name, connected):
     live = None
     if connected:
         try:
@@ -130,7 +131,10 @@ def run_preflight(adapter, store, config) -> dict:
             _check(checks, "schema_discovery", "fail",
                    f"Catalog fetch failed: {err['message']} "
                    f"{err['detail']}", err["fix"])
+    return live
 
+
+def _check_stored_metadata(checks, store, live):
     stored = None
     try:
         stored = store.load_catalog()
@@ -161,58 +165,72 @@ def run_preflight(adapter, store, config) -> dict:
             else:
                 _check(checks, "metadata_freshness", "ok",
                        "Stored tables match the live database.")
+    return stored
 
+
+def _check_profiling_and_keys(checks, catalog, name):
+    tables = catalog.tables
+    profiled = [t for t in tables
+                if t.row_count is not None and any(
+                    c.distinct_count is not None for c in t.columns)]
+    _check(checks, "profiling",
+           "ok" if len(profiled) == len(tables) else "warn",
+           f"{len(profiled)}/{len(tables)} tables profiled "
+           "(row counts, distinct values for value grounding).",
+           "" if len(profiled) == len(tables)
+           else "Run Profiling; unprofiled columns cannot be "
+                "value-grounded, so literal filters may miss "
+                "(case/spelling) and return empty results.")
+    with_keys = [t for t in tables if t.time_key or t.clustering_key]
+    if name == "ocient":
+        _check(checks, "timekey_clustering",
+               "ok" if with_keys else "warn",
+               f"{len(with_keys)}/{len(tables)} tables have a "
+               "TimeKey/Clustering Key recorded."
+               + ("" if with_keys else
+                  " sys catalog may be unavailable to this user, "
+                  "or tables have no keys: huge-table key-filter "
+                  "guards and cost warnings will be weaker."),
+               "" if with_keys else
+               "Grant sys-catalog read access if keys exist; "
+               "otherwise rely on row/timeout caps.")
+
+
+def _check_huge_tables_and_joins(checks, catalog, config):
+    tables = catalog.tables
+    huge = [t for t in tables if (t.row_count or 0) >= int(
+        config.guard_flag("huge_table_rows", 10_000_000))]
+    if huge:
+        _check(checks, "huge_tables", "warn",
+               f"{len(huge)} huge table(s) "
+               f"{[t.name for t in huge[:5]]}: SELECT * blocked, "
+               "key filter required, profiling sampled — "
+               "distinct counts are labelled estimates.",
+               "Ask with a date/key range; never expect exact "
+               "distinct counts from sampled profiles.")
+    no_pk = [t.name for t in tables
+             if not any(c.is_primary_key for c in t.columns)]
+    declared = sum(1 for j in catalog.joins
+                   if getattr(j, "source", "") == "declared")
+    _check(checks, "joins",
+           "ok" if catalog.joins else "warn",
+           f"{len(catalog.joins)} joins known ({declared} declared, "
+           f"{len(catalog.joins) - declared} inferred); "
+           f"{len(no_pk)} table(s) without a primary key "
+           f"{no_pk[:5]} — fan-out double-counting risk on joins.",
+           "" if catalog.joins else
+           "No joins detected: cross-table questions may clarify "
+           "or guess. Declare FKs or approve inferred joins.")
+
+
+def _check_catalog_quality(checks, stored, live, name, config):
     catalog = stored if (stored and stored.tables) else live
     if catalog and catalog.tables:
-        tables = catalog.tables
-        profiled = [t for t in tables
-                    if t.row_count is not None and any(
-                        c.distinct_count is not None for c in t.columns)]
-        _check(checks, "profiling",
-               "ok" if len(profiled) == len(tables) else "warn",
-               f"{len(profiled)}/{len(tables)} tables profiled "
-               "(row counts, distinct values for value grounding).",
-               "" if len(profiled) == len(tables)
-               else "Run Profiling; unprofiled columns cannot be "
-                    "value-grounded, so literal filters may miss "
-                    "(case/spelling) and return empty results.")
-        with_keys = [t for t in tables if t.time_key or t.clustering_key]
-        if name == "ocient":
-            _check(checks, "timekey_clustering",
-                   "ok" if with_keys else "warn",
-                   f"{len(with_keys)}/{len(tables)} tables have a "
-                   "TimeKey/Clustering Key recorded."
-                   + ("" if with_keys else
-                      " sys catalog may be unavailable to this user, "
-                      "or tables have no keys: huge-table key-filter "
-                      "guards and cost warnings will be weaker."),
-                   "" if with_keys else
-                   "Grant sys-catalog read access if keys exist; "
-                   "otherwise rely on row/timeout caps.")
-        huge = [t for t in tables if (t.row_count or 0) >= int(
-            config.guard_flag("huge_table_rows", 10_000_000))]
-        if huge:
-            _check(checks, "huge_tables", "warn",
-                   f"{len(huge)} huge table(s) "
-                   f"{[t.name for t in huge[:5]]}: SELECT * blocked, "
-                   "key filter required, profiling sampled — "
-                   "distinct counts are labelled estimates.",
-                   "Ask with a date/key range; never expect exact "
-                   "distinct counts from sampled profiles.")
-        no_pk = [t.name for t in tables
-                 if not any(c.is_primary_key for c in t.columns)]
-        declared = sum(1 for j in catalog.joins
-                       if getattr(j, "source", "") == "declared")
-        _check(checks, "joins",
-               "ok" if catalog.joins else "warn",
-               f"{len(catalog.joins)} joins known ({declared} declared, "
-               f"{len(catalog.joins) - declared} inferred); "
-               f"{len(no_pk)} table(s) without a primary key "
-               f"{no_pk[:5]} — fan-out double-counting risk on joins.",
-               "" if catalog.joins else
-               "No joins detected: cross-table questions may clarify "
-               "or guess. Declare FKs or approve inferred joins.")
+        _check_profiling_and_keys(checks, catalog, name)
+        _check_huge_tables_and_joins(checks, catalog, config)
 
+
+def _check_glossary_metrics(checks, store, stored):
     glossary = store.load_glossary() if stored else []
     metrics = store.load_metrics() if stored else []
     _check(checks, "glossary_metrics",
@@ -220,6 +238,8 @@ def run_preflight(adapter, store, config) -> dict:
            f"{len(glossary)} glossary terms, {len(metrics)} metrics.",
            "" if glossary else "Run Glossary to build terms/metrics.")
 
+
+def _check_few_shot_examples(checks, store, config):
     examples = store.examples()
     by_source = Counter(e.get("source") or "?" for e in examples)
     by_table = store.examples_by_table()
@@ -233,38 +253,45 @@ def run_preflight(adapter, store, config) -> dict:
            f"examples per table; each question retrieves the top "
            f"{top_k} most relevant from the whole pool.",
            "" if examples else "Run All/Glossary to seed examples.")
+    return examples, by_source, by_table, per_table, top_k
 
+
+def _check_completed_query_history(checks, adapter, name, settings):
+    fetch = getattr(adapter, "fetch_query_history", None)
+    if fetch is None:
+        _check(checks, "completed_query_history", "warn",
+               f"{name} adapter has no completed-query history "
+               "source; few-shots come from seeds/feedback only.")
+    else:
+        try:
+            rows = fetch(limit=5,
+                         source=settings.get("source", "auto"))
+        except Exception as exc:
+            rows = []
+            _check(checks, "completed_query_history", "warn",
+                   "History fetch errored: "
+                   f"{redact(str(exc))[:200]}",
+                   "For Ocient, sys.completed_queries needs "
+                   "VIEW QUERIES or own-query visibility.")
+        else:
+            _check(checks, "completed_query_history",
+                   "ok" if rows else "warn",
+                   f"{len(rows)} recent completed quer"
+                   f"{'y' if len(rows) == 1 else 'ies'} readable. "
+                   + ("" if rows else
+                      "Empty: sys catalog unavailable, no "
+                      "privilege, or no history yet — mining will "
+                      "queue nothing."),
+                   "" if rows else
+                   "Grant VIEW QUERIES (Ocient) if you want "
+                   "history-mined few-shots.")
+
+
+def _check_history(checks, store, adapter, name, config, connected):
     pending = store.history_candidates("pending")
     settings = getattr(config, "history_mining", None) or {}
     if connected:
-        fetch = getattr(adapter, "fetch_query_history", None)
-        if fetch is None:
-            _check(checks, "completed_query_history", "warn",
-                   f"{name} adapter has no completed-query history "
-                   "source; few-shots come from seeds/feedback only.")
-        else:
-            try:
-                rows = fetch(limit=5,
-                             source=settings.get("source", "auto"))
-            except Exception as exc:
-                rows = []
-                _check(checks, "completed_query_history", "warn",
-                       "History fetch errored: "
-                       f"{redact(str(exc))[:200]}",
-                       "For Ocient, sys.completed_queries needs "
-                       "VIEW QUERIES or own-query visibility.")
-            else:
-                _check(checks, "completed_query_history",
-                       "ok" if rows else "warn",
-                       f"{len(rows)} recent completed quer"
-                       f"{'y' if len(rows) == 1 else 'ies'} readable. "
-                       + ("" if rows else
-                          "Empty: sys catalog unavailable, no "
-                          "privilege, or no history yet — mining will "
-                          "queue nothing."),
-                       "" if rows else
-                       "Grant VIEW QUERIES (Ocient) if you want "
-                       "history-mined few-shots.")
+        _check_completed_query_history(checks, adapter, name, settings)
     auto = bool(settings.get("auto_approve")) or bool(
         settings.get("auto_approve_threshold"))
     _check(checks, "history_approval",
@@ -278,7 +305,23 @@ def run_preflight(adapter, store, config) -> dict:
               "(history-queue / history-approve)."),
            "Review the queue; keep auto-approve off for a new DB."
            if auto or pending else "")
+    return pending
 
+
+def run_preflight(adapter, store, config) -> dict:
+    checks: list[dict] = []
+    name = getattr(adapter, "name", "unknown")
+    dialect = getattr(adapter, "dialect", "ansi")
+    provider = _check_llm_mode(checks, config)
+    connected = _check_connection(checks, adapter, name, dialect)
+    live = _check_schema_discovery(checks, adapter, name, connected)
+    stored = _check_stored_metadata(checks, store, live)
+    _check_catalog_quality(checks, stored, live, name, config)
+    _check_glossary_metrics(checks, store, stored)
+    examples, by_source, by_table, per_table, top_k = \
+        _check_few_shot_examples(checks, store, config)
+    pending = _check_history(checks, store, adapter, name, config,
+                             connected)
     summary = Counter(c["status"] for c in checks)
     ready = connected and bool(stored and stored.tables)
     return {

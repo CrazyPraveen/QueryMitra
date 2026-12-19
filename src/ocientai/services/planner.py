@@ -345,6 +345,86 @@ def followup_kind(question: str, tenant_id: str = "") -> str:
     return ""
 
 
+def _value_only_result(question, prev, prev_q, catalog, cfg, tenant_id,
+                       kind):
+    """Value-only follow-ups ("Show retail alone", "retail only",
+    "what about Mumbai", "and app?", bare "retail"): ground the
+    value in the previous dimension/entity before dimension-switch
+    or generic constraint handling can misread it. Ungrounded text
+    falls through untouched (None)."""
+    if kind not in ("explain", "again", "remove_filters", "breakdown",
+                    "top_n", "more", "chart"):
+        rewritten = _resolve_value_only(question, prev, prev_q, catalog,
+                                        cfg, tenant_id)
+        if rewritten:
+            return rewritten, True
+        if _value_only_blocked(question, catalog, cfg, tenant_id):
+            return question, False
+    return None
+
+
+def _followup_breakdown(low, prev_q, prev, catalog, cfg):
+    # "Break this down by a dimension" / "by city" / bare "details"
+    m = re.search(r"\bby\s+([a-z_ ]+)$", low)
+    dim = ""
+    if m:
+        cand = m.group(1).strip()
+        if cand not in (cfg.get("generic_dimension_words") or []):
+            dim = cand
+    if not dim:
+        dim = _generic_dimension(prev, catalog, cfg)
+    if dim:
+        return f"{prev_q} by {dim}", True
+    return f"{prev_q} by a dimension", True
+
+
+def _followup_top_n(low, prev_q):
+    m = re.search(r"(top|bottom|first|last)\s+(\d+)", low)
+    if m:
+        # first/last mean top/bottom of the previous ranking, not
+        # "first 3 rows of the table"
+        word = {"first": "top", "last": "bottom"}.get(
+            m.group(1), m.group(1))
+        if re.search(r"\b(top|bottom|first|last)\s+\d+\b", prev_q,
+                     flags=re.I):
+            # replace in place: "top 3 cities ..." -> "top 5 cities"
+            # (stripping would orphan the dimension noun)
+            return re.sub(r"\b(top|bottom|first|last)\s+\d+\b",
+                          f"{word} {m.group(2)}", prev_q, count=1,
+                          flags=re.I), True
+        return f"{prev_q} {word} {m.group(2)}", True
+    m = re.search(r"limit\s+(\d+)", low)
+    if m:
+        return f"{_strip_top(prev_q)} top {m.group(1)}", True
+    return None
+
+
+def _followup_more(prev_q, cfg):
+    m = re.search(r"\b(top|bottom|first|last)\s+(\d+)\b", prev_q,
+                  flags=re.I)
+    mult = int(cfg.get("more_multiplier", 2) or 2)
+    default = int(cfg.get("more_default_limit", 20) or 20)
+    if m:
+        n = int(m.group(2)) * mult
+        return (f"{_strip_top(prev_q)} {m.group(1).lower()} {n}",
+                True)
+    return f"{prev_q} top {default}", True
+
+
+def _followup_chart(low, prev_q, prev, catalog, cfg):
+    chart_type = next((t for t in ("pie", "bar", "line", "donut",
+                                   "doughnut", "area", "scatter")
+                       if re.search(rf"\b{t}\b", low)), "")
+    suffix = f"give as {chart_type} chart" if chart_type else \
+        "give as chart"
+    # a bare aggregate has nothing to plot: break it down first
+    if not re.search(r"\bby\s+\w+", prev_q.lower()):
+        dim = _generic_dimension(prev, catalog, cfg)
+        if dim:
+            return f"{prev_q} by {dim}. {suffix}", True
+    return f"{prev_q}. {suffix}", True
+
+
 def resolve_followup(question: str, history: list[dict], catalog=None,
                      tenant_id: str = "") -> tuple[str, bool]:
     """Rewrite a follow-up against the previous turn so it is a
@@ -359,19 +439,10 @@ def resolve_followup(question: str, history: list[dict], catalog=None,
         return question, False
     kind = followup_kind(question, tenant_id)
     cfg = _followup_cfg(tenant_id)
-    # Value-only follow-ups ("Show retail alone", "retail only",
-    # "what about Mumbai", "and app?", bare "retail"): ground the
-    # value in the previous dimension/entity before dimension-switch
-    # or generic constraint handling can misread it. Ungrounded text
-    # falls through untouched.
-    if kind not in ("explain", "again", "remove_filters", "breakdown",
-                    "top_n", "more", "chart"):
-        rewritten = _resolve_value_only(question, prev, prev_q, catalog,
-                                        cfg, tenant_id)
-        if rewritten:
-            return rewritten, True
-        if _value_only_blocked(question, catalog, cfg, tenant_id):
-            return question, False
+    value_only = _value_only_result(question, prev, prev_q, catalog, cfg,
+                                    tenant_id, kind)
+    if value_only is not None:
+        return value_only
     if not kind:
         # legacy starters with a catalog link still count
         if not FOLLOWUP.search(question):
@@ -387,63 +458,20 @@ def resolve_followup(question: str, history: list[dict], catalog=None,
     if kind == "remove_filters":
         return _strip_filters(prev_q), True
     if kind == "breakdown":
-        # "Break this down by a dimension" / "by city" / bare "details"
-        m = re.search(r"\bby\s+([a-z_ ]+)$", low)
-        dim = ""
-        if m:
-            cand = m.group(1).strip()
-            if cand not in (cfg.get("generic_dimension_words") or []):
-                dim = cand
-        if not dim:
-            dim = _generic_dimension(prev, catalog, cfg)
-        if dim:
-            return f"{prev_q} by {dim}", True
-        return f"{prev_q} by a dimension", True
+        return _followup_breakdown(low, prev_q, prev, catalog, cfg)
     if kind == "dimension":
         switch = re.match(r"(?:what about|how about|by|split by|group by)"
                           r"\s+(.+?)$", cleaned, flags=re.I)
         if switch:
             return f"{prev_q} by {switch.group(1)}", True
     if kind == "top_n":
-        m = re.search(r"(top|bottom|first|last)\s+(\d+)", low)
-        if m:
-            # first/last mean top/bottom of the previous ranking, not
-            # "first 3 rows of the table"
-            word = {"first": "top", "last": "bottom"}.get(
-                m.group(1), m.group(1))
-            if re.search(r"\b(top|bottom|first|last)\s+\d+\b", prev_q,
-                         flags=re.I):
-                # replace in place: "top 3 cities ..." -> "top 5 cities"
-                # (stripping would orphan the dimension noun)
-                return re.sub(r"\b(top|bottom|first|last)\s+\d+\b",
-                              f"{word} {m.group(2)}", prev_q, count=1,
-                              flags=re.I), True
-            return f"{prev_q} {word} {m.group(2)}", True
-        m = re.search(r"limit\s+(\d+)", low)
-        if m:
-            return f"{_strip_top(prev_q)} top {m.group(1)}", True
+        top_n = _followup_top_n(low, prev_q)
+        if top_n is not None:
+            return top_n
     if kind == "more":
-        m = re.search(r"\b(top|bottom|first|last)\s+(\d+)\b", prev_q,
-                      flags=re.I)
-        mult = int(cfg.get("more_multiplier", 2) or 2)
-        default = int(cfg.get("more_default_limit", 20) or 20)
-        if m:
-            n = int(m.group(2)) * mult
-            return (f"{_strip_top(prev_q)} {m.group(1).lower()} {n}",
-                    True)
-        return f"{prev_q} top {default}", True
+        return _followup_more(prev_q, cfg)
     if kind == "chart":
-        chart_type = next((t for t in ("pie", "bar", "line", "donut",
-                                       "doughnut", "area", "scatter")
-                           if re.search(rf"\b{t}\b", low)), "")
-        suffix = f"give as {chart_type} chart" if chart_type else \
-            "give as chart"
-        # a bare aggregate has nothing to plot: break it down first
-        if not re.search(r"\bby\s+\w+", prev_q.lower()):
-            dim = _generic_dimension(prev, catalog, cfg)
-            if dim:
-                return f"{prev_q} by {dim}. {suffix}", True
-        return f"{prev_q}. {suffix}", True
+        return _followup_chart(low, prev_q, prev, catalog, cfg)
     # constraint: only/exclude/without/same but/and/now/compare...
     cleaned = re.sub(r"^same\s+(but|for)\s+", "", cleaned, flags=re.I)
     return f"{prev_q} — follow-up: {cleaned}", True
