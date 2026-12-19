@@ -8,6 +8,9 @@ import statistics
 from collections import Counter
 from datetime import datetime, timezone
 
+from ocientai.core.logging_setup import get_logger
+log = get_logger("audit")
+
 # ------------------------------------------------------ output guardrail
 _NUMBER = re.compile(r"-?\d[\d,]*\.?\d*%?")
 
@@ -18,7 +21,7 @@ def _numbers_in(text: str) -> list[float]:
         try:
             out.append(float(token.replace(",", "").rstrip("%")))
         except ValueError:
-            pass
+            log.debug("skipping unparseable number token: %r", token)
     return out
 
 

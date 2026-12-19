@@ -22,6 +22,12 @@ class Column:
     cardinality_ratio: float | None = None
     histogram: list = field(default_factory=list)
     quality_score: float | None = None
+    # approximate sketch stats from profile sample values (services/sketches):
+    # HyperLogLog distinct estimate + t-digest-lite quantiles. Always
+    # labelled approx_* -- never a substitute for exact distinct_count.
+    approx_distinct_count: float | None = None
+    approx_quantiles: dict = field(default_factory=dict)  # {"p50":..,"p95":..}
+    approx_stats_meta: dict = field(default_factory=dict)  # method/sample_size
 
 
 @dataclass

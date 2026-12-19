@@ -43,15 +43,16 @@ class AppConfig:
     api_key: str = ""
     rate_limit_per_minute: int = 120
     audit_log: bool = True
-    finetune: dict = None  # raw [finetune] table; training script reads it
-    training_loop: dict = None  # raw [training_loop] table; retrain loop reads it
-    ai: dict = None  # raw [ai] table; enhancement layers read it
-    history_mining: dict = None  # raw [history_mining] table
-    scope: dict = None  # raw [scope] table; scope guard + question log
-    guards: dict = None  # raw [guards] table; huge-table protections
-    future: dict = None  # raw [future] table; FUTURE.md layers (v1.2)
-    performance: dict = None  # raw [performance] table (v1.4)
-    automation: dict = None  # raw [automation] table (v1.4)
+    finetune: dict | None = None  # raw [finetune] table; training script reads it
+    training_loop: dict | None = None  # raw [training_loop] table; retrain loop reads it
+    ai: dict | None = None  # raw [ai] table; enhancement layers read it
+    history_mining: dict | None = None  # raw [history_mining] table
+    scope: dict | None = None  # raw [scope] table; scope guard + question log
+    guards: dict | None = None  # raw [guards] table; huge-table protections
+    future: dict | None = None  # raw [future] table; FUTURE.md layers (v1.2)
+    performance: dict | None = None  # raw [performance] table (v1.4)
+    automation: dict | None = None  # raw [automation] table (v1.4)
+    scale: dict | None = None  # raw [scale] table (v1.5)
 
     def scope_flag(self, name: str, default=True):
         return (self.scope or {}).get(name, default)
@@ -70,6 +71,9 @@ class AppConfig:
 
     def automation_flag(self, name: str, default=True):
         return (self.automation or {}).get(name, default)
+
+    def scale_flag(self, name: str, default=True):
+        return (self.scale or {}).get(name, default)
 
 
 def load_config(path: str | Path = "config/app.toml") -> AppConfig:
@@ -122,4 +126,5 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         future=dict(raw.get("future", {})),
         performance=dict(raw.get("performance", {})),
         automation=dict(raw.get("automation", {})),
+        scale=dict(raw.get("scale", {})),
     )
