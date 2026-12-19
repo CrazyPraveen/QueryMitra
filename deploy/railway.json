@@ -1,0 +1,1 @@
+{"$schema":"https://railway.com/railway.schema.json","build":{"builder":"DOCKERFILE","dockerfilePath":"Dockerfile"},"deploy":{"healthcheckPath":"/api/health","healthcheckTimeout":120,"restartPolicyType":"ON_FAILURE","startCommand":"ocientai init-sample --db data/sample.db; ocientai run-all --db data/sample.db; ocientai serve --db data/sample.db --host 0.0.0.0 --port $PORT"}}

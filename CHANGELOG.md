@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.5.1 — free online deployment
+- deploy/huggingface/: Docker Space (Ollama + qwen2.5-coder:3b inside,
+  model pulled at build, sample DB + Run All on first boot, port 7860,
+  optional OA_API_KEY secret) with Space README frontmatter.
+- deploy/render.yaml, deploy/railway.json, deploy/Procfile (app-only;
+  free RAM cannot host the model — mock/external OA_LLM_*), root
+  Dockerfile honours $PORT and bootstraps sample data.
+- deploy/cloudflare-tunnel.md: laptop + tunnel for real-DB mode.
+- Pages UI accepts ?backend=<url> (+?key=) saved to localStorage, demo
+  fallback preserved; API sends CORS headers (OA_CORS_ORIGINS) with
+  preflight support. DEPLOY.md rewritten click-by-click with honest
+  free-tier limits (sleep/wake, ephemeral storage, CPU latency).
+
 ## v1.5.0 — code health + scale-out options (behaviour unchanged)
 - Structure: chat.ask 307->12 lines (pipeline stages over a context
   dataclass), synthdata.generate_candidates 301->20 (per-family helpers,

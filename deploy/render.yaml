@@ -1,0 +1,23 @@
+# Render Blueprint — free web service.
+# Honest limit: Render's free tier (~512 MB RAM) cannot run the 3B model
+# locally, so this deploys the app in mock mode by default. For real AI
+# answers set OA_LLM_PROVIDER=openai_compatible + OA_LLM_BASE_URL +
+# OA_LLM_MODEL to a free model API, or use the Hugging Face Space
+# (deploy/huggingface/) which runs the model itself.
+# Usage: Render dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: ocientai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: OA_LLM_PROVIDER
+        value: mock
+      - key: OA_API_KEY
+        sync: false        # set in dashboard; empty = public demo
+      - key: OA_LLM_BASE_URL
+        sync: false        # optional external model API
+      - key: OA_LLM_MODEL
+        sync: false

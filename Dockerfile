@@ -5,4 +5,8 @@ COPY src ./src
 COPY config ./config
 RUN pip install --no-cache-dir . && mkdir -p data
 EXPOSE 8765
-CMD ["ocientai", "serve", "--db", "data/sample.db", "--port", "8765", "--host", "0.0.0.0"]
+# $PORT honoured for Render/Railway/Heroku-style hosts; sample DB +
+# Run All on boot so the chatbot answers immediately. Model is external
+# here (OA_LLM_* env) or mock — see deploy/huggingface/ for the
+# all-in-one free Space with Ollama inside.
+CMD ["sh", "-c", "[ -f data/sample.db ] || ocientai init-sample --db data/sample.db; [ -f data/.bootstrapped ] || { ocientai run-all --db data/sample.db; touch data/.bootstrapped; }; exec ocientai serve --db data/sample.db --host 0.0.0.0 --port ${PORT:-8765}"]

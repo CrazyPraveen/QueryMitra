@@ -1,23 +1,68 @@
-# Deploying OcientAI
+# Deploying OcientAI — free, online, with the small model
 
-## 1. GitHub Pages — static demo (free, 1 click)
-The `docs/` folder is a self-contained demo UI with sample data (no backend).
-Repo → Settings → Pages → Source: "Deploy from a branch" → Branch: `main`, folder: `/docs` → Save.
-Live on GitHub Pages (URL updates after the repo is renamed to OcientAI in Settings).
+The LLM is **not in Git** (weights are ~2 GB). Git holds code, config,
+training data and the demo page. Pick a row:
 
-GitHub Pages only serves static files — it cannot run the Python backend or an LLM.
-Use it as the public demo/showcase link.
+| Option | Cost | Real model? | Best for |
+|---|---|---|---|
+| **Hugging Face Space** (`deploy/huggingface/`) | ₹0 | ✅ 3B inside | public demo link |
+| GitHub Pages UI + `?backend=` | ₹0 | via backend | pretty front door |
+| Laptop + Cloudflare Tunnel (`deploy/cloudflare-tunnel.md`) | ₹0 | ✅ local | real DB work |
+| Render (`deploy/render.yaml`) | ₹0 tier | ❌ mock/external API | app-only hosting |
+| Railway (`deploy/railway.json`) | trial credits | ❌ mock/external API | quick trial |
 
-## 2. Full app — anywhere with Python or Docker
-```bash
-make serve                 # http://localhost:8765 (stdlib only, no installs)
-docker build -t ocientai . && docker run -p 8765:8765 ocientai
+## 1. Hugging Face Space — click by click (recommended)
+1. Create a free account at https://huggingface.co/join and verify email.
+2. Go to https://huggingface.co/new-space → Space name: `OcientAI` →
+   License: Apache 2.0 → **SDK: Docker** → Hardware: **CPU basic (free)**
+   → Visibility: Public → **Create Space**.
+3. Get the code in (either way):
+   - **Upload:** Space → **Files** tab → **Add file → Upload files** →
+     upload the whole repo contents, then move
+     `deploy/huggingface/Dockerfile`, `deploy/huggingface/README.md`
+     and `deploy/huggingface/entrypoint.sh` to the Space root
+     (replacing the root `Dockerfile`/`README.md`).
+   - **Git:** `git clone https://huggingface.co/spaces/<you>/OcientAI`,
+     copy this repo in, copy the three files above to the root,
+     commit and push (HF access token as password:
+     Settings → Access Tokens → New token, role *write*).
+4. Optional secret: Space → **Settings → Variables and secrets →
+   New secret** → name `OA_API_KEY`, any long value. Unset = public demo.
+5. Wait for the build (first build pulls the ~2 GB model — several
+   minutes). App URL: `https://<you>-ocientai.hf.space`
+   (Space page: `https://huggingface.co/spaces/<you>/OcientAI`).
+6. Ask "How many customers?" — sample DB + Run All ran on boot.
+
+**Honest free limits:** CPU-only (answers take seconds-to-a-minute);
+the Space **sleeps after inactivity**, first visit after sleep waits for
+wake + model reload; storage is **ephemeral** (sample data recreated on
+restart — never put real data/credentials here); free Spaces are public.
+For private/real-DB use, laptop + tunnel (section 3).
+
+## 2. GitHub Pages UI pointing at your backend
 ```
-Free/cheap hosts that run the Dockerfile: Hugging Face Spaces (Docker SDK),
-Render, Railway, Fly.io, or any small VPS. Set `OA_API_KEY` for auth and point
-`OA_LLM_BASE_URL` at your model server.
+https://crazypraveen.github.io/QueryMitra/?backend=https://<you>-ocientai.hf.space
+```
+Saved in localStorage; `?backend=` (empty) clears it and restores the
+built-in demo engine. Set `OA_API_KEY`? Add `&key=<key>` once.
+Backend sends CORS headers (`OA_CORS_ORIGINS`, default `*`; tighten to
+your Pages origin in production). Pages alone cannot run Python/model.
 
-## 3. Small models — yes, it works
+## 3. Laptop + Cloudflare Tunnel (real database)
+See `deploy/cloudflare-tunnel.md`: Ollama + `make serve` locally,
+`cloudflared tunnel --url http://localhost:8765` for a free public URL.
+Set `OA_API_KEY` before sharing. This is the mode for live Ocient work.
+
+## 4. Render / Railway (app only)
+- Render: **New → Blueprint** → pick this repo (`deploy/render.yaml`).
+  Free RAM (~512 MB) cannot host the 3B model → starts in `mock` mode;
+  set `OA_LLM_PROVIDER`/`OA_LLM_BASE_URL`/`OA_LLM_MODEL` to a free
+  OpenAI-compatible model API for real answers. Sleeps when idle.
+- Railway: **New Project → Deploy from GitHub repo**
+  (`deploy/railway.json`). No permanent free tier — trial credits only.
+
+
+## 5. Small models — yes, it works
 Model choice is config-only (`config/app.toml` or env `OA_LLM_MODEL`):
 
 | Model | Size (Q4) | Runs on | Quality for SQL |

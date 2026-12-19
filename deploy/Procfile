@@ -1,0 +1,5 @@
+# Heroku-style / Railway fallback. NOTE: Railway has no permanent free
+# tier (trial credits only) — prefer Hugging Face Spaces for ₹0.
+# Model: set OA_LLM_PROVIDER=mock, or point OA_LLM_* at an external
+# OpenAI-compatible endpoint; small instances cannot host the 3B model.
+web: ocientai init-sample --db data/sample.db; ocientai run-all --db data/sample.db; ocientai serve --db data/sample.db --host 0.0.0.0 --port $PORT
