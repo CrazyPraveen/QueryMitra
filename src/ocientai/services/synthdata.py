@@ -16,6 +16,7 @@ import random
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -23,7 +24,10 @@ from ocientai.adapters.llm_common import SYSTEM_PROMPT
 from ocientai.domain.catalog import Catalog, Column, GlossaryTerm, Join, Table
 from ocientai.services import retrieval
 from ocientai.services.guardrails import validate_sql
+from ocientai.core.logging_setup import get_logger
 from ocientai.services.pipeline import generate_glossary
+
+log = get_logger('synthdata')
 
 # Ocient teaching annotations for the sample schema: order_ts/event_ts act as
 # the TimeKey, customer_id as the Clustering Key (see MODEL_PLAN.md).
@@ -96,25 +100,42 @@ def _q(text: str) -> str:
     return text[0].upper() + text[1:] + ("?" if not text.endswith("?") else "")
 
 
-def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
-    """All template families, parameterised by profiled values."""
-    cities = _values(catalog, "customers", "city")
-    segments = _values(catalog, "customers", "segment")
-    statuses = _values(catalog, "orders", "status")
-    channels = _values(catalog, "orders", "channel")
-    categories = _values(catalog, "products", "category")
-    event_types = _values(catalog, "events", "event_type")
-    devices = _values(catalog, "events", "device")
-    ex: list[Example] = []
+@dataclass(frozen=True)
+class _ProfileValues:
+    """Profiled distinct values the template families parameterise over."""
+    cities: list
+    segments: list
+    statuses: list
+    channels: list
+    categories: list
+    event_types: list
+    devices: list
 
-    def add(question, sql, family, difficulty="easy", tags=(), chart=None,
-            intent=None, explanation=""):
+
+# (question, sql, family, difficulty, tags, chart, intent, explanation) -> None
+_AddFn = Callable[..., None]
+
+
+def _make_add(ex: list[Example]) -> _AddFn:
+    def add(question: str, sql: str | None, family: str,
+            difficulty: str = "easy", tags: Iterable[str] = (),
+            chart: dict | None = None, intent: str | None = None,
+            explanation: str = "") -> None:
         # Intent wrappers are applied later; default from shape.
         ex.append(Example(question=question, intent=intent or "answer", sql=sql,
                           explanation=explanation or f"Answers: {question}",
                           family=family, difficulty=difficulty,
                           chart=chart, tags=list(tags)))
+    return add
 
+
+def _candidates_counts(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
+    cities = vals.cities
+    segments = vals.segments
+    statuses = vals.statuses
+    channels = vals.channels
+    categories = vals.categories
+    event_types = vals.event_types
     # --- counts & filters (answer) ---
     for city in cities:
         add(f"how many customers are in {city}",
@@ -145,6 +166,10 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
             f"SELECT COUNT(*) AS events FROM events WHERE event_type = '{ev}'",
             "count_filter", tags=["filter", "value_grounding"])
 
+
+def _candidates_aggregates(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
+    statuses = vals.statuses
+    cities = vals.cities
     # --- aggregates (answer / table / chart shapes) ---
     groupings = [
         ("customers by city", "SELECT city, COUNT(*) AS customers FROM customers "
@@ -198,6 +223,11 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
         "SELECT COUNT(DISTINCT customer_id) AS customers FROM orders",
         "distinct_count", "medium", ["distinct"])
 
+
+def _candidates_joins(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
+    cities = vals.cities
+    categories = vals.categories
+    segments = vals.segments
     # --- joins (2 and 3 tables) ---
     join_groupings = [
         ("revenue by city", "SELECT c.city, ROUND(SUM(o.total_amount), 2) AS revenue "
@@ -262,6 +292,9 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
             f"WHERE c.segment = '{seg}' GROUP BY p.category ORDER BY units DESC",
             "join4_group_by", "hard", ["join3", "aggregate", "filter"])
 
+
+def _candidates_time(add: _AddFn, vals: _ProfileValues, ex: list[Example], rng: random.Random) -> None:
+    event_types = vals.event_types
     # --- time / TimeKey-aware (Ocient-style) ---
     for month in range(1, 13):
         add(f"how many orders were placed in 2026-{month:02d}",
@@ -314,6 +347,12 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
             "AND event_ts < '2027-01-01' GROUP BY device ORDER BY events DESC",
             "timekey_group_by", "medium", ["ocient_timekey", "group_by", "filter"])
 
+
+def _candidates_harder(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
+    statuses = vals.statuses
+    channels = vals.channels
+    cities = vals.cities
+    segments = vals.segments
     # --- harder SQL shapes ---
     add("customers who have never placed an order",
         "SELECT c.customer_id, c.customer_name, c.city FROM customers c "
@@ -365,6 +404,8 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
     add("list the product categories", "SELECT DISTINCT category FROM products ORDER BY category",
         "distinct_list", tags=["distinct"])
 
+
+def _candidates_hard_negatives(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
     # --- hard negatives: ambiguous / unanswerable -> clarify, never guess ---
     for question, why in [
         ("show me the best customers", "Best by revenue, orders, or recency?"),
@@ -380,6 +421,9 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
                           explanation=why, family="hard_negative_clarify",
                           difficulty="hard", tags=["hard_negative", "clarify"],
                           assumptions=[why]))
+
+
+def _candidates_paraphrases(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
     # --- paraphrase variants (glossary synonyms teach wording robustness) ---
     swaps = [("revenue", "sales"), ("customers", "clients"), ("orders", "purchases"),
              ("how many", "count of"), ("total", "overall")]
@@ -396,6 +440,27 @@ def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
                     assumptions=cand.assumptions, tags=cand.tags + ["paraphrase"]))
                 break
     ex.extend(variants)
+
+
+def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
+    """All template families, parameterised by profiled values."""
+    vals = _ProfileValues(
+        cities=_values(catalog, "customers", "city"),
+        segments=_values(catalog, "customers", "segment"),
+        statuses=_values(catalog, "orders", "status"),
+        channels=_values(catalog, "orders", "channel"),
+        categories=_values(catalog, "products", "category"),
+        event_types=_values(catalog, "events", "event_type"),
+        devices=_values(catalog, "events", "device"))
+    ex: list[Example] = []
+    add = _make_add(ex)
+    _candidates_counts(add, vals, ex)
+    _candidates_aggregates(add, vals, ex)
+    _candidates_joins(add, vals, ex)
+    _candidates_time(add, vals, ex, rng)
+    _candidates_harder(add, vals, ex)
+    _candidates_hard_negatives(add, vals, ex)
+    _candidates_paraphrases(add, vals, ex)
     return ex
 
 
@@ -459,13 +524,15 @@ def execution_filter(examples: list[Example], db_path: str,
             continue
         try:
             sql = validate_sql(ex.sql or "")
-        except ValueError:
+        except ValueError as exc:
+            log.debug("guardrail rejected %r: %s", ex.sql, exc)
             reasons["guardrail_reject"] += 1
             continue
         _arm_deadline()
         try:
             rows = conn.execute(sql).fetchmany(max_rows + 1)
-        except sqlite3.Error:
+        except sqlite3.Error as exc:
+            log.debug("execution failed %r: %s", sql, exc)
             reasons["execution_error"] += 1
             continue
         if not rows:

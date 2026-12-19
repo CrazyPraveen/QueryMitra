@@ -9,6 +9,9 @@ glossary, then schema lines (least-relevant last lines first).
 import math
 import re
 
+from ocientai.core.logging_setup import get_logger
+log = get_logger("tokens")
+
 DEFAULT_BUDGETS = {  # fraction of usable input window per section
     "system": 0.10, "schema": 0.45, "glossary": 0.10, "metrics": 0.05,
     "examples": 0.20, "history": 0.05, "question": 0.05,
@@ -39,8 +42,8 @@ class Tokenizer:
         if self._enc is not None:
             try:
                 return len(self._enc.encode(text))
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("tokenizer encode failed, using approximation: %s", exc)
         # word-aware approximation: ~4 chars/token, punctuation counts extra
         words = len(re.findall(r"\S+", text))
         return max(1, math.ceil(max(len(text) / 4, words * 1.3)))
