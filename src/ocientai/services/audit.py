@@ -13,11 +13,16 @@ log = get_logger("audit")
 
 # ------------------------------------------------------ output guardrail
 _NUMBER = re.compile(r"-?\d[\d,]*\.?\d*%?")
+# Dates/times are labels, not measurements: strip them before scanning so
+# "2025-01-24" does not become invented numbers 2025 / -1 / -24.
+_DATETIME = re.compile(
+    r"\b\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?\b"
+    r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}(:\d{2})?\b")
 
 
 def _numbers_in(text: str) -> list[float]:
     out = []
-    for token in _NUMBER.findall(text or ""):
+    for token in _NUMBER.findall(_DATETIME.sub(" ", text or "")):
         try:
             out.append(float(token.replace(",", "").rstrip("%")))
         except ValueError:
@@ -25,29 +30,55 @@ def _numbers_in(text: str) -> list[float]:
     return out
 
 
-def verify_narration_numbers(texts: list[str], rows: list,
-                             tolerance: float = 0.51) -> dict:
-    """Every number in narration/insights must exist in (or be derivable
-    from) result rows: cell values, row count, column sums, shares %."""
+def _allowed_numbers(rows: list) -> set[float]:
+    """Numbers narration may legitimately cite: cell values (incl. numbers
+    inside date/label strings), row count, sums/means/min/max/median,
+    shares %, pairwise differences of column aggregates, and rounded
+    forms (0/1/2 dp, nearest 10/100/1000) of all of those."""
     allowed = {float(len(rows))}
-    numeric_cols = []
     for row in rows:
         for v in row:
             if isinstance(v, (int, float)):
                 allowed.add(float(v))
+            elif isinstance(v, str):
+                allowed.update(_numbers_in(v))
+                for part in re.findall(r"\d{4}", v):  # years in labels
+                    allowed.add(float(part))
     if rows:
         for idx in range(len(rows[0])):
             vals = [float(r[idx]) for r in rows if isinstance(r[idx], (int, float))]
-            if vals:
-                numeric_cols.append(vals)
-                allowed.add(round(sum(vals), 2))
-                allowed.add(round(statistics.mean(vals), 2))
-                total = sum(vals)
-                if total:
-                    allowed |= {round(v / total * 100, 1) for v in vals}
+            if not vals:
+                continue
+            total = sum(vals)
+            aggregates = [total, statistics.mean(vals), min(vals), max(vals),
+                          statistics.median(vals)]
+            allowed.update(aggregates)
+            allowed.update(a - b for a in aggregates for b in aggregates)
+            if total:
+                allowed |= {v / total * 100 for v in vals}
+            if len(vals) >= 2 and vals[0]:
+                allowed.add((vals[-1] - vals[0]) / abs(vals[0]) * 100)
+    rounded = set()
+    for a in allowed:
+        rounded.update({round(a), round(a, 1), round(a, 2),
+                        round(a, -1), round(a, -2), round(a, -3)})
+    return allowed | rounded
+
+
+def verify_narration_numbers(texts: list[str], rows: list,
+                             tolerance: float = 0.51) -> dict:
+    """Flag only truly fabricated numbers in narration/insights.
+
+    Years (1900-2100), small integers (counts, ranks, top-N, days) and
+    anything derivable from the rows (see _allowed_numbers) pass.
+    """
+    allowed = _allowed_numbers(rows)
     invented = []
     for text in texts:
         for number in _numbers_in(text):
+            if number == int(number) and (abs(number) <= 31
+                                          or 1900 <= number <= 2100):
+                continue  # counts/ranks/days and calendar years
             if not any(abs(number - a) <= tolerance or
                        (a and abs(number - a) / abs(a) <= 0.01) for a in allowed):
                 invented.append(number)

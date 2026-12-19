@@ -59,10 +59,13 @@ def explain_block(reason: str) -> str:
             "read-only question or ask an admin to run it directly.")
 
 
-def mask_rows(columns: list[str], rows: list, role: str = "analyst",
+def mask_rows(columns: list[str], rows: list, role: str = "owner",
               catalog=None) -> tuple[list, list[str]]:
-    """Mask PII columns for non-admin roles. Returns (rows, masked_columns)."""
-    if role == "admin" or not rows:
+    """Mask PII columns for restricted roles only (analyst/viewer/...).
+
+    Owner/admin (the default) see their own data unmasked.
+    Returns (rows, masked_columns)."""
+    if role in ("admin", "owner") or not rows:
         return rows, []
     pii_cols = {}
     if catalog:

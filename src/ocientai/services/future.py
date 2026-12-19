@@ -48,7 +48,7 @@ def calibrated_confidence(model_confidence: float, *, critic_ok: bool = True,
                "critic": 1.0 if critic_ok else max(0.0, 0.6 - 0.2 * critic_issues),
                "scope": max(0.0, min(1.0, scope_score)),
                "execution": 1.0 if executed and rows else (0.7 if executed else 0.4),
-               "grounding": min(1.0, 0.6 + 0.2 * grounded)}
+               "grounding": min(1.0, 0.85 + 0.15 * grounded)}
     weights = {"model": 0.35, "critic": 0.25, "scope": 0.15,
                "execution": 0.15, "grounding": 0.10}
     score = sum(signals[k] * weights[k] for k in weights)

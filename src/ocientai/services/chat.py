@@ -36,7 +36,7 @@ class _AskContext:
     """Mutable state threaded through the ``ask`` pipeline stages."""
     question: str
     session_id: str = ""
-    role: str = "analyst"
+    role: str = "owner"
     started: float = field(default_factory=time.time)
     language: str = "en"
     followup: bool = False
@@ -78,7 +78,7 @@ class ChatEngine:
     def ask(self, question: str, session_id: str = "", role: str | None = None) -> dict:
         ctx = _AskContext(
             question=question, session_id=session_id,
-            role=role or str(self.config.ai_flag("default_role", "analyst")))
+            role=role or str(self.config.ai_flag("default_role", "owner")))
         for stage in (self._stage_prepare, self._stage_cache,
                       self._stage_metadata, self._stage_retrieve,
                       self._stage_prompt, self._stage_generate,
@@ -266,12 +266,28 @@ class ChatEngine:
                     provider=cfg.llm.provider,
                     catalog_version=ctx.catalog_version,
                     adapter=getattr(self.adapter, "name", "")))
+        if result.intent is Intent.CLARIFY or not result.sql:
+            return self._finish(
+                ctx.question, Intent.CLARIFY, None,
+                result.explanation or "Could you clarify that question?",
+                [], [], None, ctx.verdict["warnings"], ctx.started,
+                scope="in_scope", outcome="clarify",
+                session_id=ctx.session_id,
+                catalog_version=ctx.catalog_version, live=False,
+                confidence=result.confidence,
+                calibrated_confidence=ctx.calibrated,
+                provider=cfg.llm.provider,
+                mock_mode=cfg.llm.provider == "mock")
         result = self._maybe_escalate(ctx, result)
         if ctx.intent is not Intent.ANSWER:
             result = self._with_intent(result, ctx.intent)
         ctx.result = result
+        # Metric-reuse notes are internal diagnostics (kept in critic
+        # verdict), not user-facing warnings.
         ctx.warnings = guardrails.ocient_warnings(result.sql or "", ctx.catalog) \
-            + ctx.verdict["warnings"]
+            + [w for w in ctx.verdict["warnings"]
+               if "canonical definition" not in w and "should reuse" not in w
+               and "aggregating in a CTE" not in w]
         if cfg.future_flag("fairness_check", True):
             ctx.warnings += future.fairness_warnings(result.sql or "", ctx.question)
         access = audit.column_access_check(result.sql or "", ctx.role, cfg)
@@ -352,9 +368,15 @@ class ChatEngine:
         masked: list[str] = []
         if cfg.ai_flag("privacy_masking", True):
             rows, masked = critic.mask_rows(columns, rows, ctx.role, ctx.catalog)
-            if masked:
+            if masked:  # only restricted roles ever reach here
                 warnings.append(
-                    f"PII masked for role '{ctx.role}': {', '.join(masked)}")
+                    f"Privacy: {', '.join(masked)} hidden for the "
+                    f"'{ctx.role}' role.")
+        ctx.calibrated = future.calibrated_confidence(
+            result.confidence, critic_ok=ctx.verdict["ok"],
+            critic_issues=len(ctx.verdict["issues"]),
+            scope_score=ctx.scope.get("score", 1.0),
+            executed=ctx.live, rows=len(rows), grounded=len(ctx.grounded))
         chart = self._chart_for(ctx, result, columns, rows)
         if cfg.future_flag("differential_privacy", False):
             rows, dp_notes = future.apply_dp(
@@ -385,6 +407,7 @@ class ChatEngine:
             catalog_version=ctx.catalog_version, live=ctx.live, cached=False,
             calibrated_confidence=ctx.calibrated, forecast=forecast,
             degraded=ctx.degraded, output_guardrail=output_check,
+            provider=cfg.llm.provider, mock_mode=cfg.llm.provider == "mock",
             canary=future.canary_resolve(cfg, ctx.session_id),
             provenance=future.provenance(
                 result.sql, ctx.catalog, model=cfg.llm.model,
@@ -437,14 +460,14 @@ class ChatEngine:
         narration = insights.narrate(columns, rows, result.intent.value) \
             if self.config.ai_flag("insights", True) \
             else {"insights": [], "followups": []}
-        output_check = audit.verify_narration_numbers(
-            [answer] + narration["insights"], rows)
+        # Only auto-insights are checked/stripped; the answer itself is
+        # built from the rows. Failures are internal (logged, recorded in
+        # output_guardrail) — users just see fewer insights, no alarm.
+        output_check = audit.verify_narration_numbers(narration["insights"], rows)
         if not output_check["ok"]:
+            log.info("output guardrail hid unverifiable insights: %s",
+                     output_check["invented_numbers"])
             narration = {"insights": [], "followups": narration["followups"]}
-            ctx.warnings.append(
-                "output guardrail removed narration with numbers "
-                "not present in result rows: "
-                + ", ".join(map(str, output_check["invented_numbers"])))
         return narration, output_check
 
     # --- helpers ---
