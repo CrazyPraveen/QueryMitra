@@ -1,0 +1,540 @@
+{"category": "total", "question": "Total distinct values in customer order table and list out few", "gold_sql": "SELECT 'customers' AS table_name,'city' AS column_name,(SELECT COUNT(DISTINCT city) FROM customers) AS distinct_count,CAST(v AS TEXT) AS sample_value FROM (SELECT DISTINCT city AS v FROM customers WHERE city IS NOT NULL ORDER BY city LIMIT 5) UNION ALL SELECT 'customers','segment',(SELECT COUNT(DISTINCT segment) FROM customers),CAST(v AS TEXT) FROM (SELECT DISTINCT segment AS v FROM customers WHERE segment IS NOT NULL ORDER BY segment LIMIT 5) UNION ALL SELECT 'orders','channel',(SELECT COUNT(DISTINCT channel) FROM orders),CAST(v AS TEXT) FROM (SELECT DISTINCT channel AS v FROM orders WHERE channel IS NOT NULL ORDER BY channel LIMIT 5) UNION ALL SELECT 'orders','status',(SELECT COUNT(DISTINCT status) FROM orders),CAST(v AS TEXT) FROM (SELECT DISTINCT status AS v FROM orders WHERE status IS NOT NULL ORDER BY status LIMIT 5)", "expect": "rows"}
+{"category": "total", "question": "total orders", "gold_sql": "SELECT COUNT(*) FROM orders", "expect": "rows"}
+{"category": "total", "question": "total revenue", "gold_sql": "SELECT SUM(total_amount) FROM orders", "expect": "rows"}
+{"category": "total", "question": "total amount", "gold_sql": "SELECT SUM(total_amount) FROM orders", "expect": "rows"}
+{"category": "total", "question": "total customers", "gold_sql": "SELECT COUNT(*) FROM customers", "expect": "rows"}
+{"category": "total", "question": "total distinct cities in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "total", "question": "total sales by channel", "gold_sql": "SELECT channel,SUM(total_amount) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "total", "question": "total quantity sold", "gold_sql": "SELECT SUM(quantity) FROM order_items", "expect": "rows"}
+{"category": "total", "question": "grand total of order amount", "gold_sql": "SELECT SUM(total_amount) FROM orders", "expect": "rows"}
+{"category": "total", "question": "total number of distinct statuses in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "average", "question": "average order value", "gold_sql": "SELECT AVG(total_amount) FROM orders", "expect": "rows"}
+{"category": "average", "question": "average revenue per order", "gold_sql": "SELECT AVG(total_amount) FROM orders", "expect": "rows"}
+{"category": "average", "question": "typical order amount", "gold_sql": "SELECT AVG(total_amount) FROM orders", "expect": "rows"}
+{"category": "average", "question": "mean unit price of products", "gold_sql": "SELECT AVG(unit_price) FROM products", "expect": "rows"}
+{"category": "average", "question": "average quantity per order item", "gold_sql": "SELECT AVG(quantity) FROM order_items", "expect": "rows"}
+{"category": "average", "question": "average orders per customer", "gold_sql": "SELECT CAST(COUNT(*) AS REAL)/COUNT(DISTINCT customer_id) FROM orders", "expect": "rows"}
+{"category": "average", "question": "median order amount", "gold_sql": "SELECT total_amount FROM orders ORDER BY total_amount LIMIT 1 OFFSET (SELECT COUNT(*)/2 FROM orders)", "expect": "rows"}
+{"category": "average", "question": "average revenue by channel", "gold_sql": "SELECT channel,AVG(total_amount) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "top", "question": "top 5 customers", "gold_sql": "SELECT c.customer_name,SUM(o.total_amount) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 5", "expect": "rows"}
+{"category": "top", "question": "top 5 customers by number of orders", "gold_sql": "SELECT c.customer_name,COUNT(*) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 5", "expect": "rows"}
+{"category": "top", "question": "best selling product by quantity", "gold_sql": "SELECT p.product_name,SUM(i.quantity) FROM products p JOIN order_items i ON p.product_id=i.product_id GROUP BY p.product_name ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "best customer by spending", "gold_sql": "SELECT c.customer_name,SUM(o.total_amount) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "worst selling product by quantity", "gold_sql": "SELECT p.product_name,SUM(i.quantity) FROM products p JOIN order_items i ON p.product_id=i.product_id GROUP BY p.product_name ORDER BY 2 ASC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "most frequent order status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "most common city among customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "highest order amount", "gold_sql": "SELECT MAX(total_amount) FROM orders", "expect": "rows"}
+{"category": "top", "question": "largest order", "gold_sql": "SELECT order_id,total_amount FROM orders ORDER BY total_amount DESC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "cheapest product", "gold_sql": "SELECT product_name,unit_price FROM products ORDER BY unit_price ASC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "most expensive product", "gold_sql": "SELECT product_name,unit_price FROM products ORDER BY unit_price DESC LIMIT 1", "expect": "rows"}
+{"category": "top", "question": "best customer", "gold_sql": null, "expect": "no_sql"}
+{"category": "recent", "question": "latest order", "gold_sql": "SELECT order_id,order_ts FROM orders ORDER BY order_ts DESC LIMIT 1", "expect": "rows"}
+{"category": "recent", "question": "most recent 5 orders", "gold_sql": "SELECT order_id,order_ts FROM orders ORDER BY order_ts DESC LIMIT 5", "expect": "rows"}
+{"category": "recent", "question": "recent orders", "gold_sql": "SELECT order_id,order_ts FROM orders ORDER BY order_ts DESC LIMIT 10", "expect": "rows"}
+{"category": "recent", "question": "newest customer", "gold_sql": "SELECT customer_name,signup_date FROM customers ORDER BY signup_date DESC LIMIT 1", "expect": "rows"}
+{"category": "recent", "question": "new customers in 2025", "gold_sql": "SELECT COUNT(*) FROM customers WHERE substr(signup_date,1,4)='2025'", "expect": "rows"}
+{"category": "recent", "question": "latest signup date", "gold_sql": "SELECT MAX(signup_date) FROM customers", "expect": "rows"}
+{"category": "recent", "question": "oldest customer", "gold_sql": "SELECT customer_name,signup_date FROM customers ORDER BY signup_date ASC LIMIT 1", "expect": "rows"}
+{"category": "recent", "question": "last order placed", "gold_sql": "SELECT order_id,order_ts FROM orders ORDER BY order_ts DESC LIMIT 1", "expect": "rows"}
+{"category": "recent", "question": "recently signed up customers list few", "gold_sql": "SELECT customer_name,signup_date FROM customers ORDER BY signup_date DESC LIMIT 5", "expect": "rows"}
+{"category": "recent", "question": "new orders today", "gold_sql": "SELECT COUNT(*) FROM orders WHERE date(order_ts)=date('now')", "expect": "rows"}
+{"category": "list", "question": "list few customers", "gold_sql": "SELECT customer_id,customer_name,email,city,segment,signup_date FROM customers LIMIT 5", "expect": "rows"}
+{"category": "list", "question": "show some products", "gold_sql": "SELECT product_id,product_name,category,unit_price FROM products LIMIT 5", "expect": "rows"}
+{"category": "list", "question": "list distinct status values in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "list", "question": "show few distinct segments", "gold_sql": "SELECT 'customers','segment',(SELECT COUNT(DISTINCT segment) FROM customers),CAST(v AS TEXT) FROM (SELECT DISTINCT segment AS v FROM customers WHERE segment IS NOT NULL ORDER BY segment LIMIT 5)", "expect": "rows"}
+{"category": "list", "question": "give me 3 sample orders", "gold_sql": "SELECT order_id,customer_id,order_ts,status,total_amount,channel FROM orders LIMIT 3", "expect": "rows"}
+{"category": "list", "question": "list all channels", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "list", "question": "show customers from Chennai", "gold_sql": "SELECT customer_id,customer_name,email,city,segment,signup_date FROM customers WHERE city='Chennai'", "expect": "rows"}
+{"category": "list", "question": "list orders", "gold_sql": "SELECT order_id,customer_id,order_ts,status,total_amount,channel FROM orders", "expect": "rows"}
+{"category": "count", "question": "count of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "count", "question": "customer count by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "count", "question": "how many orders per channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "count", "question": "count distinct customers in orders", "gold_sql": "SELECT COUNT(DISTINCT customer_id) FROM orders", "expect": "rows"}
+{"category": "count", "question": "number of products in each category", "gold_sql": "SELECT category,COUNT(*) FROM products GROUP BY category", "expect": "rows"}
+{"category": "count", "question": "orders count", "gold_sql": "SELECT COUNT(*) FROM orders", "expect": "rows"}
+{"category": "count", "question": "how many customers bought something", "gold_sql": "SELECT COUNT(DISTINCT customer_id) FROM orders", "expect": "rows"}
+{"category": "count", "question": "count of completed orders", "gold_sql": "SELECT COUNT(*) FROM orders WHERE status='completed'", "expect": "rows"}
+{"category": "money", "question": "how much revenue did we make", "gold_sql": "SELECT SUM(total_amount) FROM orders", "expect": "rows"}
+{"category": "money", "question": "how much did customers spend", "gold_sql": "SELECT SUM(total_amount) FROM orders", "expect": "rows"}
+{"category": "money", "question": "sales by status", "gold_sql": "SELECT status,SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "money", "question": "how many items were sold", "gold_sql": "SELECT SUM(quantity) FROM order_items", "expect": "rows"}
+{"category": "money", "question": "how much quantity sold by category", "gold_sql": "SELECT p.category,SUM(i.quantity) FROM order_items i JOIN products p ON p.product_id=i.product_id GROUP BY p.category", "expect": "rows"}
+{"category": "money", "question": "order amount by channel", "gold_sql": "SELECT channel,SUM(total_amount) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "money", "question": "how much is the average product price", "gold_sql": "SELECT AVG(unit_price) FROM products", "expect": "rows"}
+{"category": "money", "question": "revenue from Chennai customers", "gold_sql": "SELECT SUM(o.total_amount) FROM orders o JOIN customers c ON o.customer_id=c.customer_id WHERE c.city='Chennai'", "expect": "rows"}
+{"category": "money", "question": "how many rupees of revenue by segment", "gold_sql": "SELECT c.segment,SUM(o.total_amount) FROM orders o JOIN customers c ON o.customer_id=c.customer_id GROUP BY c.segment", "expect": "rows"}
+{"category": "money", "question": "amount spent by each customer top 5", "gold_sql": "SELECT c.customer_name,SUM(o.total_amount) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 5", "expect": "rows"}
+{"category": "per", "question": "revenue per channel", "gold_sql": "SELECT channel,SUM(total_amount) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "per", "question": "orders per customer average", "gold_sql": "SELECT CAST(COUNT(*) AS REAL)/COUNT(DISTINCT customer_id) FROM orders", "expect": "rows"}
+{"category": "per", "question": "revenue per customer", "gold_sql": "SELECT CAST(SUM(total_amount) AS REAL)/COUNT(DISTINCT customer_id) FROM orders", "expect": "rows"}
+{"category": "per", "question": "customers in each city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "per", "question": "sales for each segment", "gold_sql": "SELECT c.segment,SUM(o.total_amount) FROM orders o JOIN customers c ON o.customer_id=c.customer_id GROUP BY c.segment", "expect": "rows"}
+{"category": "per", "question": "items per order average", "gold_sql": "SELECT CAST(COUNT(*) AS REAL)/COUNT(DISTINCT order_id) FROM order_items", "expect": "rows"}
+{"category": "per", "question": "quantity per product top 5", "gold_sql": "SELECT p.product_name,SUM(i.quantity) FROM products p JOIN order_items i ON p.product_id=i.product_id GROUP BY p.product_name ORDER BY 2 DESC LIMIT 5", "expect": "rows"}
+{"category": "per", "question": "revenue each month", "gold_sql": "SELECT substr(order_ts,1,7),SUM(total_amount) FROM orders GROUP BY 1", "expect": "rows"}
+{"category": "compare", "question": "difference between completed and cancelled orders count", "gold_sql": "SELECT SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END)-SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END) FROM orders", "expect": "rows"}
+{"category": "compare", "question": "revenue share by channel", "gold_sql": "SELECT channel,SUM(total_amount),ROUND(100.0*SUM(total_amount)/SUM(SUM(total_amount)) OVER (),2) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "compare", "question": "month over month revenue growth", "gold_sql": "WITH m AS (SELECT substr(order_ts,1,7) AS period,SUM(total_amount) AS total FROM orders GROUP BY period) SELECT period,total,ROUND(100.0*(total-LAG(total) OVER (ORDER BY period))/LAG(total) OVER (ORDER BY period),2) FROM m", "expect": "rows"}
+{"category": "compare", "question": "which channel has more orders app or web", "gold_sql": "SELECT channel,COUNT(*) FROM orders WHERE channel IN ('app','web') GROUP BY channel ORDER BY 2 DESC", "expect": "rows"}
+{"category": "compare", "question": "completed vs cancelled revenue", "gold_sql": "SELECT status,SUM(total_amount) FROM orders WHERE status IN ('completed','cancelled') GROUP BY status", "expect": "rows"}
+{"category": "compare", "question": "growth in orders by month", "gold_sql": "WITH m AS (SELECT substr(order_ts,1,7) AS period,COUNT(*) AS total FROM orders GROUP BY period) SELECT period,total,ROUND(100.0*(total-LAG(total) OVER (ORDER BY period))/LAG(total) OVER (ORDER BY period),2) FROM m", "expect": "rows"}
+{"category": "compare", "question": "percentage of orders completed", "gold_sql": "SELECT ROUND(100.0*SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END)/COUNT(*),2) FROM orders", "expect": "rows"}
+{"category": "compare", "question": "difference in revenue between Chennai and Mumbai", "gold_sql": "SELECT SUM(CASE WHEN c.city='Chennai' THEN o.total_amount ELSE 0 END)-SUM(CASE WHEN c.city='Mumbai' THEN o.total_amount ELSE 0 END) FROM orders o JOIN customers c ON o.customer_id=c.customer_id", "expect": "rows"}
+{"category": "distinct", "question": "unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "distinct", "question": "how many distinct cities in customers and list few", "gold_sql": "SELECT 'customers','city',(SELECT COUNT(DISTINCT city) FROM customers),CAST(v AS TEXT) FROM (SELECT DISTINCT city AS v FROM customers WHERE city IS NOT NULL ORDER BY city LIMIT 5)", "expect": "rows"}
+{"category": "distinct", "question": "active customers", "gold_sql": "SELECT COUNT(DISTINCT customer_id) FROM orders", "expect": "rows"}
+{"category": "distinct", "question": "repeat customers count", "gold_sql": "SELECT COUNT(*) FROM (SELECT customer_id FROM orders GROUP BY customer_id HAVING COUNT(*)>1)", "expect": "rows"}
+{"category": "distinct", "question": "customers who ordered more than once", "gold_sql": "SELECT c.customer_name,COUNT(*) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name HAVING COUNT(*)>1", "expect": "rows"}
+{"category": "distinct", "question": "duplicate customer emails", "gold_sql": "SELECT email,COUNT(*) FROM customers GROUP BY email HAVING COUNT(*)>1", "expect": "rows"}
+{"category": "distinct", "question": "are there duplicate products", "gold_sql": "SELECT product_name,COUNT(*) FROM products GROUP BY product_name HAVING COUNT(*)>1", "expect": "rows"}
+{"category": "distinct", "question": "unique customers who placed orders", "gold_sql": "SELECT COUNT(DISTINCT customer_id) FROM orders", "expect": "rows"}
+{"category": "distinct", "question": "different segments in customers list them", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "distinct", "question": "distinct buyers who bought electronics", "gold_sql": "SELECT COUNT(DISTINCT o.customer_id) FROM orders o JOIN order_items i ON i.order_id=o.order_id JOIN products p ON p.product_id=i.product_id WHERE p.category='electronics'", "expect": "rows"}
+{"category": "misc", "question": "orders with empty status", "gold_sql": "SELECT COUNT(*) FROM orders WHERE status IS NULL OR status=''", "expect": "rows"}
+{"category": "misc", "question": "customers with no email", "gold_sql": "SELECT COUNT(*) FROM customers WHERE email IS NULL OR email=''", "expect": "rows"}
+{"category": "misc", "question": "how many null values in orders channel", "gold_sql": "SELECT COUNT(*) FROM orders WHERE channel IS NULL", "expect": "rows"}
+{"category": "misc", "question": "summary of orders", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "misc", "question": "overview of customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "misc", "question": "give me details", "gold_sql": null, "expect": "no_sql"}
+{"category": "misc", "question": "show summary", "gold_sql": null, "expect": "no_sql"}
+{"category": "misc", "question": "customer details for Chennai", "gold_sql": "SELECT customer_id,customer_name,email,city,segment,signup_date FROM customers WHERE city='Chennai'", "expect": "rows"}
+{"category": "generated", "question": "total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "please total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "please total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "please total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct city values in customers", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct city values in customers please", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct city values in customers?", "gold_sql": "SELECT COUNT(DISTINCT city) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "please unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "please unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "please unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of city in customers", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of city in customers please", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of city in customers?", "gold_sql": "SELECT DISTINCT city FROM customers ORDER BY city", "expect": "rows"}
+{"category": "generated", "question": "how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "please how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "please how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "please how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "show me how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "show me how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "show me how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "give me how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "give me how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "give me how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me how many customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me how many customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me how many customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent city in customers", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent city in customers please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent city in customers?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "please summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "please summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "please summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "show me summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "show me summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "show me summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "give me summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "give me summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "give me summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of customers by city", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of customers by city please", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of customers by city?", "gold_sql": "SELECT city,COUNT(*) FROM customers GROUP BY city", "expect": "rows"}
+{"category": "generated", "question": "total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "please total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "please total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "please total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct segment values in customers", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct segment values in customers please", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct segment values in customers?", "gold_sql": "SELECT COUNT(DISTINCT segment) FROM customers", "expect": "rows"}
+{"category": "generated", "question": "unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "please unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "please unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "please unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of segment in customers", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of segment in customers please", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of segment in customers?", "gold_sql": "SELECT DISTINCT segment FROM customers ORDER BY segment", "expect": "rows"}
+{"category": "generated", "question": "how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "please how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "please how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "please how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me how many customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me how many customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me how many customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent segment in customers", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent segment in customers please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent segment in customers?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "please summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "please summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "please summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "show me summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "give me summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of customers by segment", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of customers by segment please", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of customers by segment?", "gold_sql": "SELECT segment,COUNT(*) FROM customers GROUP BY segment", "expect": "rows"}
+{"category": "generated", "question": "total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "please total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "please total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "please total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct status values in orders", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct status values in orders please", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct status values in orders?", "gold_sql": "SELECT COUNT(DISTINCT status) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "please unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "please unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "please unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of status in orders", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of status in orders please", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of status in orders?", "gold_sql": "SELECT DISTINCT status FROM orders ORDER BY status", "expect": "rows"}
+{"category": "generated", "question": "how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "please how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "please how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "please how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "show me how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "show me how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "show me how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "give me how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "give me how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "give me how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me how many orders by status", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me how many orders by status please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me how many orders by status?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "show me most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "i want to know most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "could you show most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "give me most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent status in orders", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent status in orders please", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "tell me most frequent status in orders?", "gold_sql": "SELECT status,COUNT(*) FROM orders GROUP BY status ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "please summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "please summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "please summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "can you tell me summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "show me summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "show me summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "show me summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "i want to know summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "could you show summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "give me summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "give me summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "give me summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of orders by status", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of orders by status please", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "tell me summary of orders by status?", "gold_sql": "SELECT status,COUNT(*),SUM(total_amount) FROM orders GROUP BY status", "expect": "rows"}
+{"category": "generated", "question": "total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "please total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "please total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "please total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "can you tell me total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "show me total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "i want to know total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "could you show total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "give me total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct channel values in orders", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct channel values in orders please", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "tell me total distinct channel values in orders?", "gold_sql": "SELECT COUNT(DISTINCT channel) FROM orders", "expect": "rows"}
+{"category": "generated", "question": "unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "please unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "please unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "please unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "can you tell me unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "show me unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "i want to know unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "could you show unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "give me unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of channel in orders", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of channel in orders please", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "tell me unique values of channel in orders?", "gold_sql": "SELECT DISTINCT channel FROM orders ORDER BY channel", "expect": "rows"}
+{"category": "generated", "question": "how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "please how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "please how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "please how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "can you tell me how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "show me how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "show me how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "show me how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "i want to know how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "could you show how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "could you show how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "could you show how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "give me how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "give me how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "give me how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "tell me how many orders by channel", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "tell me how many orders by channel please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "tell me how many orders by channel?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel", "expect": "rows"}
+{"category": "generated", "question": "most frequent channel in orders", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent channel in orders please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "most frequent channel in orders?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent channel in orders", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent channel in orders please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "please most frequent channel in orders?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent channel in orders", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent channel in orders please", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}
+{"category": "generated", "question": "can you tell me most frequent channel in orders?", "gold_sql": "SELECT channel,COUNT(*) FROM orders GROUP BY channel ORDER BY 2 DESC LIMIT 1", "expect": "rows"}

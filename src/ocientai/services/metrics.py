@@ -6,24 +6,25 @@ the critic flags SQL that reinvents a metric differently.
 """
 import re
 
-# metric name -> (column-name hints, aggregate, synonyms, filter hint)
-TEMPLATES = [
-    ("revenue", ("total_amount", "amount", "revenue"), "SUM",
-     ["sales", "income", "earnings", "varumanam", "வருமானம்"], "status = 'completed'"),
-    ("order_count", ("order_id", "id"), "COUNT", ["orders", "purchases"], ""),
-    ("average_order_value", ("total_amount", "amount"), "AVG",
-     ["aov", "avg order", "average order"], ""),
-    ("customer_count", ("customer_id", "id"), "COUNT",
-     ["customers", "users", "clients", "vaadikkaiyaalar"], ""),
-]
+def templates(tenant_id: str = "") -> list[tuple]:
+    """Metric seed templates from config/seeds.toml (hot-reloaded)."""
+    from ocientai.services.rules_config import load_rules
+    out = []
+    for entry in load_rules("seeds", tenant_id).get("metrics", []) or []:
+        out.append((entry["name"], tuple(entry.get("column_hints", [])),
+                    entry.get("aggregate", "SUM"),
+                    list(entry.get("synonyms", [])),
+                    entry.get("filter_hint", ""),
+                    entry.get("table_hint", "")))
+    return out
 
 
-def seed_metrics(catalog) -> list[dict]:
+def seed_metrics(catalog, tenant_id: str = "") -> list[dict]:
     metrics, seen = [], set()
     # Base tables before junction/line tables (orders before order_items),
     # so e.g. order_count counts orders, not order line items.
     for table in sorted(catalog.tables, key=lambda t: (len(t.name), t.name)):
-        for name, hints, agg, synonyms, filt in TEMPLATES:
+        for name, hints, agg, synonyms, filt, table_hint in templates(tenant_id):
             if name in seen:
                 continue
             col = next((c for c in table.columns
@@ -33,11 +34,7 @@ def seed_metrics(catalog) -> list[dict]:
             if not col:
                 continue
             # revenue/aov belong on an orders-like table; counts match by name
-            if name in ("revenue", "average_order_value") and "order" not in table.name:
-                continue
-            if name == "customer_count" and "customer" not in table.name:
-                continue
-            if name == "order_count" and "order" not in table.name:
+            if table_hint and table_hint not in table.name:
                 continue
             expr = f"{agg}({table.name}.{col.name})"
             if filt and table.column("status"):

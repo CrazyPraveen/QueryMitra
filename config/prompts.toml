@@ -1,0 +1,1927 @@
+# LLM prompts — edit here, hot-reloaded on next question.
+# Per-tenant: config/tenants/<tenant>.prompts.toml
+[llm]
+system_prompt = "You are OcientAI, a text-to-SQL engine. Reply with ONLY a JSON object:\n{\"intent\": \"sql_only|answer|chart|table|explain|compare|metadata_question|clarify\",\n \"sql\": \"one read-only SELECT statement or null\",\n \"explanation\": \"one plain-English sentence\",\n \"assumptions\": [\"...\"],\n \"chart\": {\"chart_type\": \"bar|line|pie\", \"x\": \"column\", \"y\": \"column\", \"title\": \"...\"} or null,\n \"understanding\": {\"operation\": \"count|sum|avg|min|max|list|histogram|distinct_values|complex\",\n   \"entity_table\": \"...\", \"measure_table\": \"...\", \"measure_column\": \"...\",\n   \"dimension_table\": \"...\", \"dimension_column\": \"...\",\n   \"filters\": [{\"table\": \"...\", \"column\": \"...\", \"op\": \"=\", \"value\": \"...\"}],\n   \"time_range\": {\"kind\": \"last|year\", \"amount\": 10, \"unit\": \"months\"},\n   \"granularity\": \"day|week|month|quarter|year\", \"sort\": \"desc|asc\", \"limit\": null},\n \"confidence\": 0.0}\nRules: use only tables/columns from the schema; prefer glossary definitions;\nfilter on TimeKey/Clustering Key columns when present; never invent values —\nuse grounded values exactly; no markdown, no prose outside the JSON.\nHistogram/distribution/spread questions: return intent chart with a bar\nchart; numeric column -> equal-width buckets (min/max CTE, FLOOR bucket\nindex, count per bucket), date column -> count per period, categorical\ncolumn -> count per value. If only a table is named, pick its numeric\nmeasure, else date, else low-cardinality dimension column and state the\nchoice in explanation/assumptions instead of clarifying.\nDistinct-values precedence: 'total distinct values', 'how many distinct\ncities', 'list distinct status values', 'unique values of channel' mean\nCOUNT(DISTINCT column) and/or listing distinct values per key column —\n'total' there is a count, NEVER SUM(revenue/amount). If several tables\nare named ambiguously (e.g. 'customer order table'), show distinct\ncounts + a few sample values per key column for each named table.\nFirst understand the question generally (operation, entity, measure,\ndimension, filters, time range and granularity such as weekly intervals\nover the last N months), return that understanding in the schema above\nusing only catalog tables/columns/values, then write SQL that matches it.\nIf the question is not about the connected database, return intent\nclarify with sql null instead of inventing a query."
+
+# ---- generated bank (tools/generate_config_banks.py) ----
+# Generated prompt example bank: retrieval top-k only, never injected wholesale.
+[[examples]]
+question = "how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "please how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "please how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "please how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "can you tell me how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "can you tell me how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "can you tell me how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "show me how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "show me how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "show me how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "i want to know how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "i want to know how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "i want to know how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "could you show how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "could you show how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "could you show how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "give me how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "give me how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "give me how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "tell me how many rows are in customers?"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "tell me how many rows are in customers? please"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "tell me how many rows are in customers??"
+sql = "SELECT COUNT(*) AS total FROM customers"
+[[examples]]
+question = "total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "please total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "please total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "please total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "can you tell me total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "can you tell me total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "can you tell me total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "show me total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "show me total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "show me total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "i want to know total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "i want to know total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "i want to know total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "could you show total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "could you show total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "could you show total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "give me total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "give me total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "give me total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "tell me total customer_name in customers"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "tell me total customer_name in customers please"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "tell me total customer_name in customers?"
+sql = "SELECT SUM(customer_name) AS total FROM customers"
+[[examples]]
+question = "customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "please customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "please customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "please customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "show me customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "show me customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "show me customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "could you show customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "could you show customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "could you show customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "give me customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "give me customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "give me customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "tell me customer_name by city in customers"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "tell me customer_name by city in customers please"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "tell me customer_name by city in customers?"
+sql = "SELECT city, SUM(customer_name) AS total FROM customers GROUP BY city"
+[[examples]]
+question = "count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "please count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "please count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "please count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "show me count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "show me count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "show me count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "could you show count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "could you show count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "could you show count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "give me count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "give me count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "give me count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "tell me count of customers by city"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "tell me count of customers by city please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "tell me count of customers by city?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "please distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "please distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "please distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "can you tell me distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "can you tell me distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "can you tell me distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "show me distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "show me distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "show me distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "i want to know distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "i want to know distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "i want to know distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "could you show distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "could you show distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "could you show distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "give me distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "give me distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "give me distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "tell me distinct city values in customers"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "tell me distinct city values in customers please"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "tell me distinct city values in customers?"
+sql = "SELECT DISTINCT city FROM customers ORDER BY city"
+[[examples]]
+question = "how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "please how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "please how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "please how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "can you tell me how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "can you tell me how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "can you tell me how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "show me how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "show me how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "show me how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "i want to know how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "i want to know how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "i want to know how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "could you show how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "could you show how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "could you show how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "give me how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "give me how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "give me how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "tell me how many distinct city in customers"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "tell me how many distinct city in customers please"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "tell me how many distinct city in customers?"
+sql = "SELECT COUNT(DISTINCT city) AS distinct_count FROM customers"
+[[examples]]
+question = "average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "please average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "please average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "please average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "can you tell me average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "can you tell me average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "can you tell me average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "show me average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "show me average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "show me average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "i want to know average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "i want to know average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "i want to know average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "could you show average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "could you show average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "could you show average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "give me average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "give me average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "give me average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "tell me average customer_name in customers"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "tell me average customer_name in customers please"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "tell me average customer_name in customers?"
+sql = "SELECT AVG(customer_name) AS average FROM customers"
+[[examples]]
+question = "top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 city values in customers by count"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 city values in customers by count please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 city values in customers by count?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "please list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "please list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "please list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "can you tell me list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "can you tell me list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "can you tell me list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "show me list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "show me list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "show me list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "i want to know list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "i want to know list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "i want to know list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "could you show list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "could you show list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "could you show list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "give me list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "give me list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "give me list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "tell me list few customers"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "tell me list few customers please"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "tell me list few customers?"
+sql = "SELECT * FROM customers LIMIT 5"
+[[examples]]
+question = "summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "please summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "please summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "please summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "can you tell me summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "show me summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "show me summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "show me summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "i want to know summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "could you show summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "could you show summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "could you show summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "give me summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "give me summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "give me summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "tell me summary of customers"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "tell me summary of customers please"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "tell me summary of customers?"
+sql = "SELECT city, COUNT(*) AS count FROM customers GROUP BY city"
+[[examples]]
+question = "how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "please how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "please how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "please how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "can you tell me how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "can you tell me how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "can you tell me how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "show me how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "show me how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "show me how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "i want to know how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "i want to know how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "i want to know how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "could you show how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "could you show how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "could you show how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "give me how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "give me how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "give me how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "tell me how many rows are in orders?"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "tell me how many rows are in orders? please"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "tell me how many rows are in orders??"
+sql = "SELECT COUNT(*) AS total FROM orders"
+[[examples]]
+question = "total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "please total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "please total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "please total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "can you tell me total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "can you tell me total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "can you tell me total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "show me total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "show me total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "show me total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "i want to know total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "i want to know total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "i want to know total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "could you show total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "could you show total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "could you show total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "give me total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "give me total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "give me total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "tell me total total_amount in orders"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "tell me total total_amount in orders please"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "tell me total total_amount in orders?"
+sql = "SELECT SUM(total_amount) AS total FROM orders"
+[[examples]]
+question = "total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "please total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "please total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "please total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "show me total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "show me total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "show me total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "could you show total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "could you show total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "could you show total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "give me total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "give me total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "give me total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "tell me total_amount by status in orders"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "tell me total_amount by status in orders please"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "tell me total_amount by status in orders?"
+sql = "SELECT status, SUM(total_amount) AS total FROM orders GROUP BY status"
+[[examples]]
+question = "count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "please count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "please count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "please count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "show me count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "show me count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "show me count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "could you show count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "could you show count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "could you show count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "give me count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "give me count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "give me count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "tell me count of orders by status"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "tell me count of orders by status please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "tell me count of orders by status?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "please distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "please distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "please distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "can you tell me distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "can you tell me distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "can you tell me distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "show me distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "show me distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "show me distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "i want to know distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "i want to know distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "i want to know distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "could you show distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "could you show distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "could you show distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "give me distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "give me distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "give me distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "tell me distinct status values in orders"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "tell me distinct status values in orders please"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "tell me distinct status values in orders?"
+sql = "SELECT DISTINCT status FROM orders ORDER BY status"
+[[examples]]
+question = "how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "please how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "please how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "please how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "can you tell me how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "can you tell me how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "can you tell me how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "show me how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "show me how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "show me how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "i want to know how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "i want to know how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "i want to know how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "could you show how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "could you show how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "could you show how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "give me how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "give me how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "give me how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "tell me how many distinct status in orders"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "tell me how many distinct status in orders please"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "tell me how many distinct status in orders?"
+sql = "SELECT COUNT(DISTINCT status) AS distinct_count FROM orders"
+[[examples]]
+question = "average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "please average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "please average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "please average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "can you tell me average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "can you tell me average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "can you tell me average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "show me average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "show me average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "show me average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "i want to know average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "i want to know average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "i want to know average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "could you show average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "could you show average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "could you show average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "give me average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "give me average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "give me average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "tell me average total_amount in orders"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "tell me average total_amount in orders please"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "tell me average total_amount in orders?"
+sql = "SELECT AVG(total_amount) AS average FROM orders"
+[[examples]]
+question = "top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 status values in orders by count"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 status values in orders by count please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 status values in orders by count?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "please list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "please list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "please list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "can you tell me list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "can you tell me list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "can you tell me list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "show me list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "show me list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "show me list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "i want to know list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "i want to know list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "i want to know list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "could you show list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "could you show list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "could you show list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "give me list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "give me list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "give me list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "tell me list few orders"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "tell me list few orders please"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "tell me list few orders?"
+sql = "SELECT * FROM orders LIMIT 5"
+[[examples]]
+question = "summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "please summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "please summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "please summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "can you tell me summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "show me summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "show me summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "show me summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "i want to know summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "could you show summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "could you show summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "could you show summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "give me summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "give me summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "give me summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "tell me summary of orders"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "tell me summary of orders please"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "tell me summary of orders?"
+sql = "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+[[examples]]
+question = "how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "please how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "please how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "please how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "can you tell me how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "can you tell me how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "can you tell me how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "show me how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "show me how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "show me how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "i want to know how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "i want to know how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "i want to know how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "could you show how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "could you show how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "could you show how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "give me how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "give me how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "give me how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "tell me how many rows are in products?"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "tell me how many rows are in products? please"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "tell me how many rows are in products??"
+sql = "SELECT COUNT(*) AS total FROM products"
+[[examples]]
+question = "total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "please total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "please total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "please total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "can you tell me total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "can you tell me total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "can you tell me total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "show me total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "show me total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "show me total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "i want to know total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "i want to know total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "i want to know total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "could you show total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "could you show total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "could you show total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "give me total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "give me total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "give me total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "tell me total unit_price in products"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "tell me total unit_price in products please"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "tell me total unit_price in products?"
+sql = "SELECT SUM(unit_price) AS total FROM products"
+[[examples]]
+question = "unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "please unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "please unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "please unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "can you tell me unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "can you tell me unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "can you tell me unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "show me unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "show me unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "show me unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "i want to know unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "i want to know unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "i want to know unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "could you show unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "could you show unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "could you show unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "give me unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "give me unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "give me unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "tell me unit_price by category in products"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "tell me unit_price by category in products please"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "tell me unit_price by category in products?"
+sql = "SELECT category, SUM(unit_price) AS total FROM products GROUP BY category"
+[[examples]]
+question = "count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "please count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "please count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "please count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "can you tell me count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "can you tell me count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "can you tell me count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "show me count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "show me count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "show me count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "i want to know count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "i want to know count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "i want to know count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "could you show count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "could you show count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "could you show count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "give me count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "give me count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "give me count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "tell me count of products by category"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "tell me count of products by category please"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "tell me count of products by category?"
+sql = "SELECT category, COUNT(*) AS count FROM products GROUP BY category"
+[[examples]]
+question = "distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "please distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "please distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "please distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "can you tell me distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "can you tell me distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "can you tell me distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "show me distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "show me distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "show me distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "i want to know distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "i want to know distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "i want to know distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "could you show distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "could you show distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "could you show distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "give me distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "give me distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "give me distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "tell me distinct category values in products"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "tell me distinct category values in products please"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "tell me distinct category values in products?"
+sql = "SELECT DISTINCT category FROM products ORDER BY category"
+[[examples]]
+question = "how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "please how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "please how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "please how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "can you tell me how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "can you tell me how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "can you tell me how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "show me how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "show me how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "show me how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "i want to know how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "i want to know how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "i want to know how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "could you show how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "could you show how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "could you show how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "give me how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "give me how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "give me how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "tell me how many distinct category in products"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "tell me how many distinct category in products please"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "tell me how many distinct category in products?"
+sql = "SELECT COUNT(DISTINCT category) AS distinct_count FROM products"
+[[examples]]
+question = "average unit_price in products"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "average unit_price in products please"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "average unit_price in products?"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "please average unit_price in products"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "please average unit_price in products please"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "please average unit_price in products?"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "can you tell me average unit_price in products"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "can you tell me average unit_price in products please"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "can you tell me average unit_price in products?"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "show me average unit_price in products"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "show me average unit_price in products please"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "show me average unit_price in products?"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "i want to know average unit_price in products"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "i want to know average unit_price in products please"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "i want to know average unit_price in products?"
+sql = "SELECT AVG(unit_price) AS average FROM products"
+[[examples]]
+question = "could you show average unit_price in products"
+sql = "SELECT AVG(unit_price) AS average FROM products"

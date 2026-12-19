@@ -23,12 +23,14 @@ PII_PATTERNS = {
     "government_id": re.compile(r"aadhaar|pan_no|ssn|passport", re.I),
     "payment": re.compile(r"card_no|account_no|iban|upi", re.I),
 }
-SYNONYMS = {
-    "customer": ["client", "buyer", "user"], "order": ["purchase", "transaction", "sale"],
-    "amount": ["value", "revenue", "total"], "city": ["location", "place"],
-    "status": ["state"], "quantity": ["qty", "units"], "price": ["cost", "rate"],
-    "date": ["day"], "ts": ["timestamp", "time", "when"], "id": ["identifier", "code"],
-}
+def synonyms_map(tenant_id: str = "") -> dict:
+    """Glossary seed synonyms from config/synonyms.toml (hot-reloaded)."""
+    from ocientai.services.rules_config import load_rules
+    return dict(load_rules("synonyms", tenant_id)
+                .get("glossary_synonyms", {}) or {})
+
+
+SYNONYMS = synonyms_map()
 
 
 def run_metadata(adapter, store) -> Catalog:
@@ -384,8 +386,16 @@ def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, st
     dims = _dimension_columns(table)
     numerics = [c for c in table.columns if _is_numeric(c)]
     q = lambda c: _quote(adapter, c.name)  # noqa: E731
+    from ocientai.services.rules_config import load_rules
+    templates = load_rules("seeds").get("few_shot", {}) \
+        .get("question_templates", []) or []
+    def _q(idx, fallback, **kw):
+        try:
+            return templates[idx].format(table=human, **kw)
+        except Exception:
+            return fallback
     candidates: list[tuple[str, str]] = [
-        (f"how many rows are in {human}?",
+        (_q(0, f"how many rows are in {human}?"),
          f"SELECT COUNT(*) AS total FROM {tname}")]
     if dims:
         d = dims[0]

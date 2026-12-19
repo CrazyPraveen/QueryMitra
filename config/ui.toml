@@ -1,0 +1,9 @@
+# UI text (served at /api/ui-config; frontend falls back to built-ins).
+# Suggestion chips are NOT here: they are generated per tenant from its
+# catalog/metrics/examples (services/suggestions.py).
+# Per-tenant: config/tenants/<tenant>.ui.toml
+[text]
+title = "OcientAI"
+empty_prompt = "Ask a question about your database, or try one of these:"
+ask_placeholder = "Ask a question about your database"
+demo_mode_status = "demo mode (mock) · rule-based sample answers"

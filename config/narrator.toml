@@ -1,0 +1,15 @@
+# Insight narrator templates + thresholds. Numbers always come from rows.
+# Per-tenant: config/tenants/<tenant>.narrator.toml
+[thresholds]
+anomaly_zscore = 1.8
+trend_change_ratio = 0.15
+concentration_ratio = 0.8
+concentration_top_n = 3
+max_insights = 3
+[templates]
+top_template = "{label} leads with {value} ({share_pct}% of the total {total})."
+anomaly_template = "Anomaly: {label} = {value} is far from the average {average}."
+trend_template = "Trend is {direction}: later values average {later} vs {earlier} earlier."
+concentrated_template = "Concentrated: top {top_n} account for over {pct}% of the total."
+breakdown_followup = "Break this down by a dimension"
+counts_followup_template = "Show counts by {column}"

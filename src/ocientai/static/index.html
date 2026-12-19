@@ -592,7 +592,7 @@ async function loadPanels(){
   renderInsights({total:history.length,avg_latency_ms:1,top_repeated:[]},[]);
   loadSaved();return;}
  const jobs=[
-  api('/api/health').then(d=>{setStatus(d.mock_mode?'demo mode (mock) · rule-based sample answers':d.adapter+' · '+d.llm_provider+'/'+d.llm_model);
+  api('/api/ui-config').then(d=>{const t=(d&&d.text)||{};if(t.empty_prompt){I18N.en.empty=t.empty_prompt;const e=document.querySelector('#emptyState p');if(e)e.textContent=t.empty_prompt;}if(t.title)document.title=t.title;}).catch(()=>{});api('/api/health').then(d=>{setStatus(d.mock_mode?'demo mode (mock) · rule-based sample answers':d.adapter+' · '+d.llm_provider+'/'+d.llm_model);
    renderSettings([['Status',d.status],['Adapter',d.adapter],
     ['LLM provider',d.llm_provider+(d.mock_mode?' (demo — no real model)':'')],['LLM model',d.llm_model]]);})
    .catch(e=>{setStatus('Server unreachable: '+e.message);

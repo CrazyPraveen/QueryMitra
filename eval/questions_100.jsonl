@@ -78,7 +78,7 @@
 {"category": "data", "question": "Give me SQL for how many orders", "gold_sql": "SELECT COUNT(*) FROM orders", "expect": null}
 {"category": "data", "question": "Give me SQL for revenue by status", "gold_sql": "SELECT status,SUM(total_amount) FROM orders GROUP BY status", "expect": null}
 {"category": "data", "question": "Top 10 customers by spending", "gold_sql": "SELECT c.customer_name,SUM(o.total_amount) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 10", "expect": null}
-{"category": "data", "question": "Highest spending customer", "gold_sql": "SELECT c.customer_name,SUM(o.total_amount) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 5", "expect": null}
+{"category": "data", "question": "Highest spending customer", "gold_sql": "SELECT c.customer_name,SUM(o.total_amount) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 1", "expect": null}
 {"category": "data", "question": "Most orders by customer", "gold_sql": "SELECT c.customer_name,COUNT(*) FROM customers c JOIN orders o ON c.customer_id=o.customer_id GROUP BY c.customer_name ORDER BY 2 DESC LIMIT 5", "expect": null}
 {"category": "data", "question": "Events by month", "gold_sql": "SELECT substr(event_ts,1,7),COUNT(*) FROM events GROUP BY 1", "expect": null}
 {"category": "data", "question": "How many purchase events?", "gold_sql": "SELECT COUNT(*) FROM events WHERE event_type='purchase'", "expect": null}

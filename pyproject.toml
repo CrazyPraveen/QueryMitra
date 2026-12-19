@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ocientai"
-version = "1.5.6"
+version = "1.7.0"
 description = "Free open-source lightweight SQL chatbot: any DB (Ocient first), auto metadata/profiling/glossary, config-driven open LLMs"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -48,5 +48,5 @@ ignore_missing_imports = true
 warn_unused_ignores = false
 check_untyped_defs = true
 [[tool.mypy.overrides]]
-module = ["ocientai.core.*", "ocientai.config", "ocientai.domain.*", "ocientai.services.sketches", "ocientai.services.distcache", "ocientai.services.aggcache"]
+module = ["ocientai.core.*", "ocientai.config", "ocientai.domain.*", "ocientai.services.sketches", "ocientai.services.distcache", "ocientai.services.aggcache", "ocientai.services.understanding_config", "ocientai.services.rules_config"]
 disallow_untyped_defs = true

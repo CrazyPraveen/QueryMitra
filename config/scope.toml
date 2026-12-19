@@ -1,0 +1,24 @@
+# Scope guard rules — greeting/out-of-scope/ambiguous detection.
+# Per-tenant: config/tenants/<tenant>.scope.toml
+greeting_regex = '^\s*(hi+|hello|hey+|vanakkam|namaste|good\s*(morning|afternoon|evening|night)|thanks?|thank\s*you|bye|goodbye|ok(ay)?|yes|no|cool|great|nice|super)\b[\s!.]*$'
+vague_regex = '^\s*(show|tell|give|get)?\s*(me\s+)?(something|anything|data|details|info|information|report)\s*[?.!]*$'
+metadata_regex = '\b(what tables|which columns|schema|describe|list tables|what data|what metrics|glossary)\b'
+data_words = ["count","total","sum","average","avg","revenue","sales","orders","customers","users","top","list","show","chart","trend","compare","growth","rate","percentage","by","per","how","many","much","which","what","table","column","schema","data","records","rows","amount","quantity","price","status","city","channel","category","month","year","daily","weekly","monthly","yearly","filter","group","share","distinct","events","viewed","purchased","signup","cohort","tier","bucket","rank","unique","duplicate","latest","recent","summary","overview"]
+[[out_of_scope]]
+label = "weather"
+pattern_regex = '\b(weather|temperature outside|rain|forecast|climate today)\b'
+[[out_of_scope]]
+label = "news/current events"
+pattern_regex = '\b(news|headlines|election|stock market today|who won|match score|cricket score)\b'
+[[out_of_scope]]
+label = "general knowledge"
+pattern_regex = '\b(capital of|who is|who was|when did|history of|meaning of life|tell me a joke|poem|story|song|movie)\b'
+[[out_of_scope]]
+label = "coding help"
+pattern_regex = '\b(write (a |some )?(python|java|javascript|code|program|function)|debug (my|this) code|leetcode|algorithm for)\b'
+[[out_of_scope]]
+label = "write request"
+pattern_regex = '^\s*(delete|update|insert|drop|truncate|alter|remove|add|create)\b'
+[[out_of_scope]]
+label = "personal advice"
+pattern_regex = '\b(should i|advice|relationship|horoscope|astrology)\b'

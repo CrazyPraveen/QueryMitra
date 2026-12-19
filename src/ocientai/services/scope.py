@@ -11,30 +11,10 @@ import unicodedata
 
 from ocientai.services.retrieval import tokenize
 
-GREETING = re.compile(
-    r"^\s*(hi+|hello|hey+|vanakkam|namaste|good\s*(morning|afternoon|evening|night)|"
-    r"thanks?|thank\s*you|bye|goodbye|ok(ay)?|yes|no|cool|great|nice|super)\b[\s!.]*$",
-    re.I)
-OUT_OF_SCOPE = [
-    ("weather", re.compile(r"\b(weather|temperature outside|rain|forecast|climate today)\b", re.I)),
-    ("news/current events", re.compile(r"\b(news|headlines|election|stock market today|"
-                                       r"who won|match score|cricket score)\b", re.I)),
-    ("general knowledge", re.compile(r"\b(capital of|who is|who was|when did|history of|"
-                                     r"meaning of life|tell me a joke|poem|story|song|movie)\b", re.I)),
-    ("coding help", re.compile(r"\b(write (a |some )?(python|java|javascript|code|program|function)|"
-                               r"debug (my|this) code|leetcode|algorithm for)\b", re.I)),
-    ("write request", re.compile(r"^\s*(delete|update|insert|drop|truncate|alter|"
-                                 r"remove|add|create)\b", re.I)),
-    ("personal advice", re.compile(r"\b(should i|advice|relationship|horoscope|astrology)\b", re.I)),
-]
-DATA_WORDS = set("count total sum average avg revenue sales orders customers users "
-                 "top list show chart trend compare growth rate percentage by per "
-                 "how many how much which what table column schema data records "
-                 "rows amount quantity price status city channel category month "
-                 "year daily weekly monthly yearly filter group growth share rate "
-                 "distinct events viewed purchased signup cohort tier bucket rank".split())
-VAGUE = re.compile(r"^\s*(show|tell|give|get)?\s*(me\s+)?(something|anything|data|"
-                   r"details|info|information|report)\s*[?.!]*$", re.I)
+def _rules(tenant_id: str = "") -> dict:
+    """Scope rules from config/scope.toml (hot-reloaded, per-tenant)."""
+    from ocientai.services.rules_config import load_rules
+    return load_rules("scope", tenant_id)
 
 
 def _catalog_tokens(catalog, glossary, metrics) -> set:
@@ -87,41 +67,51 @@ def _capabilities(catalog, metrics) -> str:
 
 
 def classify(question: str, catalog, glossary=None, metrics=None,
-             threshold: float = 0.2) -> dict:
+             threshold: float = 0.2, tenant_id: str = "") -> dict:
     """Return {scope, score, reason, answer} — answer set when we must not
     run any SQL (greeting / out_of_scope / ambiguous)."""
     text = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", question or "")).strip()
     caps = _capabilities(catalog, metrics)
-    if GREETING.match(text):
+    rules = _rules(tenant_id)
+    if re.search(rules.get("greeting_regex", r"^$"), text, re.I):
         return {"scope": "greeting", "score": 0.0, "reason": "greeting/chitchat",
                 "answer": f"Hello! I answer questions about your connected data "
                           f"({caps}). Try: \"how many rows\", \"total by status\", "
                           f"or \"chart by month\"."}
-    if re.search(r"\b(what tables|which columns|schema|describe|list tables|"
-                 r"what data|what metrics|glossary)\b", text, re.I):
+    if re.search(rules.get("metadata_regex", r"^$"), text, re.I):
         return {"scope": "in_scope", "score": 1.0, "reason": "metadata question",
                 "answer": ""}
     # General understanding first: a parsed operation grounded in the
     # catalog (entity/measure/dimension/value/time) is in-scope however
     # it is worded; no catalog link at all is not.
     from ocientai.services import understanding as understanding_svc
-    parsed = understanding_svc.understand(text, catalog, glossary, metrics)
+    parsed = understanding_svc.understand(text, catalog, glossary, metrics,
+                                         tenant_id=tenant_id)
+    if parsed.operation == "clarify_ambiguous":
+        return {"scope": "ambiguous", "score": 0.5,
+                "reason": "understanding: clarify_ambiguous",
+                "answer": (parsed.ambiguities[0] if parsed.ambiguities
+                           else "Could you be more specific?"),
+                "understanding": parsed.to_dict()}
     if parsed.scope == "in_scope" and parsed.operation not in ("",):
         return {"scope": "in_scope",
                 "score": round(max(parsed.confidence, 0.5), 3),
                 "reason": "understanding: " + ",".join(parsed.signals[:4]),
                 "answer": "", "understanding": parsed.to_dict()}
     score = relevance(text, catalog, glossary, metrics)
-    has_data_words = bool(set(tokenize(text)) & DATA_WORDS)
-    for label, pattern in OUT_OF_SCOPE:
-        if pattern.search(text) and score < max(threshold, 0.34):
+    data_words = set(rules.get("data_words", []) or [])
+    has_data_words = bool(set(tokenize(text)) & data_words)
+    for entry in rules.get("out_of_scope", []) or []:
+        label = entry.get("label", "out of scope")
+        if re.search(entry.get("pattern_regex", r"^$"), text, re.I) \
+                and score < max(threshold, 0.34):
             return {"scope": "out_of_scope", "score": round(score, 3),
                     "reason": label,
                     "answer": f"That's outside what I can answer — I only query your "
                               f"connected database ({caps}), so I didn't run any query. "
                               f"Ask me about your data instead, e.g. counts, totals, "
                               f"trends or top records."}
-    if VAGUE.match(text) or (not has_data_words and score == 0 and len(tokenize(text)) <= 3):
+    if re.search(rules.get('vague_regex', r'^$'), text, re.I) or (not has_data_words and score == 0 and len(tokenize(text)) <= 3):
         return {"scope": "ambiguous", "score": round(score, 3), "reason": "too vague",
                 "answer": f"Could you be more specific? I can answer questions about "
                           f"{caps} — for example a count, a total grouped by a column, "
@@ -132,7 +122,7 @@ def classify(question: str, catalog, glossary=None, metrics=None,
                 "answer": f"That doesn't seem related to your connected data ({caps}), "
                           f"so I didn't run any query. Ask about your tables/metrics "
                           f"and I'll answer from the live database."}
-    if score < threshold and len(set(tokenize(text)) & DATA_WORDS) >= 3:
+    if score < threshold and len(set(tokenize(text)) & data_words) >= 3:
         return {"scope": "in_scope", "score": round(score, 3),
                 "reason": "strong data-question shape", "answer": ""}
     if score < threshold and has_data_words:

@@ -1,0 +1,3046 @@
+# Metric/glossary/few-shot seed templates. Seeds are generated per tenant
+# from its catalog on Run All/Glossary and execution-verified; editing
+# here changes the NEXT Run All. Per-tenant: config/tenants/<tenant>.seeds.toml
+[[metrics]]
+name = "revenue"
+column_hints = ["total_amount", "amount", "revenue"]
+aggregate = "SUM"
+synonyms = ["sales", "income", "earnings", "varumanam", "வருமானம்"]
+filter_hint = "status = 'completed'"
+table_hint = "order"
+[[metrics]]
+name = "order_count"
+column_hints = ["order_id", "id"]
+aggregate = "COUNT"
+synonyms = ["orders", "purchases"]
+filter_hint = ""
+table_hint = "order"
+[[metrics]]
+name = "average_order_value"
+column_hints = ["total_amount", "amount"]
+aggregate = "AVG"
+synonyms = ["aov", "avg order", "average order"]
+filter_hint = ""
+table_hint = "order"
+[[metrics]]
+name = "customer_count"
+column_hints = ["customer_id", "id"]
+aggregate = "COUNT"
+synonyms = ["customers", "users", "clients", "vaadikkaiyaalar"]
+filter_hint = ""
+table_hint = "customer"
+[few_shot]
+# Seed question templates per table ({table}/{column}/{dimension} filled
+# from catalog; SQL is composed + execution-verified by the engine).
+question_templates = [
+  "how many rows are in {table}?",
+  "top 5 {dimension} values in {table} by count",
+  "how many distinct {dimension} values are in {table}?",
+  "total {measure} by {dimension} in {table}",
+  "monthly trend of {table} count",
+  "average, minimum and maximum {measure} in {table}",
+  "most recent 10 rows in {table}",
+]
+
+# ---- generated bank (tools/generate_config_banks.py) ----
+# Generated metric/glossary seed patterns.
+[[metric_patterns]]
+name = "sum_order_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["order amount", "amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["order amount", "amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["order amount", "amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["order amount", "amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["order amount", "amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["customer amount", "amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["customer amount", "amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["customer amount", "amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["customer amount", "amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["customer amount", "amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["product amount", "amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["product amount", "amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["product amount", "amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["product amount", "amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["product amount", "amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["item amount", "amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["item amount", "amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["item amount", "amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["item amount", "amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["item amount", "amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["event amount", "amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["event amount", "amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["event amount", "amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["event amount", "amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["event amount", "amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["user amount", "amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["user amount", "amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["user amount", "amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["user amount", "amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["user amount", "amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["client amount", "amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["client amount", "amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["client amount", "amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["client amount", "amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["client amount", "amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["buyer amount", "amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["buyer amount", "amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["buyer amount", "amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["buyer amount", "amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["buyer amount", "amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["account amount", "amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["account amount", "amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["account amount", "amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["account amount", "amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["account amount", "amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_amount"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["invoice amount", "amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_amount"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["invoice amount", "amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_amount"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["invoice amount", "amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_amount"
+column_hints = ["amount"]
+aggregate = "MIN"
+synonyms = ["invoice amount", "amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_amount"
+column_hints = ["amount"]
+aggregate = "MAX"
+synonyms = ["invoice amount", "amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["order revenue", "revenue per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["order revenue", "revenue per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["order revenue", "revenue per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["order revenue", "revenue per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["order revenue", "revenue per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["customer revenue", "revenue per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["customer revenue", "revenue per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["customer revenue", "revenue per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["customer revenue", "revenue per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["customer revenue", "revenue per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["product revenue", "revenue per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["product revenue", "revenue per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["product revenue", "revenue per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["product revenue", "revenue per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["product revenue", "revenue per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["item revenue", "revenue per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["item revenue", "revenue per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["item revenue", "revenue per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["item revenue", "revenue per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["item revenue", "revenue per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["event revenue", "revenue per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["event revenue", "revenue per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["event revenue", "revenue per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["event revenue", "revenue per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["event revenue", "revenue per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["user revenue", "revenue per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["user revenue", "revenue per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["user revenue", "revenue per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["user revenue", "revenue per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["user revenue", "revenue per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["client revenue", "revenue per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["client revenue", "revenue per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["client revenue", "revenue per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["client revenue", "revenue per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["client revenue", "revenue per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["buyer revenue", "revenue per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["buyer revenue", "revenue per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["buyer revenue", "revenue per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["buyer revenue", "revenue per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["buyer revenue", "revenue per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["account revenue", "revenue per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["account revenue", "revenue per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["account revenue", "revenue per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["account revenue", "revenue per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["account revenue", "revenue per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_revenue"
+column_hints = ["revenue"]
+aggregate = "SUM"
+synonyms = ["invoice revenue", "revenue per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_revenue"
+column_hints = ["revenue"]
+aggregate = "AVG"
+synonyms = ["invoice revenue", "revenue per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_revenue"
+column_hints = ["revenue"]
+aggregate = "COUNT"
+synonyms = ["invoice revenue", "revenue per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_revenue"
+column_hints = ["revenue"]
+aggregate = "MIN"
+synonyms = ["invoice revenue", "revenue per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_revenue"
+column_hints = ["revenue"]
+aggregate = "MAX"
+synonyms = ["invoice revenue", "revenue per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["order price", "price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["order price", "price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["order price", "price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["order price", "price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["order price", "price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["customer price", "price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["customer price", "price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["customer price", "price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["customer price", "price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["customer price", "price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["product price", "price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["product price", "price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["product price", "price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["product price", "price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["product price", "price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["item price", "price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["item price", "price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["item price", "price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["item price", "price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["item price", "price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["event price", "price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["event price", "price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["event price", "price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["event price", "price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["event price", "price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["user price", "price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["user price", "price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["user price", "price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["user price", "price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["user price", "price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["client price", "price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["client price", "price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["client price", "price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["client price", "price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["client price", "price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["buyer price", "price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["buyer price", "price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["buyer price", "price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["buyer price", "price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["buyer price", "price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["account price", "price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["account price", "price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["account price", "price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["account price", "price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["account price", "price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_price"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["invoice price", "price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_price"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["invoice price", "price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_price"
+column_hints = ["price"]
+aggregate = "COUNT"
+synonyms = ["invoice price", "price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_price"
+column_hints = ["price"]
+aggregate = "MIN"
+synonyms = ["invoice price", "price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_price"
+column_hints = ["price"]
+aggregate = "MAX"
+synonyms = ["invoice price", "price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["order value", "value per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["order value", "value per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["order value", "value per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["order value", "value per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["order value", "value per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["customer value", "value per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["customer value", "value per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["customer value", "value per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["customer value", "value per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["customer value", "value per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["product value", "value per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["product value", "value per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["product value", "value per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["product value", "value per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["product value", "value per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["item value", "value per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["item value", "value per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["item value", "value per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["item value", "value per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["item value", "value per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["event value", "value per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["event value", "value per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["event value", "value per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["event value", "value per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["event value", "value per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["user value", "value per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["user value", "value per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["user value", "value per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["user value", "value per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["user value", "value per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["client value", "value per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["client value", "value per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["client value", "value per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["client value", "value per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["client value", "value per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["buyer value", "value per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["buyer value", "value per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["buyer value", "value per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["buyer value", "value per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["buyer value", "value per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["account value", "value per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["account value", "value per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["account value", "value per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["account value", "value per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["account value", "value per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_value"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["invoice value", "value per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_value"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["invoice value", "value per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_value"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["invoice value", "value per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_value"
+column_hints = ["value"]
+aggregate = "MIN"
+synonyms = ["invoice value", "value per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_value"
+column_hints = ["value"]
+aggregate = "MAX"
+synonyms = ["invoice value", "value per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["order cost", "cost per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["order cost", "cost per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["order cost", "cost per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["order cost", "cost per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["order cost", "cost per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["customer cost", "cost per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["customer cost", "cost per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["customer cost", "cost per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["customer cost", "cost per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["customer cost", "cost per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["product cost", "cost per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["product cost", "cost per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["product cost", "cost per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["product cost", "cost per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["product cost", "cost per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["item cost", "cost per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["item cost", "cost per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["item cost", "cost per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["item cost", "cost per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["item cost", "cost per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["event cost", "cost per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["event cost", "cost per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["event cost", "cost per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["event cost", "cost per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["event cost", "cost per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["user cost", "cost per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["user cost", "cost per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["user cost", "cost per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["user cost", "cost per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["user cost", "cost per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["client cost", "cost per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["client cost", "cost per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["client cost", "cost per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["client cost", "cost per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["client cost", "cost per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["buyer cost", "cost per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["buyer cost", "cost per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["buyer cost", "cost per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["buyer cost", "cost per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["buyer cost", "cost per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["account cost", "cost per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["account cost", "cost per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["account cost", "cost per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["account cost", "cost per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["account cost", "cost per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_cost"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["invoice cost", "cost per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_cost"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["invoice cost", "cost per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_cost"
+column_hints = ["cost"]
+aggregate = "COUNT"
+synonyms = ["invoice cost", "cost per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_cost"
+column_hints = ["cost"]
+aggregate = "MIN"
+synonyms = ["invoice cost", "cost per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_cost"
+column_hints = ["cost"]
+aggregate = "MAX"
+synonyms = ["invoice cost", "cost per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["order quantity", "quantity per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["order quantity", "quantity per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["order quantity", "quantity per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["order quantity", "quantity per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["order quantity", "quantity per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["customer quantity", "quantity per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["customer quantity", "quantity per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["customer quantity", "quantity per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["customer quantity", "quantity per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["customer quantity", "quantity per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["product quantity", "quantity per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["product quantity", "quantity per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["product quantity", "quantity per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["product quantity", "quantity per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["product quantity", "quantity per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["item quantity", "quantity per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["item quantity", "quantity per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["item quantity", "quantity per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["item quantity", "quantity per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["item quantity", "quantity per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["event quantity", "quantity per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["event quantity", "quantity per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["event quantity", "quantity per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["event quantity", "quantity per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["event quantity", "quantity per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["user quantity", "quantity per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["user quantity", "quantity per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["user quantity", "quantity per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["user quantity", "quantity per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["user quantity", "quantity per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["client quantity", "quantity per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["client quantity", "quantity per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["client quantity", "quantity per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["client quantity", "quantity per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["client quantity", "quantity per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["buyer quantity", "quantity per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["buyer quantity", "quantity per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["buyer quantity", "quantity per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["buyer quantity", "quantity per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["buyer quantity", "quantity per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["account quantity", "quantity per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["account quantity", "quantity per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["account quantity", "quantity per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["account quantity", "quantity per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["account quantity", "quantity per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_quantity"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["invoice quantity", "quantity per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_quantity"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["invoice quantity", "quantity per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_quantity"
+column_hints = ["quantity"]
+aggregate = "COUNT"
+synonyms = ["invoice quantity", "quantity per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_quantity"
+column_hints = ["quantity"]
+aggregate = "MIN"
+synonyms = ["invoice quantity", "quantity per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_quantity"
+column_hints = ["quantity"]
+aggregate = "MAX"
+synonyms = ["invoice quantity", "quantity per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["order total_amount", "total_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["order total_amount", "total_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["order total_amount", "total_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["order total_amount", "total_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["order total_amount", "total_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["customer total_amount", "total_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["customer total_amount", "total_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["customer total_amount", "total_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["customer total_amount", "total_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["customer total_amount", "total_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["product total_amount", "total_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["product total_amount", "total_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["product total_amount", "total_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["product total_amount", "total_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["product total_amount", "total_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["item total_amount", "total_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["item total_amount", "total_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["item total_amount", "total_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["item total_amount", "total_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["item total_amount", "total_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["event total_amount", "total_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["event total_amount", "total_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["event total_amount", "total_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["event total_amount", "total_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["event total_amount", "total_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["user total_amount", "total_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["user total_amount", "total_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["user total_amount", "total_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["user total_amount", "total_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["user total_amount", "total_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["client total_amount", "total_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["client total_amount", "total_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["client total_amount", "total_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["client total_amount", "total_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["client total_amount", "total_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["buyer total_amount", "total_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["buyer total_amount", "total_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["buyer total_amount", "total_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["buyer total_amount", "total_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["buyer total_amount", "total_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["account total_amount", "total_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["account total_amount", "total_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["account total_amount", "total_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["account total_amount", "total_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["account total_amount", "total_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_total_amount"
+column_hints = ["total_amount"]
+aggregate = "SUM"
+synonyms = ["invoice total_amount", "total_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_total_amount"
+column_hints = ["total_amount"]
+aggregate = "AVG"
+synonyms = ["invoice total_amount", "total_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_total_amount"
+column_hints = ["total_amount"]
+aggregate = "COUNT"
+synonyms = ["invoice total_amount", "total_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MIN"
+synonyms = ["invoice total_amount", "total_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_total_amount"
+column_hints = ["total_amount"]
+aggregate = "MAX"
+synonyms = ["invoice total_amount", "total_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["order line_amount", "line_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["order line_amount", "line_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["order line_amount", "line_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["order line_amount", "line_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["order line_amount", "line_amount per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["customer line_amount", "line_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["customer line_amount", "line_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["customer line_amount", "line_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["customer line_amount", "line_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["customer line_amount", "line_amount per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["product line_amount", "line_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["product line_amount", "line_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["product line_amount", "line_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["product line_amount", "line_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["product line_amount", "line_amount per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["item line_amount", "line_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["item line_amount", "line_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["item line_amount", "line_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["item line_amount", "line_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["item line_amount", "line_amount per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["event line_amount", "line_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["event line_amount", "line_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["event line_amount", "line_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["event line_amount", "line_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["event line_amount", "line_amount per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["user line_amount", "line_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["user line_amount", "line_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["user line_amount", "line_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["user line_amount", "line_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["user line_amount", "line_amount per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["client line_amount", "line_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["client line_amount", "line_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["client line_amount", "line_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["client line_amount", "line_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["client line_amount", "line_amount per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["buyer line_amount", "line_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["buyer line_amount", "line_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["buyer line_amount", "line_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["buyer line_amount", "line_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["buyer line_amount", "line_amount per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["account line_amount", "line_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["account line_amount", "line_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["account line_amount", "line_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["account line_amount", "line_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["account line_amount", "line_amount per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_line_amount"
+column_hints = ["line_amount"]
+aggregate = "SUM"
+synonyms = ["invoice line_amount", "line_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_line_amount"
+column_hints = ["line_amount"]
+aggregate = "AVG"
+synonyms = ["invoice line_amount", "line_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_line_amount"
+column_hints = ["line_amount"]
+aggregate = "COUNT"
+synonyms = ["invoice line_amount", "line_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MIN"
+synonyms = ["invoice line_amount", "line_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_line_amount"
+column_hints = ["line_amount"]
+aggregate = "MAX"
+synonyms = ["invoice line_amount", "line_amount per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["order unit_price", "unit_price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["order unit_price", "unit_price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["order unit_price", "unit_price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["order unit_price", "unit_price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["order unit_price", "unit_price per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["customer unit_price", "unit_price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["customer unit_price", "unit_price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["customer unit_price", "unit_price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["customer unit_price", "unit_price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["customer unit_price", "unit_price per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["product unit_price", "unit_price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["product unit_price", "unit_price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["product unit_price", "unit_price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["product unit_price", "unit_price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["product unit_price", "unit_price per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["item unit_price", "unit_price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["item unit_price", "unit_price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["item unit_price", "unit_price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["item unit_price", "unit_price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["item unit_price", "unit_price per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["event unit_price", "unit_price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["event unit_price", "unit_price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["event unit_price", "unit_price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["event unit_price", "unit_price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["event unit_price", "unit_price per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["user unit_price", "unit_price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["user unit_price", "unit_price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["user unit_price", "unit_price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["user unit_price", "unit_price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["user unit_price", "unit_price per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["client unit_price", "unit_price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["client unit_price", "unit_price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["client unit_price", "unit_price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["client unit_price", "unit_price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["client unit_price", "unit_price per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["buyer unit_price", "unit_price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["buyer unit_price", "unit_price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["buyer unit_price", "unit_price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["buyer unit_price", "unit_price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["buyer unit_price", "unit_price per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["account unit_price", "unit_price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["account unit_price", "unit_price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["account unit_price", "unit_price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["account unit_price", "unit_price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["account unit_price", "unit_price per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_unit_price"
+column_hints = ["unit_price"]
+aggregate = "SUM"
+synonyms = ["invoice unit_price", "unit_price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_unit_price"
+column_hints = ["unit_price"]
+aggregate = "AVG"
+synonyms = ["invoice unit_price", "unit_price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_unit_price"
+column_hints = ["unit_price"]
+aggregate = "COUNT"
+synonyms = ["invoice unit_price", "unit_price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MIN"
+synonyms = ["invoice unit_price", "unit_price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_unit_price"
+column_hints = ["unit_price"]
+aggregate = "MAX"
+synonyms = ["invoice unit_price", "unit_price per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "sum_order_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["order sales", "sales per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "avg_order_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["order sales", "sales per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "count_order_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["order sales", "sales per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "min_order_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["order sales", "sales per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "max_order_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["order sales", "sales per order"]
+table_hint = "order"
+[[metric_patterns]]
+name = "sum_customer_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["customer sales", "sales per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "avg_customer_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["customer sales", "sales per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "count_customer_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["customer sales", "sales per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "min_customer_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["customer sales", "sales per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "max_customer_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["customer sales", "sales per customer"]
+table_hint = "customer"
+[[metric_patterns]]
+name = "sum_product_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["product sales", "sales per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "avg_product_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["product sales", "sales per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "count_product_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["product sales", "sales per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "min_product_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["product sales", "sales per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "max_product_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["product sales", "sales per product"]
+table_hint = "product"
+[[metric_patterns]]
+name = "sum_item_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["item sales", "sales per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "avg_item_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["item sales", "sales per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "count_item_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["item sales", "sales per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "min_item_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["item sales", "sales per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "max_item_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["item sales", "sales per item"]
+table_hint = "item"
+[[metric_patterns]]
+name = "sum_event_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["event sales", "sales per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "avg_event_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["event sales", "sales per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "count_event_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["event sales", "sales per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "min_event_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["event sales", "sales per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "max_event_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["event sales", "sales per event"]
+table_hint = "event"
+[[metric_patterns]]
+name = "sum_user_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["user sales", "sales per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "avg_user_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["user sales", "sales per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "count_user_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["user sales", "sales per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "min_user_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["user sales", "sales per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "max_user_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["user sales", "sales per user"]
+table_hint = "user"
+[[metric_patterns]]
+name = "sum_client_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["client sales", "sales per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "avg_client_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["client sales", "sales per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "count_client_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["client sales", "sales per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "min_client_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["client sales", "sales per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "max_client_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["client sales", "sales per client"]
+table_hint = "client"
+[[metric_patterns]]
+name = "sum_buyer_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["buyer sales", "sales per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "avg_buyer_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["buyer sales", "sales per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "count_buyer_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["buyer sales", "sales per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "min_buyer_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["buyer sales", "sales per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "max_buyer_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["buyer sales", "sales per buyer"]
+table_hint = "buyer"
+[[metric_patterns]]
+name = "sum_account_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["account sales", "sales per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "avg_account_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["account sales", "sales per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "count_account_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["account sales", "sales per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "min_account_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["account sales", "sales per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "max_account_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["account sales", "sales per account"]
+table_hint = "account"
+[[metric_patterns]]
+name = "sum_invoice_sales"
+column_hints = ["sales"]
+aggregate = "SUM"
+synonyms = ["invoice sales", "sales per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "avg_invoice_sales"
+column_hints = ["sales"]
+aggregate = "AVG"
+synonyms = ["invoice sales", "sales per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "count_invoice_sales"
+column_hints = ["sales"]
+aggregate = "COUNT"
+synonyms = ["invoice sales", "sales per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "min_invoice_sales"
+column_hints = ["sales"]
+aggregate = "MIN"
+synonyms = ["invoice sales", "sales per invoice"]
+table_hint = "invoice"
+[[metric_patterns]]
+name = "max_invoice_sales"
+column_hints = ["sales"]
+aggregate = "MAX"
+synonyms = ["invoice sales", "sales per invoice"]
+table_hint = "invoice"

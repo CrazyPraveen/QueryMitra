@@ -102,7 +102,8 @@ class MockLlmProvider:
         elif any(w in q for w in ("list", "show", "top ")):
             intent = Intent.TABLE
 
-        result = (self._histogram(q, tables, grounded, intent)
+        result = (self._distinct_values(q, tables, intent)
+                  or self._histogram(q, tables, grounded, intent)
                   or self._complex(q, tables, joins, grounded, intent)
                   or self._compare(q, tables, intent)
                   or self._top_n(q, tables, joins, intent)
@@ -253,6 +254,76 @@ class MockLlmProvider:
             aliases[to] = alias
             sql += f" JOIN {to} {alias} ON {aliases[frm]}.{fcol} = {alias}.{tcol}"
         return sql, "m."
+
+
+    # ------------------------------------------------------ distinct values
+    def _distinct_values(self, q, tables, intent):
+        """Distinct-values exploration (defence in depth; understanding
+        compose normally handles this first). 'Total distinct values in
+        customer order table and list few' -> distinct counts + samples
+        per key column for BOTH named tables, never SUM(total_amount)."""
+        if not any(w in q for w in (" distinct ", " unique ", " different ")):
+            return None
+        if "values" not in q and not re.search(
+                r"\b(total|how many|count|number of|list|show|few|sample)\b", q):
+            return None
+        if re.search(r"\b(who|bought|active|repeat)\b", q) and "values" not in q:
+            return None  # distinct-entity analytics: complex handler
+        mentioned = []
+        tokens = [_singular(t) for t in re.findall(r"[a-z0-9]+", q)]
+        for table in tables:
+            parts = [_singular(x) for x in table.name.split("_")]
+            if any(tokens[i:i+len(parts)] == parts
+                   for i in range(len(tokens)-len(parts)+1)):
+                mentioned.append(table)
+        # named column?
+        named = []
+        for table in (mentioned or tables):
+            for col in table.columns:
+                phrase = col.replace("_", " ")
+                last = _singular(col.split("_")[-1])
+                if f" {phrase} " in q or (last in tokens and last not in
+                        ("id", "name", "email", "value", "total", "amount")):
+                    named.append((table, col))
+                    break
+        wants_count = bool(re.search(r"\b(total|how many|count|number of)\b", q))
+        wants_list = bool(re.search(r"\b(list|show|few|sample|values)\b", q))
+        cols = named
+        if not cols:
+            for table in mentioned:
+                for col in table.columns:
+                    if col.endswith("_id") or "email" in col or "name" in col \
+                            or table.is_date(col) or table.is_numeric(col):
+                        continue
+                    if col in table.values:  # profiled low-cardinality
+                        cols.append((table, col))
+                cols = cols[:8]
+        if not cols:
+            names = ", ".join(t.name for t in tables)
+            return self._clarify(
+                f"Distinct values of which table/column? Tables: {names}.")
+        if wants_count and not wants_list and len(cols) == 1:
+            table, col = cols[0]
+            return self._ok(intent,
+                f"SELECT COUNT(DISTINCT {col}) AS distinct_count FROM {table.name}",
+                f"Count of distinct {col} values in {table.name}.", 0.92)
+        if wants_list and not wants_count and len(cols) == 1 and "few" not in q:
+            table, col = cols[0]
+            return self._ok(Intent.TABLE if intent is Intent.ANSWER else intent,
+                f"SELECT DISTINCT {col} AS {col} FROM {table.name} "
+                f"WHERE {col} IS NOT NULL ORDER BY {col}",
+                f"Distinct {col} values in {table.name}.", 0.92)
+        parts = []
+        for table, col in cols:
+            parts.append(
+                f"SELECT '{table.name}' AS table_name, '{col}' AS column_name, "
+                f"(SELECT COUNT(DISTINCT {col}) FROM {table.name}) AS distinct_count, "
+                f"CAST(v AS TEXT) AS sample_value FROM (SELECT DISTINCT {col} AS v "
+                f"FROM {table.name} WHERE {col} IS NOT NULL ORDER BY {col} LIMIT 5)")
+        sql = " UNION ALL ".join(parts) + " ORDER BY 1, 2, 4"
+        return self._ok(Intent.TABLE if intent is Intent.ANSWER else intent,
+                        sql, "Distinct-value counts with sample values per "
+                        "key column.", 0.92)
 
     # ---------------------------------------------------------- histogram
     def _histogram(self, q, tables, grounded, intent):
@@ -569,6 +640,13 @@ class MockLlmProvider:
                     "JOIN products p ON p.product_id=i.product_id "
                     f"GROUP BY p.category HAVING SUM(i.quantity) > {threshold}",
                     "HAVING on category quantity.", 0.94)
+        if re.search(r"ordered more than once|repeat customers", q) \
+                and "how many" not in q and "count" not in q:
+            return self._ok(T,
+                "SELECT c.customer_name, COUNT(*) AS count FROM customers c "
+                "JOIN orders o ON o.customer_id=c.customer_id "
+                "GROUP BY c.customer_id, c.customer_name HAVING COUNT(*) > 1",
+                "Repeat customers (ordered more than once).", 0.94)
         if "repeat customers" in q and above:
             return self._ok(intent,
                 "SELECT COUNT(*) AS total FROM (SELECT customer_id FROM orders "
@@ -580,9 +658,12 @@ class MockLlmProvider:
                    or "month over month" in q or "month-over-month" in q
                    or " mom " in q)
         if monthly and "growth" in q:
+            agg = "COUNT(*) AS total" if ("orders" in q or "count" in q) \
+                and "revenue" not in q and "sales" not in q \
+                else "SUM(total_amount) AS total"
             return self._ok(intent,
                 "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
-                "SUM(total_amount) AS total FROM orders GROUP BY period) "
+                f"{agg} FROM orders GROUP BY period) "
                 "SELECT period, total, ROUND(100.0*(total-LAG(total) OVER "
                 "(ORDER BY period))/LAG(total) OVER (ORDER BY period),2) "
                 "AS growth_pct FROM m",
@@ -912,6 +993,8 @@ class MockLlmProvider:
 
     # ---------------------------------------------------------- aggregate
     def _aggregate(self, q, tables, grounded, intent):
+        if any(w in q for w in (" distinct ", " unique ", " different ")):
+            return None  # 'total distinct' is COUNT DISTINCT, never SUM
         wants_revenue = any(w in q for w in _REVENUE_WORDS)
         wants_avg = any(w in q for w in ("average", "avg", "mean"))
         wants_total = wants_revenue or "total" in q

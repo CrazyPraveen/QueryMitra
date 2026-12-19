@@ -1,0 +1,1943 @@
+# Intent router keywords (first match wins). Per-tenant override file:
+# config/tenants/<tenant>.intent.toml
+[[patterns]]
+intent = "sql_only"
+pattern_regex = '\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query'
+[[patterns]]
+intent = "chart"
+pattern_regex = '\b(chart|graph|plot|trend|visualise|visualize|histogram|distribution|spread)\b'
+[[patterns]]
+intent = "explain"
+pattern_regex = '\b(explain|what does|meaning of)\b'
+[[patterns]]
+intent = "metadata_question"
+pattern_regex = '\b(what tables|which columns|schema|describe)\b'
+[[patterns]]
+intent = "compare"
+pattern_regex = '\b(compare|vs\.?|versus|difference between)\b'
+[[patterns]]
+intent = "table"
+pattern_regex = '\b(list|show|top \d+)\b'
+
+# ---- generated bank (tools/generate_config_banks.py) ----
+# Generated intent phrase examples (training/eval).
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query to active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for sales by channel"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for orders by status"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for customers by city"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for products"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for revenue by segment"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for items sold"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show sql for active customers"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me sql for active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me graph of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me plot active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of revenue"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of sales by channel"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of orders by status"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of customers by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of products"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of revenue by segment"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of items sold"
+[[phrase_examples]]
+intent = "chart"
+phrase = "trend of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please trend of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me trend of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me trend of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know trend of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show trend of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me trend of active customers"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me trend of active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain orders"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain revenue"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain sales by channel"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain orders by status"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain customers by city"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain products"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain revenue by segment"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain items sold"
+[[phrase_examples]]
+intent = "explain"
+phrase = "explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me explain active customers"
+[[phrase_examples]]
+intent = "explain"
+phrase = "what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "can you tell me what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "show me what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "i want to know what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "could you show what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "give me what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "tell me what does customers mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "what does orders mean"
+[[phrase_examples]]
+intent = "explain"
+phrase = "please what does orders mean"

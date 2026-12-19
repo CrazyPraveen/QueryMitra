@@ -4,7 +4,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from ocientai.adapters.llm_common import SYSTEM_PROMPT
+from ocientai.adapters.llm_common import system_prompt
 from ocientai.config import AppConfig
 from ocientai.domain.catalog import Catalog
 from ocientai.domain.models import Intent, SqlResult
@@ -14,19 +14,16 @@ from ocientai.services import (audit, critic, entity_link, future, guardrails, i
                                   scope as scope_svc, tokens, understanding as understanding_svc)
 log = get_logger('chat')
 
-INTENT_PATTERNS = [
-    (Intent.SQL_ONLY, re.compile(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", re.I)),
-    (Intent.CHART, re.compile(r"\b(chart|graph|plot|trend|visualise|visualize|histogram|distribution|spread)\b", re.I)),
-    (Intent.EXPLAIN, re.compile(r"\b(explain|what does|meaning of)\b", re.I)),
-    (Intent.METADATA, re.compile(r"\b(what tables|which columns|schema|describe)\b", re.I)),
-    (Intent.COMPARE, re.compile(r"\b(compare|vs\.?|versus|difference between)\b", re.I)),
-    (Intent.TABLE, re.compile(r"\b(list|show|top \d+)\b", re.I)),
-]
-
-
-def route_intent(question: str) -> Intent:
-    for intent, pattern in INTENT_PATTERNS:
-        if pattern.search(question):
+def route_intent(question: str, tenant_id: str = "") -> Intent:
+    """Intent keywords from config/intent.toml (hot-reloaded,
+    per-tenant override). First pattern match wins."""
+    from ocientai.services.rules_config import load_rules
+    for entry in load_rules("intent", tenant_id).get("patterns", []):
+        try:
+            intent = Intent(entry["intent"])
+        except (KeyError, ValueError):
+            continue
+        if re.search(entry.get("pattern_regex", ""), question, re.I):
             return intent
     return Intent.ANSWER
 
@@ -100,7 +97,7 @@ class ChatEngine:
         cfg = self.config
         ctx.question = entity_link.normalise_whitespace(ctx.question)
         if cfg.ai_flag("multilingual", True):
-            ctx.question, ctx.language = entity_link.normalise_question(ctx.question)
+            ctx.question, ctx.language = entity_link.normalise_question(ctx.question, self.tenant_id)
         if ctx.session_id and cfg.ai_flag("conversation_memory", True):
             ctx.question, ctx.followup = planner.resolve_followup(
                 ctx.question, self.store.conversation(ctx.session_id, limit=1))
@@ -123,7 +120,7 @@ class ChatEngine:
         ctx.glossary = self.store.load_glossary()
         ctx.understanding = understanding_svc.understand(
             ctx.question, ctx.catalog, ctx.glossary,
-            self.store.load_metrics())
+            self.store.load_metrics(), tenant_id=self.tenant_id)
         ctx.catalog_version = self.store.catalog_version()
         # SCOPE GUARD: before cache, LLM or any DB query. Greetings and
         # out-of-scope questions (weather, news, general knowledge, unrelated
@@ -131,6 +128,7 @@ class ChatEngine:
         if cfg.scope_flag("enabled", True) and not ctx.followup:
             ctx.scope = scope_svc.classify(
                 ctx.question, ctx.catalog, ctx.glossary, self.store.load_metrics(),
+                tenant_id=self.tenant_id,
                 threshold=float(cfg.scope_flag("relevance_threshold", 0.2)))
             if ctx.scope["scope"] != "in_scope":
                 outcome = {"greeting": "greeting", "out_of_scope": "out_of_scope",
@@ -163,7 +161,7 @@ class ChatEngine:
         return None
 
     def _stage_metadata(self, ctx: _AskContext) -> dict | None:
-        ctx.intent = route_intent(ctx.question)
+        ctx.intent = route_intent(ctx.question, self.tenant_id)
         if ctx.intent is Intent.METADATA:
             assert ctx.catalog is not None
             answer = "Tables: " + ", ".join(
@@ -239,6 +237,16 @@ class ChatEngine:
     def _stage_generate(self, ctx: _AskContext) -> dict | None:
         """Generate + critic/AST/calibration/abstain/escalate/access checks."""
         cfg = self.config
+        if ctx.understanding is not None and \
+                ctx.understanding.operation == "clarify_ambiguous":
+            answer = (ctx.understanding.ambiguities or
+                      ["Could you be more specific?"])[0]
+            return self._finish(
+                ctx.question, Intent.CLARIFY, None, answer, [], [], None,
+                [], ctx.started, scope="ambiguous", outcome="clarify",
+                session_id=ctx.session_id,
+                catalog_version=ctx.catalog_version, live=False,
+                understanding=ctx.understanding.to_dict())
         result, error = None, None
         from ocientai.adapters.mock_llm import MockLlmProvider
         if isinstance(self.llm, MockLlmProvider) \
@@ -360,7 +368,7 @@ class ChatEngine:
                 result.confidence, ctx.verdict["ok"], self.config):
             bigger = None
             try:
-                bigger = self.escalation_llm.generate_sql(SYSTEM_PROMPT, ctx.prompt)
+                bigger = self.escalation_llm.generate_sql(system_prompt(self.tenant_id), ctx.prompt)
                 bigger = self._with_sql(bigger, guardrails.validate_sql(bigger.sql))
                 if bigger.confidence >= result.confidence:
                     result, ctx.escalated = bigger, True
@@ -400,7 +408,7 @@ class ChatEngine:
                 sql, self.config.row_limit, self.config.query_timeout_seconds)
         except Exception as exc:  # one execution-feedback correction round
             corrected = self.llm.generate_sql(
-                SYSTEM_PROMPT,
+                system_prompt(self.tenant_id),
                 ctx.prompt + f"\nEXECUTION ERROR: {exc}\nReturn corrected JSON only.")
             sql = guardrails.apply_limit(guardrails.validate_sql(corrected.sql),
                                          self.config.row_limit,
@@ -493,7 +501,7 @@ class ChatEngine:
         chart = asdict(result.chart) if result.chart else None
         if self.config.ai_flag("chart_recommender", True):
             chart = insights.recommend_chart(columns, rows, result.intent.value,
-                                             ctx.question) or chart
+                                             ctx.question, self.tenant_id) or chart
         chart = chart or self._auto_chart(result, columns, rows)
         if chart and chart.get("chart_type") == "bar" and columns and any(
                 w in columns[0].lower()
@@ -515,7 +523,8 @@ class ChatEngine:
     def _narration_for(self, ctx: _AskContext, result: SqlResult, answer: str,
                        columns: list[str],
                        rows: list[Any]) -> tuple[dict, dict]:
-        narration = insights.narrate(columns, rows, result.intent.value) \
+        narration = insights.narrate(columns, rows, result.intent.value,
+                                     self.tenant_id) \
             if self.config.ai_flag("insights", True) \
             else {"insights": [], "followups": []}
         # Only auto-insights are checked/stripped; the answer itself is
@@ -550,7 +559,7 @@ class ChatEngine:
         result, error = None, None
         for _attempt in range(self.config.self_correction_retries + 1):
             try:
-                result = self.llm.generate_sql(SYSTEM_PROMPT, prompt)
+                result = self.llm.generate_sql(system_prompt(self.tenant_id), prompt)
                 if result.sql:
                     result = self._with_sql(result, guardrails.validate_sql(result.sql))
                 break
@@ -573,7 +582,7 @@ class ChatEngine:
             return result, verdict
         try:
             fixed = self.llm.generate_sql(
-                SYSTEM_PROMPT, prompt + "\nCRITIC ISSUES: "
+                system_prompt(self.tenant_id), prompt + "\nCRITIC ISSUES: "
                 + "; ".join(verdict["issues"]) + "\nReturn corrected JSON only.")
             fixed = self._with_sql(fixed, guardrails.validate_sql(fixed.sql))
             new_verdict = critic.verify_sql(fixed.sql, question, catalog, matched_metrics)

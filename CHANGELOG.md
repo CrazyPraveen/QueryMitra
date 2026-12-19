@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.7.0 — distinct-values fix, ambiguous-word traps, config separation, 500+ banks
+- "Total distinct values in customer order table and list out few" no
+  longer returns revenue SUM: distinct-values intent beats total/sum,
+  compound table shows distinct counts + few sample values per key
+  column for both tables.
+- Ambiguous-word traps fixed generally (total/average/top/best/latest/
+  list/count/revenue/how much/how many/per/difference/share/unique/
+  duplicate/empty/summary/details...), clarify when truly ambiguous.
+  Eval: ambiguous 540/540 (was 47/100 on first 100), questions 100/100,
+  understanding 100/100, joins/big 52/52, histogram 12/12.
+- Rules moved out of code into config/*.toml (understanding, prompts,
+  synonyms/Tanglish, scope, intent, chart, narrator, seeds, UI),
+  hot-reloaded, validated, per-tenant override in config/tenants/.
+  See CONFIG_GUIDE.md audit table.
+- 500+ generated+curated banks per category (tools/generate_config_banks.py):
+  Tanglish variants 769, operator variants 600, intent examples 640,
+  prompt examples 640 (retrieval top-k only), seed patterns 500,
+  chart cases 984, ambiguous phrasings 540. Deduped; load <5s tested;
+  ask p50 ~72ms local mock.
+- Observability: JSON structured logging + log_event fields,
+  /api/tenant-metrics, generated API.md, adapter contract tests,
+  Mongo explain() parity, dead-import cleanup, mypy tightening for
+  config modules. Deferred: splitting understanding.py (1884 lines)
+  until trap logic stabilises; few-shot candidate SQL shapes remain
+  engine code (templates/seeds are config).
+
+
 ## v1.6.0 — rollout layer: tenants, budgets, accuracy gate, load + 1M-row test
 - Tenant isolation end-to-end: per-tenant store file (catalog/glossary/
   metrics/examples/cache/question log/golden physically separate),

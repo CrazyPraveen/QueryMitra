@@ -6,7 +6,7 @@ from typing import Any
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from ocientai.adapters.embeddings import make_embedder
 from ocientai.adapters.factory import make_db_adapter
@@ -174,6 +174,10 @@ class App:
         from ocientai.services.history_mining import mine_history
         llm = self.engine.llm if self.config.llm.provider != "mock" else None
         return mine_history(self.adapter, self.store, self.config, llm=llm)
+
+    def ui_config(self) -> dict:
+        from ocientai.services.rules_config import load_rules
+        return load_rules("ui", getattr(self, "tenant_id", "default"))
 
     def suggestions(self, limit: int = 8) -> dict:
         from ocientai.services.suggestions import build_suggestions
@@ -355,6 +359,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/metrics": self._get_metrics_text,
             "/api/catalog": lambda: send(self._t().catalog()),
             "/api/suggestions": lambda: send(self._t().suggestions()),
+            "/api/ui-config": lambda: send(self._t().ui_config()),
             "/api/preflight": lambda: send(self._t().preflight()),
             "/api/glossary": lambda: send(self._t().glossary()),
             "/api/audit": lambda: send(self._t().store.audit()),
@@ -373,7 +378,19 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/tenants": lambda: send(self.app.tenants.list()),
             "/api/usage": lambda: send(self.app.tenants.usage_summary(
                 getattr(self, "_tenant_id", "default"))),
+            "/api/tenant-metrics": self._get_tenant_metrics,
         }
+
+    def _get_tenant_metrics(self) -> None:
+        """Per-tenant observability: usage/budgets + accuracy +
+        question analytics in one call (tenant-isolated)."""
+        tenant_id = getattr(self, "_tenant_id", "default")
+        self._send({
+            "tenant_id": tenant_id,
+            "usage": self.app.tenants.usage_summary(tenant_id),
+            "accuracy": self._t().accuracy(),
+            "questions": self._t().store.question_analytics(),
+        })
 
     # --- POST handlers ---
     def _post_run(self) -> None:

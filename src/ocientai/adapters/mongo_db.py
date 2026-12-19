@@ -223,6 +223,12 @@ class MongoAdapter:
             catalog.tables.append(table)
         return catalog
 
+    def explain(self, sql: str) -> str:
+        """Contract parity with SQL adapters: MongoDB has no SQL
+        EXPLAIN here; describe the read-only pipeline instead."""
+        return ("MongoDB read-only aggregation pipeline "
+                f"(no writes permitted): {str(sql)[:200]}")
+
     def profile_table(self, table: str, sample_rows: int,
                       columns: list[str] | None = None) -> dict:
         db = self._db()
