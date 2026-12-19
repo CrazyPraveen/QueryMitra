@@ -1,5 +1,50 @@
 # Changelog
 
+## v1.8.0 — negation/group/top composed questions, scenario matrix, new-DB proof, universal scope guard
+- Fixed inverted negation + distinct hijack: "club up … unique values …
+  top 10 … places must not be in chennai and bangalore" now returns
+  grouped counts by city with `city NOT IN ('Chennai','Bengaluru')`.
+  General precedence: explicit negation+group/top beats distinct-sample
+  listing; distinct only when explicitly about values. Negation cues,
+  club words and place aliases are config (config/understanding.toml).
+- Scenario matrix (SCENARIO_MATRIX.md): negation scope, conjunction/
+  disjunction, quantifiers, comparisons, ranges, relative/absolute
+  time, grouping/ranking/limits, distinct/unique, aggregation choice,
+  entity/value ambiguity, multi-sentence accumulation, follow-ups,
+  corrections, out-of-scope, write attempts, empty/huge, typos/
+  Tanglish/voice — parse rule, precedence, clarify-vs-answer,
+  validation per dimension. Combinatorial eval 1013 cases:
+  877/1013 -> 1013/1013. Composed eval 100/100 (was 22/100).
+- No hardcoding proof: fresh hospital+education schema (patients/
+  doctors/appointments/students/courses), Run All + 204 combinatorial
+  questions + 3 conversation-context sequences: 204/204, context 3/3.
+  Caught and fixed generally: dimension-named table hijack
+  (course/courses), single-letter values (grade A/B), synth crashing
+  on non-sample schemas.
+- Fine-tuning loop: catalog-parameterised scenario families in synth
+  generation (any schema generates its own training data, execution-
+  filtered); DPO hard negatives include negation inversion
+  (NOT IN -> IN). New-schema synth: 210 candidates -> 196 kept,
+  160 DPO pairs.
+- Universal DB AI Scope Guard adapted into config/scope.toml
+  (original rules preserved): database discovery, data retrieval,
+  advanced analytics, SQL generation/explain, data quality/profiling,
+  visualization/reporting and troubleshooting are IN-SCOPE routed to
+  handlers (route/handler on every answer); mutation/DDL, admin ops,
+  backup/HA, external actions and general topics are out. Conversation
+  intents, logical ops, temporal, context, ambiguity, multilingual,
+  security, execution, routing, outcomes, fallback and observability
+  sections wired in scope.py/chat.py, category routing tested.
+- Narrator/intent expansion: 765 narrator template variants across
+  13 categories (top/bottom/anomaly/trend/concentration/compare/
+  forecast/empty/stable/spread/growth/decline/followups, Tamil/simple
+  wording), new insight types wired in insights.py, intent patterns +
+  examples for forecast/anomaly/report/troubleshoot/data-quality/
+  followup/correction, config audit additions across chart/synonyms/
+  ui/understanding/prompts.
+- Evals retained: questions 100/100, ambiguous 540/540,
+  understanding 100/100, joins/big 52/52, histogram 12/12.
+
 ## v1.7.0 — distinct-values fix, ambiguous-word traps, config separation, 500+ banks
 - "Total distinct values in customer order table and list out few" no
   longer returns revenue SUM: distinct-values intent beats total/sum,

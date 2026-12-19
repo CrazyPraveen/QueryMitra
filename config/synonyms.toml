@@ -1,6 +1,14 @@
 # Synonyms + Tanglish/Tamil transliteration — edit/extend here.
 # Per-tenant: config/tenants/<tenant>.synonyms.toml (deep-merged).
 [transliteration]
+"thogai" = "amount"
+"laabam" = "profit"
+"illaama" = "excluding"
+"thavira" = "excluding"
+"serthu" = "club up"
+"pirichu" = "breakdown by"
+"adhigam" = "highest"
+"kammi" = "lowest"
 "vaadikkaiyaalar" = "customer"
 "vaadikkaiyalar" = "customer"
 "வாடிக்கையாளர்" = "customer"

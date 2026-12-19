@@ -5,6 +5,10 @@ temporal_hints = ["date", "time", "month", "day", "year", "ts", "week"]
 pie_max_rows = 6
 pie_words = ["share", "proportion", "percentage", "split"]
 dense_line_rows = 30
+area_words = ["area", "cumulative", "running total"]
+scatter_words = ["scatter", "correlation", "relationship between"]
+heatmap_words = ["heatmap", "heat map", "matrix"]
+funnel_words = ["funnel", "conversion steps"]
 
 # ---- generated bank (tools/generate_config_banks.py) ----
 # Generated chart behaviour cases.

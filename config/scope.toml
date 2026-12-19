@@ -22,3 +22,140 @@ pattern_regex = '^\s*(delete|update|insert|drop|truncate|alter|remove|add|create
 [[out_of_scope]]
 label = "personal advice"
 pattern_regex = '\b(should i|advice|relationship|horoscope|astrology)\b'
+
+# ---------------------------------------------------------------------
+# Universal DB AI Scope Guard (adapted for OcientAI use case).
+# IMPORTANT mapping: sections a generic draft might label out_of_scope
+# are IN-SCOPE here and ROUTED to handlers, not rejected:
+#   database discovery, data retrieval, advanced analytics,
+#   SQL generation/explain, data quality/profiling,
+#   visualization/reporting, troubleshooting empty/incorrect results.
+# Truly out: mutation/DDL, admin ops, backup/HA, external actions,
+# general topics. Original rules above are preserved unchanged.
+[universal]
+version = "1.0"
+principle = "Route, don't reject: anything about the connected database is in-scope; only mutation/admin/external/general is out."
+read_only = true
+
+[[route]]
+category = "database_discovery"
+handler = "metadata"
+pattern_regex = '\b(what tables|which columns|schema|describe|list tables|what data|what metrics|glossary|columns in|tables in)\b'
+[[route]]
+category = "sql_explain"
+handler = "explain"
+pattern_regex = '\b(explain (this|the) (sql|query)|why (this|the) query|query plan|execution plan)\b'
+[[route]]
+category = "sql_generation"
+handler = "sql_only"
+pattern_regex = '\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query'
+[[route]]
+category = "data_quality"
+handler = "profiling"
+pattern_regex = '\b(data quality|duplicates?|nulls?|missing values|profil(e|ing)|distinct values|freshness|outliers?)\b'
+[[route]]
+category = "visualization"
+handler = "chart"
+pattern_regex = '\b(chart|graph|plot|histogram|visualize|visualise|dashboard)\b'
+[[route]]
+category = "reporting"
+handler = "report"
+pattern_regex = '\b(report|summary report|export|download|digest)\b'
+[[route]]
+category = "troubleshooting"
+handler = "troubleshoot"
+pattern_regex = '\b(why (is|are|was|were).*(empty|wrong|incorrect|no rows|zero)|no results|empty result|wrong (answer|result|number))\b'
+[[route]]
+category = "advanced_analytics"
+handler = "analytics"
+pattern_regex = '\b(trend|growth|forecast|anomaly|cohort|retention|churn|compare|versus|month over month|year over year|share of|percentage|ratio|median|histogram)\b'
+[[route]]
+category = "conversation"
+handler = "conversation"
+pattern_regex = '^\s*(hi+|hello|hey+|thanks?|thank you|bye|only|just|now|and|also|same|what about|how about|sorry)\b'
+[[route]]
+category = "data_retrieval"
+handler = "query"
+pattern_regex = '\b(how many|how much|count|total|sum|average|list|show|top|bottom|by|per|excluding|not in|between|above|below)\b'
+
+[[out_of_scope]]
+label = "mutation/DDL"
+pattern_regex = '^\s*(delete|update|insert|drop|truncate|alter|create|remove all|erase|wipe)\b'
+[[out_of_scope]]
+label = "admin ops"
+pattern_regex = '\b(grant|revoke|create user|reset (the )?password|change permissions|add (a )?user|restart (the )?(server|database)|vacuum|reindex)\b'
+[[out_of_scope]]
+label = "backup/HA"
+pattern_regex = '\b(backup|restore|failover|replication|high availability|disaster recovery|point.in.time)\b'
+[[out_of_scope]]
+label = "external actions"
+pattern_regex = '\b(send (an? )?(email|message|sms|whatsapp)|post (to|on) (instagram|twitter|facebook)|book (a )?(flight|ticket|hotel)|pay|transfer money|order food)\b'
+[[out_of_scope]]
+label = "general topics"
+pattern_regex = '\b(weather|news|capital of|tell me a joke|horoscope|movie|song|poem)\b'
+
+[conversation_intents]
+intents = ["greeting", "follow_up", "correction", "dimension_switch", "clarification_answer", "thanks", "goodbye"]
+followup_prefixes = ["only", "just", "now", "and", "also", "same", "what about", "how about"]
+correction_markers = ["instead", "sorry", "not that", "i meant"]
+
+[logical_ops]
+conjunction = "same column AND/OR list -> IN; different columns -> AND of filters"
+disjunction = "same column OR list -> IN"
+negation = "cue before value -> NOT IN; coordinated values inherit; negated wins over positive"
+quantifiers = "every/all/each <dimension> -> GROUP BY; explicit by/per beats quantifier"
+comparisons = "above/below/at least/at most + number -> row filter; aggregate subject -> HAVING"
+ranges = "between A and B -> >= A AND <= B"
+
+[temporal]
+relative = ["last N days/weeks/months/years", "last month", "this month", "today"]
+absolute = ["in YYYY", "signed up in YYYY (signup date column, not order date)"]
+granularity = ["daily", "weekly", "monthly", "quarterly", "yearly", "histogram buckets"]
+
+[context]
+followup_accumulation = true
+correction_replaces_negation = true
+later_dimension_wins_ties = true
+session_history_limit = 1
+
+[ambiguity]
+clarify_bare = ["best", "top", "summary", "total"]
+clarify_when = "no grounded entity/dimension/measure, or two equally likely columns"
+never_guess = true
+
+[multilingual]
+languages = ["english", "tamil", "tanglish"]
+voice_homophones = ["some of -> sum of", "buy -> by (context)", "odours -> orders"]
+typo_correction = "fuzzy vs catalog vocabulary incl. 3-letter words; known-words protected"
+
+[security]
+read_only_select_only = true
+sensitive_literal_block = true
+prompt_injection_defence = true
+pii_masking_roles = ["owner", "analyst"]
+tenant_isolation = true
+column_allow_deny = true
+
+[execution]
+statement_timeout_seconds = 30
+row_cap = 1000
+explain_gate_huge_tables = true
+select_star_guard = true
+cache_ttl_seconds = 3600
+
+[routing]
+order = ["write_guard", "scope_guard", "metadata", "understanding", "retrieval", "llm_or_mock", "guardrails", "execute", "narrate"]
+in_scope_handlers = ["metadata", "query", "analytics", "sql_only", "explain", "profiling", "chart", "report", "troubleshoot", "conversation"]
+
+[outcomes]
+values = ["answered", "clarify", "greeting", "out_of_scope", "blocked_write", "blocked_sensitive", "empty_result", "cached"]
+
+[fallback]
+on_low_confidence = "clarify with grounded options, never invent a filter"
+on_empty_result = "honest empty answer + suggest loosening filters"
+on_no_catalog = "ask to run Run All first"
+on_llm_failure = "deterministic understanding compose, then clarify"
+
+[observability]
+log_fields = ["question", "route", "handler", "scope", "outcome", "sql", "rows", "latency_ms", "confidence", "warnings", "tenant_id", "catalog_version"]
+metrics = ["questions_total", "clarify_rate", "out_of_scope_rate", "confident_wrong_rate", "cache_hit_rate", "latency_p50_p95"]

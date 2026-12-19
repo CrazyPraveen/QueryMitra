@@ -19,6 +19,28 @@ pattern_regex = '\b(compare|vs\.?|versus|difference between)\b'
 intent = "table"
 pattern_regex = '\b(list|show|top \d+)\b'
 
+[[patterns]]
+intent = "forecast"
+pattern_regex = '\b(forecast|predict|projection|next (month|quarter|year) (revenue|sales|orders))\b'
+[[patterns]]
+intent = "anomaly"
+pattern_regex = '\b(anomal(y|ies)|outliers?|unusual|spike|drop suddenly)\b'
+[[patterns]]
+intent = "report"
+pattern_regex = '\b(report|export|download|digest|summary report)\b'
+[[patterns]]
+intent = "troubleshoot"
+pattern_regex = '\b(why (is|are).*(empty|wrong|zero|no rows)|wrong (answer|result)|no results)\b'
+[[patterns]]
+intent = "data_quality"
+pattern_regex = '\b(duplicates?|nulls?|missing values|data quality|distinct values|profil(e|ing))\b'
+[[patterns]]
+intent = "followup"
+pattern_regex = '^\s*(only|just|now|and|also|same|what about|how about)\b'
+[[patterns]]
+intent = "correction"
+pattern_regex = '\b(instead|sorry|i meant|not that)\b'
+
 # ---- generated bank (tools/generate_config_banks.py) ----
 # Generated intent phrase examples (training/eval).
 [[phrase_examples]]
@@ -1941,3 +1963,677 @@ phrase = "what does orders mean"
 [[phrase_examples]]
 intent = "explain"
 phrase = "please what does orders mean"
+
+# ---- generated intent examples v2 (tools/generate_narrator_intent_banks.py) ----
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast revenue next month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast revenue next month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you forecast revenue next month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast revenue next month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast revenue next month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast revenue next month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you forecast revenue next month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "predict sales"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please predict sales"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you predict sales"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me predict sales"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me predict sales"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know predict sales"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you predict sales"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "what will orders be next quarter"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please what will orders be next quarter"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you what will orders be next quarter"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me what will orders be next quarter"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me what will orders be next quarter"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know what will orders be next quarter"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you what will orders be next quarter"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "any anomalies in revenue"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please any anomalies in revenue"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you any anomalies in revenue"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me any anomalies in revenue"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me any anomalies in revenue"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know any anomalies in revenue"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you any anomalies in revenue"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "unusual orders"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please unusual orders"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you unusual orders"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me unusual orders"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me unusual orders"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know unusual orders"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you unusual orders"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "outliers by city"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please outliers by city"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you outliers by city"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me outliers by city"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me outliers by city"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know outliers by city"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you outliers by city"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me a report"
+[[phrase_examples]]
+intent = "report"
+phrase = "please give me a report"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you give me a report"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me give me a report"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me give me a report"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know give me a report"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you give me a report"
+[[phrase_examples]]
+intent = "report"
+phrase = "export this"
+[[phrase_examples]]
+intent = "report"
+phrase = "please export this"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you export this"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me export this"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me export this"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know export this"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you export this"
+[[phrase_examples]]
+intent = "report"
+phrase = "download summary"
+[[phrase_examples]]
+intent = "report"
+phrase = "please download summary"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you download summary"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me download summary"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me download summary"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know download summary"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you download summary"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "why is the result empty"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "please why is the result empty"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "can you why is the result empty"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "show me why is the result empty"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "tell me why is the result empty"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "i want to know why is the result empty"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "could you why is the result empty"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "wrong answer"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "please wrong answer"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "can you wrong answer"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "show me wrong answer"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "tell me wrong answer"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "i want to know wrong answer"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "could you wrong answer"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "no rows why"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "please no rows why"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "can you no rows why"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "show me no rows why"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "tell me no rows why"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "i want to know no rows why"
+[[phrase_examples]]
+intent = "troubleshoot"
+phrase = "could you no rows why"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only chennai"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only chennai"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you only chennai"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only chennai"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only chennai"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only chennai"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you only chennai"
+[[phrase_examples]]
+intent = "followup"
+phrase = "now excluding web"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please now excluding web"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you now excluding web"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me now excluding web"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me now excluding web"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know now excluding web"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you now excluding web"
+[[phrase_examples]]
+intent = "followup"
+phrase = "what about segment"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please what about segment"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you what about segment"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me what about segment"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me what about segment"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know what about segment"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you what about segment"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not chennai, mumbai instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not chennai, mumbai instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you not chennai, mumbai instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not chennai, mumbai instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not chennai, mumbai instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not chennai, mumbai instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you not chennai, mumbai instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "sorry, by segment"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please sorry, by segment"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you sorry, by segment"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me sorry, by segment"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me sorry, by segment"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know sorry, by segment"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you sorry, by segment"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "best"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "please best"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "can you best"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "show me best"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "tell me best"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "i want to know best"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "could you best"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "summary"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "please summary"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "can you summary"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "show me summary"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "tell me summary"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "i want to know summary"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "could you summary"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "details"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "please details"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "can you details"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "show me details"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "tell me details"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "i want to know details"
+[[phrase_examples]]
+intent = "clarify"
+phrase = "could you details"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what tables are there"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what tables are there"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you what tables are there"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what tables are there"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what tables are there"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what tables are there"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you what tables are there"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "columns in orders"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please columns in orders"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you columns in orders"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me columns in orders"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me columns in orders"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know columns in orders"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you columns in orders"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "describe the schema"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please describe the schema"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you describe the schema"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me describe the schema"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me describe the schema"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know describe the schema"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you describe the schema"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "duplicate customers"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please duplicate customers"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you duplicate customers"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me duplicate customers"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me duplicate customers"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know duplicate customers"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you duplicate customers"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "null values in orders"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please null values in orders"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you null values in orders"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me null values in orders"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me null values in orders"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know null values in orders"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you null values in orders"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct values of city"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct values of city"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you distinct values of city"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct values of city"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct values of city"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct values of city"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you distinct values of city"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare chennai vs mumbai"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare chennai vs mumbai"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you compare chennai vs mumbai"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare chennai vs mumbai"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare chennai vs mumbai"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare chennai vs mumbai"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you compare chennai vs mumbai"
+[[phrase_examples]]
+intent = "compare"
+phrase = "difference between app and web"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please difference between app and web"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you difference between app and web"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me difference between app and web"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me difference between app and web"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know difference between app and web"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you difference between app and web"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart revenue by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart revenue by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you chart revenue by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart revenue by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart revenue by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart revenue by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you chart revenue by city"
+[[phrase_examples]]
+intent = "chart"
+phrase = "histogram of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please histogram of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you histogram of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me histogram of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me histogram of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know histogram of orders"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you histogram of orders"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for top cities"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for top cities"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you give me sql for top cities"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for top cities"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for top cities"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for top cities"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you give me sql for top cities"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "write a query for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please write a query for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you write a query for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me write a query for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me write a query for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know write a query for revenue"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you write a query for revenue"
