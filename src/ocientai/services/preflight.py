@@ -223,8 +223,8 @@ def run_preflight(adapter, store, config) -> dict:
     examples = store.examples()
     by_source = Counter(e.get("source") or "?" for e in examples)
     by_table = store.examples_by_table()
-    per_table = int(getattr(config, "examples_per_table", 3))
-    top_k = int(getattr(config, "top_k_examples", 5))
+    per_table = int(getattr(config, "examples_per_table", 10))
+    top_k = int(getattr(config, "top_k_examples", 8))
     _check(checks, "few_shot_examples",
            "ok" if examples else "warn",
            f"{len(examples)} few-shot examples stored "

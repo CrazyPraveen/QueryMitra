@@ -350,41 +350,147 @@ def _dimension_columns(table) -> list:
     return [c for _, c in sorted(dims, key=lambda x: x[0])]
 
 
-def table_example_candidates(adapter, table) -> list[tuple[str, str]]:
-    """Template few-shot candidates for one table (verified before storing)."""
+def _time_column(table):
+    if table.time_key:
+        col = table.column(table.time_key)
+        if col:
+            return col
+    for col in table.columns:
+        dtype = (col.data_type or "").upper()
+        if any(t in dtype for t in ("DATE", "TIME", "TIMESTAMP")) or \
+                col.name.endswith(("_at", "_ts", "_date", "_time")):
+            return col
+    return None
+
+
+def _literal(value) -> str:
+    if isinstance(value, (int, float)):
+        return str(value)
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def table_example_candidates(adapter, table, catalog=None) -> list[tuple[str, str]]:
+    """Diverse few-shot candidates for one table (verified before storing).
+
+    Patterns, interleaved for diversity: count, group-by each dimension,
+    distinct count, aggregate by dimension, filter by a real profiled
+    value, monthly time trend, aggregate stats (avg/min/max), null
+    check, recent rows, top-N by measure, and a join example when the
+    catalog knows a join for this table. Execution verification in
+    seed_table_examples drops anything the dialect rejects.
+    """
     tname = _quote(adapter, table.name)
     human = _humanise(table.name)
     dims = _dimension_columns(table)
     numerics = [c for c in table.columns if _is_numeric(c)]
-    candidates = [(f"how many rows are in {human}?",
-                   f"SELECT COUNT(*) AS total FROM {tname}")]
-    if dims and numerics:
-        d, n = dims[0], numerics[0]
-        candidates.append((
-            f"total {_humanise(n.name)} by {_humanise(d.name)} in {human}",
-            f"SELECT {_quote(adapter, d.name)}, SUM({_quote(adapter, n.name)}) AS total "
-            f"FROM {tname} GROUP BY {_quote(adapter, d.name)} ORDER BY total DESC LIMIT 10"))
+    q = lambda c: _quote(adapter, c.name)  # noqa: E731
+    candidates: list[tuple[str, str]] = [
+        (f"how many rows are in {human}?",
+         f"SELECT COUNT(*) AS total FROM {tname}")]
     if dims:
         d = dims[0]
         candidates.append((
             f"top 5 {_humanise(d.name)} values in {human} by count",
-            f"SELECT {_quote(adapter, d.name)}, COUNT(*) AS total FROM {tname} "
-            f"GROUP BY {_quote(adapter, d.name)} ORDER BY total DESC LIMIT 5"))
+            f"SELECT {q(d)}, COUNT(*) AS total FROM {tname} "
+            f"GROUP BY {q(d)} ORDER BY total DESC LIMIT 5"))
+        candidates.append((
+            f"how many distinct {_humanise(d.name)} values are in {human}?",
+            f"SELECT COUNT(DISTINCT {q(d)}) AS distinct_values FROM {tname}"))
+    if dims and numerics:
+        d, n = dims[0], numerics[0]
+        candidates.append((
+            f"total {_humanise(n.name)} by {_humanise(d.name)} in {human}",
+            f"SELECT {q(d)}, SUM({q(n)}) AS total FROM {tname} "
+            f"GROUP BY {q(d)} ORDER BY total DESC LIMIT 10"))
+    # filter by a real profiled value (non-PII only)
+    for d in dims:
+        values = [v for v in (d.distinct_values or [])
+                  if v is not None and str(v) != ""]
+        if values:
+            candidates.append((
+                f"how many {human} have {_humanise(d.name)} "
+                f"{values[0]}?",
+                f"SELECT COUNT(*) AS total FROM {tname} "
+                f"WHERE {q(d)} = {_literal(values[0])}"))
+            break
+    tcol = _time_column(table)
+    if tcol is not None:
+        candidates.append((
+            f"monthly trend of {human} count",
+            f"SELECT SUBSTR(CAST({q(tcol)} AS VARCHAR), 1, 7) AS month, "
+            f"COUNT(*) AS total FROM {tname} "
+            f"GROUP BY SUBSTR(CAST({q(tcol)} AS VARCHAR), 1, 7) "
+            f"ORDER BY month LIMIT 24"))
     if numerics:
         n = numerics[0]
         candidates.append((
-            f"what is the total {_humanise(n.name)} in {human}?",
-            f"SELECT SUM({_quote(adapter, n.name)}) AS total FROM {tname}"))
+            f"average, minimum and maximum {_humanise(n.name)} in {human}",
+            f"SELECT AVG({q(n)}) AS average, MIN({q(n)}) AS minimum, "
+            f"MAX({q(n)}) AS maximum FROM {tname}"))
         candidates.append((
-            f"average {_humanise(n.name)} in {human}",
-            f"SELECT AVG({_quote(adapter, n.name)}) AS average FROM {tname}"))
-    if len(dims) > 1:
-        d = dims[1]
+            f"top 10 {human} by {_humanise(n.name)}",
+            f"SELECT * FROM {tname} ORDER BY {q(n)} DESC LIMIT 10"))
+    # join example from the catalog join graph
+    if catalog is not None:
+        for join in catalog.joins:
+            if table.name == join.left_table:
+                other, mine, theirs = (join.right_table, join.left_column,
+                                       join.right_column)
+            elif table.name == join.right_table:
+                other, mine, theirs = (join.left_table, join.right_column,
+                                       join.left_column)
+            else:
+                continue
+            candidates.append((
+                f"count of {human} joined with {_humanise(other)}",
+                f"SELECT COUNT(*) AS total FROM {tname} "
+                f"JOIN {_quote(adapter, other)} "
+                f"ON {tname}.{_quote(adapter, mine)} = "
+                f"{_quote(adapter, other)}.{_quote(adapter, theirs)}"))
+            break
+    nullable = sorted(
+        (c for c in table.columns if c.nullable and not c.pii_tag
+         and not c.is_primary_key and not c.name.endswith("_id")),
+        key=lambda c: -(c.null_pct or 0))
+    if nullable:
+        c = nullable[0]
+        candidates.append((
+            f"how many {human} have missing {_humanise(c.name)}?",
+            f"SELECT COUNT(*) AS missing FROM {tname} WHERE {q(c)} IS NULL"))
+    order_col = tcol or next((c for c in table.columns
+                              if c.is_primary_key), None)
+    safe_cols = [c for c in table.columns if not c.pii_tag][:6]
+    if order_col is not None and safe_cols:
+        cols = ", ".join(q(c) for c in safe_cols)
+        candidates.append((
+            f"most recent 10 rows in {human}",
+            f"SELECT {cols} FROM {tname} "
+            f"ORDER BY {q(order_col)} DESC LIMIT 10"))
+    for d in dims[1:]:
         candidates.append((
             f"count of {human} by {_humanise(d.name)}",
-            f"SELECT {_quote(adapter, d.name)}, COUNT(*) AS total FROM {tname} "
-            f"GROUP BY {_quote(adapter, d.name)} ORDER BY total DESC LIMIT 10"))
-    return candidates
+            f"SELECT {q(d)}, COUNT(*) AS total FROM {tname} "
+            f"GROUP BY {q(d)} ORDER BY total DESC LIMIT 10"))
+    if len(dims) > 1:
+        d1, d2 = dims[0], dims[1]
+        candidates.append((
+            f"count of {human} by {_humanise(d1.name)} and "
+            f"{_humanise(d2.name)}",
+            f"SELECT {q(d1)}, {q(d2)}, COUNT(*) AS total FROM {tname} "
+            f"GROUP BY {q(d1)}, {q(d2)} ORDER BY total DESC LIMIT 10"))
+    if numerics and len(numerics) > 1:
+        n = numerics[1]
+        candidates.append((
+            f"what is the total {_humanise(n.name)} in {human}?",
+            f"SELECT SUM({q(n)}) AS total FROM {tname}"))
+    # dedupe by question + normalised SQL
+    seen, unique = set(), []
+    for question, sql in candidates:
+        key = (question.lower(), " ".join(sql.lower().split()))
+        if key not in seen:
+            seen.add(key)
+            unique.append((question, sql))
+    return unique
 
 
 def seed_table_examples(adapter, store, catalog: Catalog, config: AppConfig,
@@ -395,7 +501,7 @@ def seed_table_examples(adapter, store, catalog: Catalog, config: AppConfig,
     untouched). Returns {table: count_seeded}. Dynamic retrieval per question
     still takes top_k_examples from the whole pool.
     """
-    per_table = max(0, int(getattr(config, "examples_per_table", 3)))
+    per_table = max(0, int(getattr(config, "examples_per_table", 10)))
     seeded = {}
     for table in catalog.tables:
         if table.kind not in ("table", "collection"):
@@ -404,7 +510,12 @@ def seed_table_examples(adapter, store, catalog: Catalog, config: AppConfig,
             continue
         store.delete_seed_examples(table.name)
         kept = 0
-        for question, sql in table_example_candidates(adapter, table):
+        seen_sql = set()
+        for question, sql in table_example_candidates(adapter, table, catalog):
+            norm = " ".join(sql.lower().split())
+            if norm in seen_sql:
+                continue
+            seen_sql.add(norm)
             if kept >= per_table:
                 break
             try:  # execution-checked: only verified SQL becomes a few-shot

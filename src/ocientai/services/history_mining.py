@@ -119,11 +119,11 @@ def mine_history(adapter, store, config, llm=None, rows: list[dict] | None = Non
         return {"enabled": False, "queued": 0, "candidates": []}
     if rows is None:
         fetch = getattr(adapter, "fetch_query_history", None)
-        rows = fetch(limit=int(settings.get("limit", 500)),
+        rows = fetch(limit=int(settings.get("limit", 2000)),
                      source=settings.get("source", "auto")) if fetch else []
     redact = bool(settings.get("redact_literals", True))
     min_frequency = int(settings.get("min_frequency", 1))
-    max_candidates = int(settings.get("max_candidates", 50))
+    max_candidates = int(settings.get("max_candidates", 200))
 
     # filter -> normalise -> dedupe by structure, rank frequency + recency
     structures: dict[str, dict] = {}

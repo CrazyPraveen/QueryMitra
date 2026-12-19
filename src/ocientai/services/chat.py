@@ -181,9 +181,13 @@ class ChatEngine:
         ctx.plan = planner.plan_question(ctx.question, ctx.tables,
                                          ctx.matched_metrics) \
             if cfg.ai_flag("planner", True) else None
-        ctx.examples = retrieval.retrieve_examples(ctx.question, self.store.examples(),
-                                                   self.config.top_k_examples,
-                                                   embedder=self.embedder)
+        budget = tokens.TokenBudget(cfg)
+        examples_budget = int(budget.usable_input
+                              * budget.budgets.get("examples", 0.20))
+        ctx.examples = retrieval.retrieve_examples(
+            ctx.question, self.store.examples(),
+            self.config.top_k_examples, embedder=self.embedder,
+            max_per_table=3, token_budget=examples_budget)
         if cfg.scope_flag("log_questions", True):
             seen = {e["question"].lower() for e in ctx.examples}
             for past in self.store.similar_questions(

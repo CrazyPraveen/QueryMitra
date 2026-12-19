@@ -58,10 +58,15 @@ def run_eval(app, golden: list[dict] | None = None) -> dict:
 
 
 def grow_golden(store, base: list[dict] | None = None) -> list[dict]:
-    """Layer 14: golden set auto-grown from approved/feedback queries."""
+    """Layer 14: golden set auto-grown from approved/feedback/history
+    queries only. Seed-table templates are excluded: they are generated
+    patterns, not human-verified golden questions, and at 10/table they
+    would swamp the eval denominator."""
     golden = list(base or GOLDEN)
     seen = {g["question"].lower() for g in golden}
     for example in store.examples():
+        if example.get("source") == "seed_table":
+            continue
         if example["question"].lower() not in seen and example["sql"]:
             golden.append({"question": example["question"],
                            "gold_sql": example["sql"]})
