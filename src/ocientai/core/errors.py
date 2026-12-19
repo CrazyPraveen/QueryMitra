@@ -4,7 +4,7 @@ class OcientAIError(Exception):
     """Base for all expected OcientAI failures."""
     code = "ocientai_error"
 class ConfigError(OcientAIError): code = "config_error"
-class AdapterError(OcientAIError): code = "adapter_error"
+class AdapterError(OcientAIError, RuntimeError): code = "adapter_error"
 class GuardrailError(OcientAIError): code = "guardrail_error"
 class GenerationError(OcientAIError): code = "generation_error"
 class ExecutionError(OcientAIError): code = "execution_error"
