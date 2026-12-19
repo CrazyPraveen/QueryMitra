@@ -322,17 +322,16 @@ def _render_filter(col_expr: str, f: dict) -> str:
     return f"{col_expr} {f.get('op') or '='} {lit(value)}"
 
 
-def _value_occurrences(text: str, vocab: _Vocab, cfg,
-                       preferred: set) -> list[dict]:
-    """Profiled-value occurrences in text with negation polarity.
+# Stage helpers for the split functions below return _CONTINUE to
+# fall through to the next stage; any other value (including None)
+# is the original function's return value. Cross-stage locals are
+# carried on a small ctx object (unpack at stage start, pack back
+# the names the stage stores), so stage bodies are the original
+# code moved verbatim, in the original order.
+_CONTINUE = object()
 
-    General rule: a value shortly after a negation cue ("must not be
-    in", "exclude", "other than", "do not include", "remove", "not")
-    is an exclusion; coordinated values after a negated value
-    ("...chennai and bangalore") inherit the negation. Values after
-    the list ("chennai and bangalore should be excluded") too.
-    Place aliases (bangalore -> bengaluru) apply only when the
-    canonical value exists and the alias is not itself a value."""
+
+def _value_aliases_and_cues(vocab: _Vocab, cfg):
     aliases = {}
     try:
         aliases = {str(k).lower(): str(v).lower()
@@ -343,6 +342,12 @@ def _value_occurrences(text: str, vocab: _Vocab, cfg,
     cues = [c.lower() for c in (cfg.vocab("negation_phrases")
                                 or _NEG_CUES_DEFAULT)]
     cues.sort(key=len, reverse=True)
+    return aliases, known_values, cues
+
+
+def _value_raw_occurrences(text: str, vocab: _Vocab,
+                           preferred: set, aliases,
+                           known_values) -> list:
     # candidate occurrences: (pos, end, table, column, value)
     raw = []
     for value_lower, tname, cname, value in vocab.values:
@@ -370,6 +375,10 @@ def _value_occurrences(text: str, vocab: _Vocab, cfg,
                         continue
                 score = (10 if tname in preferred else 0) + len(phrase)
                 raw.append((m.start(), m.end(), tname, cname, value, score))
+    return raw
+
+
+def _value_occurrences_with_polarity(text: str, raw, cues) -> list[dict]:
     # best column per occurrence span/value
     best: dict = {}
     for pos, end, tname, cname, value, score in raw:
@@ -406,6 +415,10 @@ def _value_occurrences(text: str, vocab: _Vocab, cfg,
                 negated = True
         out.append({"pos": pos, "end": end, "table": tname,
                     "column": cname, "value": value, "negated": negated})
+    return out
+
+
+def _value_inherit_negation(text: str, out: list[dict]) -> list[dict]:
     # coordinated inheritance: "not in X and Y", "exclude X, Y and Z"
     for i in range(1, len(out)):
         prev, cur = out[i - 1], out[i]
@@ -425,6 +438,25 @@ def _value_occurrences(text: str, vocab: _Vocab, cfg,
                              after):
                     cur["negated"] = True
     return out
+
+
+def _value_occurrences(text: str, vocab: _Vocab, cfg,
+                       preferred: set) -> list[dict]:
+    """Profiled-value occurrences in text with negation polarity.
+
+    General rule: a value shortly after a negation cue ("must not be
+    in", "exclude", "other than", "do not include", "remove", "not")
+    is an exclusion; coordinated values after a negated value
+    ("...chennai and bangalore") inherit the negation. Values after
+    the list ("chennai and bangalore should be excluded") too.
+    Place aliases (bangalore -> bengaluru) apply only when the
+    canonical value exists and the alias is not itself a value."""
+    aliases, known_values, cues = \
+        _value_aliases_and_cues(vocab, cfg)
+    raw = _value_raw_occurrences(
+        text, vocab, preferred, aliases, known_values)
+    out = _value_occurrences_with_polarity(text, raw, cues)
+    return _value_inherit_negation(text, out)
 
 
 def _grouped_filters(occurrences: list[dict]) -> list[dict]:
@@ -562,16 +594,18 @@ def _distinct_columns_in(text: str, vocab: _Vocab,
     return out
 
 
-def _distinct_request(text: str, vocab: _Vocab, cfg=None):
-    """Detect a distinct-values exploration request.
+class _DistinctCtx:
+    """State shared by _distinct_request() stages."""
 
-    Precedence rule (normal-user wording): 'total distinct values',
-    'how many distinct cities', 'list distinct status values', 'unique
-    values of channel' are COUNT(DISTINCT)/value-listing requests — the
-    word 'total' there means count, never SUM(revenue). Returns dict or
-    None. Distinct-entity analytics ('distinct buyers who bought X',
-    'distinct active customers by month') return None so the complex
-    composer keeps handling them."""
+    text = vocab = cfg = padded = has_values = wants_count = wants_list = tables = \
+        columns = None
+
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+def _distinct_guards(ctx: _DistinctCtx):
+    text, cfg = ctx.text, ctx.cfg
     padded = f" {text} "
     cfg = cfg or _DEFAULT_CFG
     if not cfg.precedence("distinct_before_sum", True):
@@ -611,6 +645,15 @@ def _distinct_request(text: str, vocab: _Vocab, cfg=None):
             or re.search(r"\b(distinct|unique|different)\s+\w+\s+"
                          r"(in|of|from|for|who)\b", text)):
         return None
+    (ctx.cfg, ctx.padded, ctx.has_values, ctx.wants_count, ctx.wants_list) = (
+        cfg, padded, has_values, wants_count, wants_list)
+    return _CONTINUE
+
+
+def _distinct_tables_columns(ctx: _DistinctCtx):
+    (text, vocab, cfg, has_values, wants_count, wants_list) = (
+        ctx.text, ctx.vocab, ctx.cfg, ctx.has_values, ctx.wants_count,
+        ctx.wants_list)
     tables = _mentioned_tables(text, vocab)
     columns = _distinct_columns_in(text, vocab, tables)
     # 'count distinct customers in orders': distinct entity noun + other
@@ -643,6 +686,14 @@ def _distinct_request(text: str, vocab: _Vocab, cfg=None):
                 columns.append({"table": name, "column": col})
     if entity_col and re.search(r"\bwho\b", text):
         wants_count, wants_list = True, False
+    (ctx.wants_count, ctx.wants_list, ctx.tables, ctx.columns) = (
+        wants_count, wants_list, tables, columns)
+    return _CONTINUE
+
+
+def _distinct_mode_and_sample(ctx: _DistinctCtx):
+    (text, cfg, wants_count, tables, columns) = (
+        ctx.text, ctx.cfg, ctx.wants_count, ctx.tables, ctx.columns)
     # 'total distinct channel values' = count only; count+samples only
     # when listing is explicit ('list out few', 'sample values').
     explicit_list = bool(re.search(
@@ -665,6 +716,25 @@ def _distinct_request(text: str, vocab: _Vocab, cfg=None):
             "sample_limit": sample}
 
 
+def _distinct_request(text: str, vocab: _Vocab, cfg=None):
+    """Detect a distinct-values exploration request.
+
+    Precedence rule (normal-user wording): 'total distinct values',
+    'how many distinct cities', 'list distinct status values', 'unique
+    values of channel' are COUNT(DISTINCT)/value-listing requests — the
+    word 'total' there means count, never SUM(revenue). Returns dict or
+    None. Distinct-entity analytics ('distinct buyers who bought X',
+    'distinct active customers by month') return None so the complex
+    composer keeps handling them."""
+    ctx = _DistinctCtx(text=text, vocab=vocab, cfg=cfg)
+    for _stage in (_distinct_guards, _distinct_tables_columns,
+                   _distinct_mode_and_sample):
+        _result = _stage(ctx)
+        if _result is not _CONTINUE:
+            return _result
+    return None
+
+
 # ------------------------------------------------- ambiguous-word traps
 def _label_col(table) -> str:
     for col in table.columns:
@@ -673,23 +743,22 @@ def _label_col(table) -> str:
     return table.columns[0].name if table.columns else ""
 
 
-def _trap_request(text: str, vocab: _Vocab, cfg):
-    """Normal-user ambiguous words -> explicit operation + detail.
+class _TrapCtx:
+    """State shared by _trap_request() stages."""
 
-    Precedence (config/understanding.toml [precedence]): duplicate,
-    null-check, summary, recency, ranking, ratio, difference and share
-    are decided BEFORE generic count/sum/list, and genuinely ambiguous
-    bare forms ('best customer', 'show summary') clarify instead of
-    guessing. Returns (operation, detail, ambiguity) or None."""
-    padded = f" {text} "
-    tables = _mentioned_tables(text, vocab)
-    entity = tables[0] if tables else ""
-    few = int(cfg.threshold("sample_limit", 5))
+    text = vocab = cfg = padded = tables = entity = few = None
 
-    def has(words):
-        return any(f" {w} " in padded or text.startswith(w + " ")
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+    def has(self, words):
+        return any(f" {w} " in self.padded or self.text.startswith(w + " ")
                    for w in words)
 
+
+def _trap_bare_summary_and_list(ctx: _TrapCtx):
+    (text, vocab, cfg, tables, entity) = (
+        ctx.text, ctx.vocab, ctx.cfg, ctx.tables, ctx.entity)
     # bare summary/details -> clarify (no table named)
     if cfg.precedence("clarify_bare_summary", True) and not tables and \
             re.search(r"\b(summary|overview|details|detail|report|info)\b",
@@ -708,6 +777,13 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
         if dim_cols and not entity:
             return ("distinct_values",
                     {"columns": dim_cols[:1], "mode": "list"}, "")
+    return _CONTINUE
+
+
+def _trap_summary_and_duplicate(ctx: _TrapCtx):
+    (text, vocab, cfg, tables, entity) = (
+        ctx.text, ctx.vocab, ctx.cfg, ctx.tables, ctx.entity)
+    has = ctx.has
     # summary/overview of <table>: group by first key column
     if has(cfg.vocab("summary_words")) and entity:
         table = vocab.tables[entity]
@@ -728,6 +804,11 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
             cols = [{"table": entity, "column": label}]
         if cols:
             return ("duplicate", {"columns": cols[:1]}, "")
+    return _CONTINUE
+
+
+def _trap_null_and_today(ctx: _TrapCtx):
+    text, vocab, tables, entity = ctx.text, ctx.vocab, ctx.tables, ctx.entity
     # empty / null / missing / no <column>
     null_match = re.search(
         r"\b(empty|null|blank|missing)\b|\bno\s+(\w+)\b|\bwithout\s+(\w+)\b",
@@ -753,6 +834,12 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
         if date_col:
             return ("today_count", {"table": entity,
                                     "date_col": date_col}, "")
+    return _CONTINUE
+
+
+def _trap_recency(ctx: _TrapCtx):
+    text, vocab, cfg, entity, few = ctx.text, ctx.vocab, ctx.cfg, ctx.entity, ctx.few
+    has = ctx.has
     # recency: latest/recent/newest/oldest <entity> [N|few]
     recency_desc = has(cfg.vocab("recency_desc_words")) or bool(
         re.search(r"\blast\s+\w+\s+(placed|order|signup)\b|"
@@ -787,6 +874,14 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
                                     "value_only": True}, "")
             return ("recency", {"table": entity, "date_col": date_col,
                                 "asc": recency_asc, "limit": limit}, "")
+    ctx.entity = entity
+    return _CONTINUE
+
+
+def _trap_bare_best_and_frequency(ctx: _TrapCtx):
+    (text, vocab, cfg, tables, entity) = (
+        ctx.text, ctx.vocab, ctx.cfg, ctx.tables, ctx.entity)
+    has = ctx.has
     # bare best/worst <entity> with no criterion -> clarify
     if cfg.precedence("clarify_bare_best", True) and entity and \
             re.search(r"\b(best|worst)\b", text) and not re.search(
@@ -801,6 +896,13 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
         if cols:
             return ("ranking", {"kind": "frequency", "columns": cols[:1],
                                 "limit": 1, "asc": False}, "")
+    return _CONTINUE
+
+
+def _trap_ranking(ctx: _TrapCtx):
+    (text, vocab, cfg, tables, entity) = (
+        ctx.text, ctx.vocab, ctx.cfg, ctx.tables, ctx.entity)
+    has = ctx.has
     # ranking: best/worst selling, superlative measure/entity
     rank_asc = has(cfg.vocab("ranking_asc_words")) and not re.search(
         r"\bbottom\s+\d+\b", text)
@@ -829,6 +931,11 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
                                 {"table": measure[0], "column": measure[1]}
                                 if measure else None),
                             "limit": 1, "asc": rank_asc}, "")
+    return _CONTINUE
+
+
+def _trap_ratio(ctx: _TrapCtx):
+    text, vocab, tables, entity = ctx.text, ctx.vocab, ctx.tables, ctx.entity
     # ratio: X per <entity> (revenue per customer, orders per customer)
     per = re.search(r"\bper\s+(\w+)\b", text)
     if per and not re.search(
@@ -852,6 +959,11 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
             if numerator and vocab.column(numerator, fk) is not None:
                 return ("ratio", {"kind": "count_per", "table": numerator,
                                   "fk": fk}, "")
+    return _CONTINUE
+
+
+def _trap_which_has_more(ctx: _TrapCtx):
+    text, vocab, padded, tables = ctx.text, ctx.vocab, ctx.padded, ctx.tables
     # which <dim> has more <entity> A or B -> grouped count for A/B
     if re.search(r"\bwhich\b", text) and re.search(r"\bmore\b", text):
         vals = [(tname, cname, value)
@@ -868,6 +980,11 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
                         {"table": c["table"], "column": c["column"],
                          "values": chosen, "measure": "",
                          "compare_grouped": True}, "")
+    return _CONTINUE
+
+
+def _trap_difference(ctx: _TrapCtx):
+    text, vocab, padded = ctx.text, ctx.vocab, ctx.padded
     # difference between two profiled values
     if re.search(r"\bdifference\b", text):
         found = []
@@ -897,6 +1014,12 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
                      "measure": measure[1] if wants_revenue and measure
                      and measure[0] == t1 else "",
                      "join_table": t2 if t2 != t1 else ""}, "")
+    return _CONTINUE
+
+
+def _trap_share_and_median(ctx: _TrapCtx):
+    (text, vocab, padded, tables, entity) = (
+        ctx.text, ctx.vocab, ctx.padded, ctx.tables, ctx.entity)
     # share / percentage by dimension, percentage of <status>
     if re.search(r"\b(share|percentage|percent)\b", text) and not re.search(
             r"\b(rate|as a percentage of|percentage of total)\b", text):
@@ -924,12 +1047,47 @@ def _trap_request(text: str, vocab: _Vocab, cfg):
         if measure:
             return ("median", {"table": measure[0],
                                "column": measure[1]}, "")
+    return _CONTINUE
+
+
+def _trap_request(text: str, vocab: _Vocab, cfg):
+    """Normal-user ambiguous words -> explicit operation + detail.
+
+    Precedence (config/understanding.toml [precedence]): duplicate,
+    null-check, summary, recency, ranking, ratio, difference and share
+    are decided BEFORE generic count/sum/list, and genuinely ambiguous
+    bare forms ('best customer', 'show summary') clarify instead of
+    guessing. Returns (operation, detail, ambiguity) or None."""
+    padded = f" {text} "
+    tables = _mentioned_tables(text, vocab)
+    entity = tables[0] if tables else ""
+    few = int(cfg.threshold("sample_limit", 5))
+    ctx = _TrapCtx(text=text, vocab=vocab, cfg=cfg,
+                   padded=padded, tables=tables,
+                   entity=entity, few=few)
+    for _stage in (_trap_bare_summary_and_list, _trap_summary_and_duplicate,
+                   _trap_null_and_today, _trap_recency,
+                   _trap_bare_best_and_frequency, _trap_ranking, _trap_ratio,
+                   _trap_which_has_more, _trap_difference, _trap_share_and_median):
+        _result = _stage(ctx)
+        if _result is not _CONTINUE:
+            return _result
     return None
 
 
-def _compose_trap(u: Understanding, vocab: _Vocab, dialect: str):
-    d = u.detail or {}
-    op = u.operation
+class _ComposeTrapCtx:
+    """State shared by _compose_trap() stages."""
+
+    u = vocab = dialect = d = op = table = label = direction = measure = None
+
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+def _compose_trap_basic(ctx: _ComposeTrapCtx):
+    (vocab, d, op, table, label, direction, measure) = (
+        ctx.vocab, ctx.d, ctx.op, ctx.table, ctx.label, ctx.direction,
+        ctx.measure)
     if op == "summary":
         table, col = d["table"], d["column"]
         measure = d.get("measure") or ""
@@ -964,6 +1122,14 @@ def _compose_trap(u: Understanding, vocab: _Vocab, dialect: str):
                f"{direction} LIMIT {int(d.get('limit') or 10)}")
         return sql, None, (f"{'Oldest' if d.get('asc') else 'Most recent'} "
                            f"{table} by {date_col}.")
+    ctx.table, ctx.label, ctx.direction, ctx.measure = table, label, direction, measure
+    return _CONTINUE
+
+
+def _compose_trap_ranking_head(ctx: _ComposeTrapCtx):
+    (vocab, d, op, table, label, direction, measure) = (
+        ctx.vocab, ctx.d, ctx.op, ctx.table, ctx.label, ctx.direction,
+        ctx.measure)
     if op == "ranking":
         if d.get("kind") == "frequency":
             c = d["columns"][0]
@@ -994,6 +1160,14 @@ def _compose_trap(u: Understanding, vocab: _Vocab, dialect: str):
                        f"ON m.{fk} = e.{fk} GROUP BY e.{label} "
                        f"ORDER BY count {direction} LIMIT 1")
                 return sql, None, f"Top {d['table']} by order count."
+    ctx.table, ctx.label, ctx.direction, ctx.measure = table, label, direction, measure
+    return _CONTINUE
+
+
+def _compose_trap_ranking_tail(ctx: _ComposeTrapCtx):
+    (vocab, d, op, label, direction, measure) = (
+        ctx.vocab, ctx.d, ctx.op, ctx.label, ctx.direction, ctx.measure)
+    if op == "ranking":
         if measure and measure.get("table") not in ("", d["table"]):
             # joined measure: quantity/revenue per entity
             mtable, mcol = measure["table"], measure["column"]
@@ -1021,6 +1195,11 @@ def _compose_trap(u: Understanding, vocab: _Vocab, dialect: str):
             return sql, None, (f"{'Lowest' if d.get('asc') else 'Highest'} "
                                f"{mcol} in {d['table']}.")
         return None
+    return _CONTINUE
+
+
+def _compose_trap_ratio_difference(ctx: _ComposeTrapCtx):
+    vocab, d, op, table, measure = ctx.vocab, ctx.d, ctx.op, ctx.table, ctx.measure
     if op == "ratio":
         if d.get("kind") == "sum_per":
             sql = (f"SELECT CAST(SUM({d['column']}) AS REAL) / "
@@ -1062,6 +1241,12 @@ def _compose_trap(u: Understanding, vocab: _Vocab, dialect: str):
                f"- SUM(CASE WHEN {col} = '{v2}' THEN {agg} ELSE 0 END) "
                f"AS difference FROM {table}")
         return sql, None, f"Difference {v1} minus {v2}."
+    ctx.table, ctx.measure = table, measure
+    return _CONTINUE
+
+
+def _compose_trap_share_and_rest(ctx: _ComposeTrapCtx):
+    d, op, measure = ctx.d, ctx.op, ctx.measure
     if op == "share":
         c = d["columns"][0]
         if d.get("value") is not None:
@@ -1086,33 +1271,40 @@ def _compose_trap(u: Understanding, vocab: _Vocab, dialect: str):
                f"WHERE {d['column']} IS NOT NULL ORDER BY {d['column']} "
                f"LIMIT 1 OFFSET (SELECT COUNT(*) / 2 FROM {d['table']})")
         return sql, None, f"Median {d['column']} in {d['table']}."
+    ctx.measure = measure
+    return _CONTINUE
+
+
+def _compose_trap(u: Understanding, vocab: _Vocab, dialect: str):
+    d = u.detail or {}
+    op = u.operation
+    ctx = _ComposeTrapCtx(u=u, vocab=vocab, dialect=dialect,
+                          d=d, op=op)
+    for _stage in (_compose_trap_basic, _compose_trap_ranking_head,
+                   _compose_trap_ranking_tail, _compose_trap_ratio_difference,
+                   _compose_trap_share_and_rest):
+        _result = _stage(ctx)
+        if _result is not _CONTINUE:
+            return _result
     return None
 
 
 # ------------------------------------------------------------------- parse
-def understand(question: str, catalog, glossary=None, metrics=None,
-               config=None, tenant_id: str = "") -> Understanding:
-    cfg = _cfg(config, tenant_id)
-    agg_words, granularity_words = cfg.agg(), cfg.granularity()
-    histogram_words = cfg.vocab("histogram_words") or histogram_words
-    chart_words = cfg.vocab("chart_words") or chart_words
-    complex_markers = cfg.vocab("complex_markers") or complex_markers
-    stop_words = set(cfg.vocab("stop_words")) or STOP
-    normalised, _lang = entity_link.normalise_question(
-        question or "", tenant_id)
-    vocab = _Vocab(catalog, glossary, metrics)
-    _voice = normalised.lower()
-    _voice = re.sub(r"\bsome of\b", "sum of", _voice)
-    _voice = re.sub(r"\bbuy\b(?=\s+\w+\s+(excluding|top|by)\b)",
-                    "by", _voice)
-    _voice = re.sub(r"\bodours\b|\bodors\b", "orders", _voice)
-    text, typo_notes = _correct_typos(_voice, vocab, cfg)
-    text = re.sub(r"[,;:()?!]", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    u = Understanding(question=question, signals=list(typo_notes),
-                      config=cfg)
-    padded = f" {text} "
+class _UnderstandCtx:
+    """State shared by understand() stages."""
 
+    catalog = cfg = agg_words = granularity_words = histogram_words = chart_words = \
+        complex_markers = stop_words = vocab = text = u = padded = table_hits = \
+        col_hits = dim_words = revenueish = explicit_measure = _neg = _composed = \
+        is_histogram = two_dim = threshold = complex_hits = None
+
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+def _understand_intent(ctx: _UnderstandCtx):
+    (cfg, chart_words, text, u, padded) = (
+        ctx.cfg, ctx.chart_words, ctx.text, ctx.u, ctx.padded)
     # intent / chart
     if re.search(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", text):
         u.intent = "sql_only"
@@ -1140,7 +1332,12 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         u.intent, u.operation, u.scope, u.confidence = \
             "metadata", "metadata", "in_scope", 0.95
         return u
+    return _CONTINUE
 
+
+def _understand_time(ctx: _UnderstandCtx):
+    (granularity_words, histogram_words, text, u, padded) = (
+        ctx.granularity_words, ctx.histogram_words, ctx.text, ctx.u, ctx.padded)
     # time: granularity + relative range + year
     for gran, phrases in granularity_words.items():
         if any(p in padded for p in phrases):
@@ -1167,7 +1364,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     if u.time_range and not u.granularity and \
             any(w in padded for w in histogram_words):
         u.granularity = "month"
+    return _CONTINUE
 
+
+def _understand_limit_sort(ctx: _UnderstandCtx):
+    cfg, text, u, padded = ctx.cfg, ctx.text, ctx.u, ctx.padded
     # limit / sort
     sample_num = re.search(
         r"\b(?:list|show|give me|sample|first)\s+(?:out\s+)?(\d+)\b", text)
@@ -1186,7 +1387,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         u.sort = "desc"
     elif any(w in padded for w in (" lowest ", " smallest ", " least ")):
         u.sort = "asc"
+    return _CONTINUE
 
+
+def _understand_hits_dim_words(ctx: _UnderstandCtx):
+    stop_words, vocab, text, u = ctx.stop_words, ctx.vocab, ctx.text, ctx.u
     # catalog phrases: entity, measure, dimension
     hits = _find_phrases(text, vocab)
     table_hits = [(p, ph, t) for p, ph, t in hits if t[0] == "table"]
@@ -1232,6 +1437,13 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         _dim_candidates.append((_score, _m.start(), _cand))  # later wins ties (corrections)
     if _dim_candidates:
         dim_words = max(_dim_candidates)[2]
+    ctx.table_hits, ctx.col_hits, ctx.dim_words = table_hits, col_hits, dim_words
+    return _CONTINUE
+
+
+def _understand_measure_hits(ctx: _UnderstandCtx):
+    (vocab, u, padded, col_hits, dim_words) = (
+        ctx.vocab, ctx.u, ctx.padded, ctx.col_hits, ctx.dim_words)
     # measure: explicit numeric column phrase, else revenue-word -> measure col
     revenueish = any(w in padded for w in
                      (" revenue ", " sales ", " income ", " earnings ",
@@ -1253,6 +1465,14 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                 and not u.measure_column:
             u.measure_table, u.measure_column = tname, cname
             u.signals.append(f"measure:{tname}.{cname}")
+    ctx.revenueish = revenueish
+    return _CONTINUE
+
+
+def _understand_measure_fallback(ctx: _UnderstandCtx):
+    (vocab, text, u, padded, table_hits, col_hits, revenueish) = (
+        ctx.vocab, ctx.text, ctx.u, ctx.padded, ctx.table_hits, ctx.col_hits,
+        ctx.revenueish)
     if not u.measure_column and u.entity_table:
         etable = vocab.table(u.entity_table)
         for token in ("amount", "price", "quantity"):
@@ -1280,6 +1500,12 @@ def understand(question: str, catalog, glossary=None, metrics=None,
             if not table_hits:
                 u.entity_table = found[0]
             u.signals.append(f"measure~{found[0]}.{found[1]}")
+    ctx.explicit_measure = explicit_measure
+    return _CONTINUE
+
+
+def _understand_top_dimension(ctx: _UnderstandCtx):
+    vocab, text, u = ctx.vocab, ctx.text, ctx.u
     top_dim = re.search(r"\b(?:top|highest|lowest|bottom)\s+\d+\s+"
                         r"([a-z]+(?:\s+[a-z]+)?)(?:\s+values)?"
                         r"(?:\s+in\s+[a-z]+)?\s+by\b", text) or \
@@ -1307,6 +1533,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                     if col.name == word:
                         u.dimension_table, u.dimension_column = \
                             table.name, col.name
+    return _CONTINUE
+
+
+def _understand_top_noun_dimension(ctx: _UnderstandCtx):
+    vocab, text, u = ctx.vocab, ctx.text, ctx.u
     if not u.dimension_column or u.dimension_column.endswith("_id"):
         # "top 5 cities and customers count in it. give as pie chart":
         # the noun right after top-N is the dimension when it names a
@@ -1336,6 +1567,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                         u.signals.append(
                             f"dimension~top-n:{_table.name}.{_col.name}")
                         break
+    return _CONTINUE
+
+
+def _understand_dimension_fallbacks(ctx: _UnderstandCtx):
+    vocab, text, u, dim_words = ctx.vocab, ctx.text, ctx.u, ctx.dim_words
     if not u.dimension_column and dim_words and dim_words not in (
             "month", "week", "day", "year", "quarter"):
         # dimension word may be a column token on any table
@@ -1374,6 +1610,14 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     if u.dimension_column:
         u.signals.append(
             f"dimension:{u.dimension_table}.{u.dimension_column}")
+    return _CONTINUE
+
+
+def _understand_entity_histogram(ctx: _UnderstandCtx):
+    (catalog, histogram_words, vocab, text, u, padded, table_hits, col_hits,
+    revenueish, explicit_measure) = (
+        ctx.catalog, ctx.histogram_words, ctx.vocab, ctx.text, ctx.u, ctx.padded,
+        ctx.table_hits, ctx.col_hits, ctx.revenueish, ctx.explicit_measure)
     if revenueish and not explicit_measure and u.measure_column \
             and "price" in u.measure_column and u.dimension_column:
         # grouped revenue is not SUM(unit_price): use joined line amount
@@ -1410,6 +1654,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
             found = _default_measure(vocab, u.entity_table)
             if found and found[0] == u.entity_table:
                 u.measure_table, u.measure_column = found
+    return _CONTINUE
+
+
+def _understand_value_filters(ctx: _UnderstandCtx):
+    cfg, vocab, text, u = ctx.cfg, ctx.vocab, ctx.text, ctx.u
     # filters: profiled values with negation polarity. Exclusions
     # ("must not be in chennai and bangalore", "exclude cancelled")
     # become NOT IN; coordinated positives become IN. Never invert.
@@ -1439,6 +1688,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     for f in u.filters:
         u.signals.append(
             f"filter:{f['table']}.{f['column']}{f['op']}{f['value']}")
+    return _CONTINUE
+
+
+def _understand_numeric_filters(ctx: _UnderstandCtx):
+    vocab, text, u, padded = ctx.vocab, ctx.text, ctx.u, ctx.padded
     # numeric comparison / range filters: "amount above 5000",
     # "price under 100", "amount between 1000 and 5000". Measure
     # column from explicit token or parsed measure; row filters, not
@@ -1482,7 +1736,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                               "op": op,
                               "value": float(
                                   cmp_match.group(2).replace(",", ""))})
+    return _CONTINUE
 
+
+def _understand_composed_setup(ctx: _UnderstandCtx):
+    cfg, text, u, padded = ctx.cfg, ctx.text, ctx.u, ctx.padded
     # Composed multi-sentence requests: negation/exclusion + club/
     # group/unique + top-N is a grouped ranking (count or sum by a
     # dimension, exclusions as NOT IN) — it beats distinct-sample
@@ -1497,7 +1755,7 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         r"\b(group|grouped|grouping|club|combine|combined|merge|"
         r"roll up|aggregate|together|summary|summarise|summarize)\b",
         text))
-    if cfg.precedence("negation_group_before_distinct", True) and \
+    _composed = (cfg.precedence("negation_group_before_distinct", True) and \
             not u.granularity and (
             _club or (_unique and (_top_n or u.dimension_column))
             or (_neg and (_top_n or _group_word or u.dimension_column))
@@ -1507,7 +1765,16 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                 text))
             or (_top_n and u.dimension_column
                 and (u.intent == "chart" or re.search(
-                    r"\b(count|number|how many)\b", text)))):
+                    r"\b(count|number|how many)\b", text)))))
+    ctx._neg, ctx._composed = _neg, _composed
+    return _CONTINUE
+
+
+def _understand_composed_grouped(ctx: _UnderstandCtx):
+    (cfg, vocab, text, u, revenueish, _neg, _composed) = (
+        ctx.cfg, ctx.vocab, ctx.text, ctx.u, ctx.revenueish, ctx._neg,
+        ctx._composed)
+    if _composed:
         entity = u.entity_table or u.dimension_table or \
             (_neg[0]["table"] if _neg else "")
         if entity and entity in vocab.tables:
@@ -1547,7 +1814,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                 u.signals.append(
                     f"operation:{u.operation}:composed-grouped")
                 return u
+    return _CONTINUE
 
+
+def _understand_distinct_precedence(ctx: _UnderstandCtx):
+    cfg, vocab, text, u = ctx.cfg, ctx.vocab, ctx.text, ctx.u
     # distinct-values precedence: 'total distinct values ... list few'
     # is COUNT(DISTINCT)+samples, never SUM. Checked before complex/sum.
     distinct = _distinct_request(text, vocab, cfg)
@@ -1572,7 +1843,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
             u.ambiguities.append(
                 f"distinct values of which table/column? Tables: {names}")
         return u
+    return _CONTINUE
 
+
+def _understand_trap_precedence(ctx: _UnderstandCtx):
+    cfg, vocab, text, u = ctx.cfg, ctx.vocab, ctx.text, ctx.u
     # ambiguous-word traps (ranking/recency/ratio/difference/share/
     # duplicate/null/summary/median/clarify) before generic agg/list
     trap = _trap_request(text, vocab, cfg)
@@ -1598,7 +1873,13 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         u.scope, u.confidence = "in_scope", 0.92
         u.signals.append(f"operation:{operation}")
         return u
+    return _CONTINUE
 
+
+def _understand_operation_prep(ctx: _UnderstandCtx):
+    (histogram_words, complex_markers, vocab, text, u, padded) = (
+        ctx.histogram_words, ctx.complex_markers, ctx.vocab, ctx.text, ctx.u,
+        ctx.padded)
     if re.search(r"\b(items|units)\b", text) and re.search(
             r"\b(sold|sale|sales)\b", text):
         qty = next(((t.name, c.name) for t in vocab.tables.values()
@@ -1632,6 +1913,16 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         complex_hits = [m for m in complex_hits if m != "more than"]
     if set(complex_hits) <= {"signed up in"} and u.dimension_column:
         complex_hits = []
+    (ctx.is_histogram, ctx.two_dim, ctx.threshold, ctx.complex_hits) = (
+        is_histogram, two_dim, threshold, complex_hits)
+    return _CONTINUE
+
+
+def _understand_operation_choice(ctx: _UnderstandCtx):
+    (cfg, agg_words, text, u, padded, revenueish, is_histogram, two_dim,
+    threshold, complex_hits) = (
+        ctx.cfg, ctx.agg_words, ctx.text, ctx.u, ctx.padded, ctx.revenueish,
+        ctx.is_histogram, ctx.two_dim, ctx.threshold, ctx.complex_hits)
     if (complex_hits or two_dim or threshold) and not is_histogram and not (
             set(complex_hits) <= {"in each", "per group"}
             and u.dimension_column and not two_dim and not threshold
@@ -1673,6 +1964,12 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         u.operation = "list"
     elif u.entity_table:
         u.operation = "count"
+    return _CONTINUE
+
+
+def _understand_operation_refine(ctx: _UnderstandCtx):
+    (vocab, text, u, col_hits, revenueish) = (
+        ctx.vocab, ctx.text, ctx.u, ctx.col_hits, ctx.revenueish)
     total_noun = re.search(r"\btotal\s+(\w+)\b", text)
     if total_noun and u.entity_table and not revenueish and \
             _singular(total_noun.group(1)) in \
@@ -1695,6 +1992,11 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         found = _default_measure(vocab, u.entity_table)
         if found:
             u.measure_table, u.measure_column = found
+    return _CONTINUE
+
+
+def _understand_fanout_and_list(ctx: _UnderstandCtx):
+    catalog, cfg, vocab, text, u = ctx.catalog, ctx.cfg, ctx.vocab, ctx.text, ctx.u
     if u.entity_table and u.measure_table and \
             u.entity_table != u.measure_table and catalog is not None:
         path = _join_path(catalog, u.entity_table, u.measure_table) or []
@@ -1723,7 +2025,12 @@ def understand(question: str, catalog, glossary=None, metrics=None,
             pass  # bare 'list orders': full list (row cap + pagination)
     if u.operation:
         u.signals.append(f"operation:{u.operation}")
+    return _CONTINUE
 
+
+def _understand_scope_confidence(ctx: _UnderstandCtx):
+    (agg_words, stop_words, vocab, text, u) = (
+        ctx.agg_words, ctx.stop_words, ctx.vocab, ctx.text, ctx.u)
     unknown = [t for t in _tokens(text)
                if t not in vocab.words and t not in stop_words
                and not t.isdigit() and len(t) > 2]
@@ -1758,6 +2065,50 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         + 0.15 * (u.scope == "in_scope")
     u.confidence = round(min(score, 0.97), 3)
     return u
+
+
+def understand(question: str, catalog, glossary=None, metrics=None,
+               config=None, tenant_id: str = "") -> Understanding:
+    cfg = _cfg(config, tenant_id)
+    agg_words, granularity_words = cfg.agg(), cfg.granularity()
+    histogram_words = cfg.vocab("histogram_words") or histogram_words
+    chart_words = cfg.vocab("chart_words") or chart_words
+    complex_markers = cfg.vocab("complex_markers") or complex_markers
+    stop_words = set(cfg.vocab("stop_words")) or STOP
+    normalised, _lang = entity_link.normalise_question(
+        question or "", tenant_id)
+    vocab = _Vocab(catalog, glossary, metrics)
+    _voice = normalised.lower()
+    _voice = re.sub(r"\bsome of\b", "sum of", _voice)
+    _voice = re.sub(r"\bbuy\b(?=\s+\w+\s+(excluding|top|by)\b)",
+                    "by", _voice)
+    _voice = re.sub(r"\bodours\b|\bodors\b", "orders", _voice)
+    text, typo_notes = _correct_typos(_voice, vocab, cfg)
+    text = re.sub(r"[,;:()?!]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    u = Understanding(question=question, signals=list(typo_notes),
+                      config=cfg)
+    padded = f" {text} "
+    ctx = _UnderstandCtx(
+        catalog=catalog, cfg=cfg, agg_words=agg_words,
+        granularity_words=granularity_words,
+        histogram_words=histogram_words, chart_words=chart_words,
+        complex_markers=complex_markers, stop_words=stop_words,
+        vocab=vocab, text=text, u=u, padded=padded)
+    for _stage in (_understand_intent, _understand_time, _understand_limit_sort,
+                   _understand_hits_dim_words, _understand_measure_hits,
+                   _understand_measure_fallback, _understand_top_dimension,
+                   _understand_top_noun_dimension, _understand_dimension_fallbacks,
+                   _understand_entity_histogram, _understand_value_filters,
+                   _understand_numeric_filters, _understand_composed_setup,
+                   _understand_composed_grouped, _understand_distinct_precedence,
+                   _understand_trap_precedence, _understand_operation_prep,
+                   _understand_operation_choice, _understand_operation_refine,
+                   _understand_fanout_and_list, _understand_scope_confidence):
+        _result = _stage(ctx)
+        if _result is not _CONTINUE:
+            return _result
+    return ctx.u
 
 
 def _default_measure(vocab: _Vocab, prefer_table: str = ""):
@@ -1879,31 +2230,17 @@ def _time_filter(expr: str, time_range: dict, dialect: str) -> str:
     return ""
 
 
-def _compose_distinct(u: Understanding, vocab: _Vocab, dialect: str):
-    """SQL for distinct-values exploration.
+class _ComposeDistinctCtx:
+    """State shared by _compose_distinct() stages."""
 
-    count      -> COUNT(DISTINCT col) per named column (one row each when
-                  several columns/tables, so compound wording like
-                  'customer order table' shows both, never revenue)
-    list       -> SELECT DISTINCT col (single column) or sample rows
-    count_list -> table/column/distinct_count + few sample values each
-    """
-    cols = [c for c in u.distinct_columns
-            if vocab.column(c["table"], c["column"]) is not None]
-    if not cols:
-        return None
-    cast = {"mysql": "CHAR", "sqlserver": "NVARCHAR(4000)",
-            "mssql": "NVARCHAR(4000)"}.get(dialect, "TEXT")
-    cfg = getattr(u, 'config', None) or _DEFAULT_CFG
-    sample = u.sample_limit or int(cfg.threshold('sample_limit', 5))
+    u = vocab = dialect = cols = cast = cfg = sample = None
 
-    def limited(sql: str, n: int) -> str:
-        if dialect in ("sqlserver", "mssql"):
-            return sql.replace("SELECT ", f"SELECT TOP {n} ", 1)
-        if dialect == "db2":
-            return f"{sql} FETCH FIRST {n} ROWS ONLY"
-        return f"{sql} LIMIT {n}"
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
 
+
+def _compose_distinct_single(ctx: _ComposeDistinctCtx):
+    u, cols = ctx.u, ctx.cols
     def filter_clause(table: str) -> str:
         clauses = []
         for f in u.filters:
@@ -1911,7 +2248,6 @@ def _compose_distinct(u: Understanding, vocab: _Vocab, dialect: str):
                 continue
             clauses.append(_render_filter(f["column"], f))
         return (" AND " + " AND ".join(clauses)) if clauses else ""
-
     if u.distinct_mode == "count" and len(cols) == 1:
         c = cols[0]
         where = filter_clause(c["table"])
@@ -1928,6 +2264,24 @@ def _compose_distinct(u: Understanding, vocab: _Vocab, dialect: str):
                f"FROM {c['table']} WHERE {c['column']} IS NOT NULL{where} "
                f"ORDER BY {c['column']}")
         return sql, None, (f"Distinct {c['column']} values in {c['table']}.")
+    return _CONTINUE
+
+
+def _compose_distinct_multi(ctx: _ComposeDistinctCtx):
+    u, dialect, cols, cast, sample = ctx.u, ctx.dialect, ctx.cols, ctx.cast, ctx.sample
+    def limited(sql: str, n: int) -> str:
+        if dialect in ("sqlserver", "mssql"):
+            return sql.replace("SELECT ", f"SELECT TOP {n} ", 1)
+        if dialect == "db2":
+            return f"{sql} FETCH FIRST {n} ROWS ONLY"
+        return f"{sql} LIMIT {n}"
+    def filter_clause(table: str) -> str:
+        clauses = []
+        for f in u.filters:
+            if f["table"] != table:
+                continue
+            clauses.append(_render_filter(f["column"], f))
+        return (" AND " + " AND ".join(clauses)) if clauses else ""
     parts = []
     for c in cols:
         tname, cname = c["table"], c["column"]
@@ -1956,6 +2310,364 @@ def _compose_distinct(u: Understanding, vocab: _Vocab, dialect: str):
         expl = (f"Distinct-value counts with up to {sample} sample values "
                 f"per key column in {tables}.")
     return sql, None, expl
+
+
+def _compose_distinct(u: Understanding, vocab: _Vocab, dialect: str):
+    """SQL for distinct-values exploration.
+
+    count      -> COUNT(DISTINCT col) per named column (one row each when
+                  several columns/tables, so compound wording like
+                  'customer order table' shows both, never revenue)
+    list       -> SELECT DISTINCT col (single column) or sample rows
+    count_list -> table/column/distinct_count + few sample values each
+    """
+    cols = [c for c in u.distinct_columns
+            if vocab.column(c["table"], c["column"]) is not None]
+    if not cols:
+        return None
+    cast = {"mysql": "CHAR", "sqlserver": "NVARCHAR(4000)",
+            "mssql": "NVARCHAR(4000)"}.get(dialect, "TEXT")
+    cfg = getattr(u, 'config', None) or _DEFAULT_CFG
+    sample = u.sample_limit or int(cfg.threshold('sample_limit', 5))
+    ctx = _ComposeDistinctCtx(u=u, vocab=vocab,
+                              dialect=dialect, cols=cols,
+                              cast=cast, cfg=cfg, sample=sample)
+    for _stage in (_compose_distinct_single, _compose_distinct_multi):
+        _result = _stage(ctx)
+        if _result is not _CONTINUE:
+            return _result
+    return None
+
+
+class _ComposeSqlCtx:
+    """State shared by compose_sql() stages."""
+
+    u = catalog = dialect = vocab = base_name = base = needed = from_sql = \
+        aliases = clauses = date_table = date_col = where = table = func = agg = \
+        alias = group_expr = group_label = None
+
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+def _compose_sql_clauses_where(ctx: _ComposeSqlCtx):
+    (u, catalog, dialect, vocab, base_name, needed, from_sql, aliases) = (
+        ctx.u, ctx.catalog, ctx.dialect, ctx.vocab, ctx.base_name, ctx.needed,
+        ctx.from_sql, ctx.aliases)
+    def q(table, col):
+        alias = aliases.get(table, table)
+        return col if alias == table else f"{alias}.{col}"
+    clauses = [_render_filter(q(f["table"], f["column"]), f)
+               for f in u.filters]
+    # date column for time range / granularity: prefer base, then entity
+    date_table, date_col = "", ""
+    candidates = [base_name, u.entity_table, u.measure_table] + \
+        [n for n in vocab.tables if _join_path(catalog, base_name, n)
+         is not None]
+    if u.time_range.get("hint") == "signup":
+        # "customers who signed up in 2025" filters the signup date,
+        # not the order/event date of the measure table
+        signup_tables = [n for n in vocab.tables
+                         if any("signup" in c.name or "enrolled" in c.name
+                                or "admission" in c.name
+                                or "registered" in c.name
+                                for c in vocab.tables[n].columns)]
+        candidates = signup_tables + candidates
+    for candidate in candidates:
+        col = _default_date_col(vocab.table(candidate)) if candidate else ""
+        if col:
+            date_table, date_col = candidate, col
+            break
+    if (u.time_range or u.granularity) and date_col:
+        if date_table not in aliases:
+            from_sql2, aliases2 = _from_clause(
+                catalog, base_name, needed | {date_table})
+            if from_sql2 is None:
+                return None
+            from_sql, aliases = from_sql2, aliases2
+        tf = _time_filter(q(date_table, date_col), u.time_range, dialect)
+        if tf:
+            clauses.append(tf)
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    (ctx.from_sql, ctx.aliases, ctx.clauses, ctx.date_table, ctx.date_col,
+    ctx.where) = (
+        from_sql, aliases, clauses, date_table, date_col, where)
+    return _CONTINUE
+
+
+def _compose_sql_histogram_head(ctx: _ComposeSqlCtx):
+    (u, dialect, base_name, from_sql, aliases, date_table, date_col, where) = (
+        ctx.u, ctx.dialect, ctx.base_name, ctx.from_sql, ctx.aliases,
+        ctx.date_table, ctx.date_col, ctx.where)
+    def q(table, col):
+        alias = aliases.get(table, table)
+        return col if alias == table else f"{alias}.{col}"
+    # ---- histogram -------------------------------------------------------
+    if u.operation == "histogram":
+        if u.granularity and date_col:
+            bucket = _time_bucket(q(date_table, date_col), u.granularity,
+                                  dialect)
+            measure = (f"SUM({q(u.measure_table, u.measure_column)}) AS total"
+                       if u.measure_column else "COUNT(*) AS count")
+            y = "total" if u.measure_column else "count"
+            sql = (f"SELECT {bucket} AS bucket, {measure} FROM {from_sql}"
+                   f"{where} GROUP BY bucket ORDER BY bucket")
+            return sql, ("bar", "bucket", y), (
+                f"Histogram of {base_name} by {u.granularity} ({date_col})"
+                + (f" over the last {u.time_range['amount']} "
+                   f"{u.time_range['unit']}" if u.time_range.get("kind")
+                   == "last" else "") + ".")
+        if u.dimension_column:
+            dim = q(u.dimension_table, u.dimension_column)
+            sql = (f"SELECT {dim} AS bucket, COUNT(*) AS count "
+                   f"FROM {from_sql}{where} GROUP BY {dim} "
+                   f"ORDER BY count DESC")
+            return sql, ("bar", "bucket", "count"), \
+                f"Distribution of {u.dimension_column}: count per value."
+    return _CONTINUE
+
+
+def _compose_sql_histogram_tail(ctx: _ComposeSqlCtx):
+    (u, dialect, base_name, base, from_sql, aliases, clauses, date_table,
+    date_col, where) = (
+        ctx.u, ctx.dialect, ctx.base_name, ctx.base, ctx.from_sql, ctx.aliases,
+        ctx.clauses, ctx.date_table, ctx.date_col, ctx.where)
+    def q(table, col):
+        alias = aliases.get(table, table)
+        return col if alias == table else f"{alias}.{col}"
+    if u.operation == "histogram":
+        if u.measure_column:
+            col = u.measure_column
+            bins = u.limit or 10
+            extra = (" AND " + " AND ".join(clauses)) if clauses else ""
+            sql = (
+                f"WITH stats AS (SELECT MIN({col}) AS lo, MAX({col}) AS hi "
+                f"FROM {base_name} WHERE {col} IS NOT NULL{extra}), "
+                f"b AS (SELECT CASE WHEN hi = lo THEN 0 "
+                f"WHEN FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) > {bins - 1} "
+                f"THEN {bins - 1} ELSE CAST(FLOOR(({col} - lo) * {bins}.0 "
+                f"/ (hi - lo)) AS INTEGER) END AS bucket_idx, lo, hi "
+                f"FROM {base_name}, stats WHERE {col} IS NOT NULL{extra}) "
+                f"SELECT bucket_idx, ROUND(lo + bucket_idx * (hi - lo) "
+                f"/ {bins}.0, 2) AS bucket_start, ROUND(lo + (bucket_idx + 1) "
+                f"* (hi - lo) / {bins}.0, 2) AS bucket_end, COUNT(*) AS count "
+                f"FROM b GROUP BY bucket_idx, lo, hi ORDER BY bucket_idx")
+            return sql, ("bar", "bucket_start", "count"), \
+                f"Histogram of {base_name}.{col}: {bins} equal-width buckets."
+        if date_col:
+            bucket = _time_bucket(q(date_table, date_col), "month", dialect)
+            sql = (f"SELECT {bucket} AS bucket, COUNT(*) AS count "
+                   f"FROM {from_sql}{where} GROUP BY bucket ORDER BY bucket")
+            alt = next((c.name for c in base.columns
+                        if c.name != date_col and not c.name.endswith("_id")
+                        and "email" not in c.name and "name" not in c.name),
+                       "")
+            return sql, ("bar", "bucket", "count"), (
+                f"Histogram of {base_name} by month ({date_col}"
+                + (f"; try 'histogram of {_singular(base_name)} "
+                   f"{alt.replace('_', ' ')}' for another view"
+                   if alt else "") + ").")
+        return None
+    return _CONTINUE
+
+
+def _compose_sql_list_head(ctx: _ComposeSqlCtx):
+    (u, vocab, base_name, where, table) = (
+        ctx.u, ctx.vocab, ctx.base_name, ctx.where, ctx.table)
+    # ---- list ------------------------------------------------------------
+    if u.operation == "list":
+        table = vocab.table(u.entity_table or base_name)
+        if table is None:
+            return None
+        if (u.detail or {}).get("sample"):
+            cols = [c.name for c in table.columns][:8]
+            sql = (f"SELECT {', '.join(cols)} FROM {table.name}{where} "
+                   f"LIMIT {u.limit or 10}")
+            return sql, None, f"Sample rows from {table.name}." 
+        if u.limit and not u.measure_column:
+            own = next((c.name for c in table.columns
+                        if any(h in c.name for h in MEASURE_HINTS)
+                        and _is_numeric(c) and not c.name.endswith("_id")),
+                       "")
+            if own:
+                label = next((c.name for c in table.columns
+                              if "name" in c.name), table.columns[0].name)
+                sql = (f"SELECT {label}, {own} FROM {table.name}{where} "
+                       f"ORDER BY {own} "
+                       f"{'ASC' if u.sort == 'asc' else 'DESC'} "
+                       f"LIMIT {u.limit}")
+                return sql, None, f"Top {u.limit} {table.name} by {own}."
+    ctx.table = table
+    return _CONTINUE
+
+
+def _compose_sql_list_joined(ctx: _ComposeSqlCtx):
+    (u, catalog, vocab, where, table, agg) = (
+        ctx.u, ctx.catalog, ctx.vocab, ctx.where, ctx.table, ctx.agg)
+    if u.operation == "list" and u.limit and not u.measure_column:
+            joined_measure = None
+            for other in vocab.tables.values():
+                if other.name == table.name:
+                    continue
+                path = _join_path(catalog, table.name, other.name)
+                mcol = next((c.name for c in other.columns
+                             if c.name == "total_amount"), "")
+                if path and mcol:
+                    joined_measure = (other.name, mcol)
+                    break
+            if joined_measure:
+                fs, al = _from_clause(catalog, table.name,
+                                      {table.name, joined_measure[0]})
+                if fs:
+                    label = next((c.name for c in table.columns
+                                  if "name" in c.name),
+                                 table.columns[0].name)
+                    agg = f"SUM({al[joined_measure[0]]}.{joined_measure[1]})"
+                    sql = (f"SELECT {al[table.name]}.{label} AS {label}, "
+                           f"{agg} AS total FROM {fs}{where} "
+                           f"GROUP BY {al[table.name]}.{label} "
+                           f"ORDER BY total "
+                           f"{'ASC' if u.sort == 'asc' else 'DESC'} "
+                           f"LIMIT {u.limit}")
+                    return sql, None, f"Top {u.limit} {table.name} by total."
+    ctx.agg = agg
+    return _CONTINUE
+
+
+def _compose_sql_list_rows(ctx: _ComposeSqlCtx):
+    (u, from_sql, aliases, where, table, agg) = (
+        ctx.u, ctx.from_sql, ctx.aliases, ctx.where, ctx.table, ctx.agg)
+    def q(table, col):
+        alias = aliases.get(table, table)
+        return col if alias == table else f"{alias}.{col}"
+    if u.operation == "list":
+        if u.measure_table and u.measure_table != table.name \
+                and u.limit:
+            # top entities by joined measure
+            label = next((c.name for c in table.columns
+                          if "name" in c.name or "title" in c.name),
+                         table.columns[0].name)
+            agg = f"SUM({q(u.measure_table, u.measure_column)})"
+            sql = (f"SELECT {q(table.name, label)} AS {label}, {agg} AS total "
+                   f"FROM {from_sql}{where} GROUP BY {q(table.name, label)} "
+                   f"ORDER BY total {'ASC' if u.sort == 'asc' else 'DESC'} "
+                   f"LIMIT {u.limit}")
+            return sql, None, f"Top {u.limit} {table.name} by total."
+        cols = [c.name for c in table.columns][:8]
+        order = ""
+        if u.measure_column and u.measure_table == table.name:
+            order = (f" ORDER BY {u.measure_column} "
+                     f"{'ASC' if u.sort == 'asc' else 'DESC'}")
+        limit = f" LIMIT {u.limit}" if u.limit else ""
+        sql = (f"SELECT {', '.join(cols)} FROM {from_sql}{where}"
+               f"{order}{limit}")
+        return sql, None, f"Rows from {table.name}."
+    ctx.agg = agg
+    return _CONTINUE
+
+
+def _compose_sql_aggregate_head(ctx: _ComposeSqlCtx):
+    (u, catalog, vocab, base_name, needed, from_sql, aliases, where, agg, alias) = (
+        ctx.u, ctx.catalog, ctx.vocab, ctx.base_name, ctx.needed, ctx.from_sql,
+        ctx.aliases, ctx.where, ctx.agg, ctx.alias)
+    def q(table, col):
+        alias = aliases.get(table, table)
+        return col if alias == table else f"{alias}.{col}"
+    # ---- aggregates ------------------------------------------------------
+    func = {"count": "COUNT", "sum": "SUM", "avg": "AVG",
+            "min": "MIN", "max": "MAX"}.get(u.operation)
+    if func is None:
+        return None
+    if u.operation == "count" or not u.measure_column:
+        agg, alias = "COUNT(*)", "count" if (u.dimension_column
+                                             or u.granularity) else "total"
+        if u.operation in ("sum", "avg", "min", "max") and not u.measure_column:
+            return None
+    else:
+        agg = f"{func}({q(u.measure_table, u.measure_column)})"
+        alias = {"sum": "total", "avg": "average", "min": "minimum",
+                 "max": "maximum"}[u.operation]
+    group_expr, group_label = "", ""
+    if u.limit and u.entity_table and u.entity_table != base_name \
+            and not u.dimension_column and not u.granularity:
+        # "top 5 products by revenue": group joined measure by entity label
+        etable = vocab.table(u.entity_table)
+        label = next((c.name for c in etable.columns
+                      if "name" in c.name or "title" in c.name),
+                     etable.columns[0].name)
+        fs, al = _from_clause(catalog, base_name, needed | {u.entity_table})
+        if fs is None:
+            return None
+        from_sql, aliases = fs, al
+        agg = f"{func}({aliases[u.measure_table]}.{u.measure_column})" \
+            if u.measure_column else "COUNT(*)"
+        sql = (f"SELECT {aliases[u.entity_table]}.{label} AS {label}, "
+               f"{agg} AS {alias} FROM {from_sql}{where} "
+               f"GROUP BY {aliases[u.entity_table]}.{label} "
+               f"ORDER BY {alias} {'ASC' if u.sort == 'asc' else 'DESC'} "
+               f"LIMIT {u.limit}")
+        return sql, None, f"Top {u.limit} {u.entity_table} by {alias}."
+    (ctx.from_sql, ctx.aliases, ctx.func, ctx.agg, ctx.alias, ctx.group_expr,
+    ctx.group_label) = (
+        from_sql, aliases, func, agg, alias, group_expr, group_label)
+    return _CONTINUE
+
+
+def _compose_sql_aggregate_group(ctx: _ComposeSqlCtx):
+    (u, catalog, dialect, vocab, base_name, needed, from_sql, aliases, date_table,
+    date_col, table, group_expr, group_label) = (
+        ctx.u, ctx.catalog, ctx.dialect, ctx.vocab, ctx.base_name, ctx.needed,
+        ctx.from_sql, ctx.aliases, ctx.date_table, ctx.date_col, ctx.table,
+        ctx.group_expr, ctx.group_label)
+    def q(table, col):
+        alias = aliases.get(table, table)
+        return col if alias == table else f"{alias}.{col}"
+    if u.granularity and date_col:
+        group_expr = _time_bucket(q(date_table, date_col), u.granularity,
+                                  dialect)
+        group_label = "period"
+    elif u.dimension_column:
+        # FK dimension -> joined label when available
+        dim_col = u.dimension_column
+        if dim_col.endswith("_id"):
+            for table in vocab.tables.values():
+                if table.name != u.dimension_table and \
+                        table.column(dim_col) is not None:
+                    label = next((c.name for c in table.columns
+                                  if "name" in c.name), "")
+                    if label:
+                        fs, al = _from_clause(catalog, base_name,
+                                              needed | {table.name})
+                        if fs:
+                            from_sql, aliases = fs, al
+                            group_expr = f"{aliases[table.name]}.{label}"
+                            group_label = label
+                    break
+        if not group_expr:
+            group_expr = q(u.dimension_table, dim_col)
+            group_label = dim_col
+    (ctx.from_sql, ctx.aliases, ctx.table, ctx.group_expr, ctx.group_label) = (
+        from_sql, aliases, table, group_expr, group_label)
+    return _CONTINUE
+
+
+def _compose_sql_aggregate_final(ctx: _ComposeSqlCtx):
+    (u, base_name, from_sql, where, agg, alias, group_expr, group_label) = (
+        ctx.u, ctx.base_name, ctx.from_sql, ctx.where, ctx.agg, ctx.alias,
+        ctx.group_expr, ctx.group_label)
+    if group_expr:
+        order = group_label if u.granularity else \
+            f"{alias} {'ASC' if u.sort == 'asc' else 'DESC'}"
+        limit = f" LIMIT {u.limit}" if u.limit else ""
+        sql = (f"SELECT {group_expr} AS {group_label}, {agg} AS {alias} "
+               f"FROM {from_sql}{where} GROUP BY {group_expr} "
+               f"ORDER BY {order}{limit}")
+        chart = (("line" if u.granularity else (u.chart or "bar")),
+                 group_label, alias) \
+            if u.intent == "chart" or u.granularity else None
+        return sql, chart, f"{alias} by {group_label} from {base_name}."
+    sql = f"SELECT {agg} AS {alias} FROM {from_sql}{where}"
+    return sql, None, f"{alias} from {base_name}."
 
 
 def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
@@ -1994,240 +2706,20 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
                                      dim=u.dimension_table or u.entity_table)
     if from_sql is None:
         return None
-
-    def q(table, col):
-        alias = aliases.get(table, table)
-        return col if alias == table else f"{alias}.{col}"
-
-    clauses = [_render_filter(q(f["table"], f["column"]), f)
-               for f in u.filters]
-    # date column for time range / granularity: prefer base, then entity
-    date_table, date_col = "", ""
-    candidates = [base_name, u.entity_table, u.measure_table] + \
-        [n for n in vocab.tables if _join_path(catalog, base_name, n)
-         is not None]
-    if u.time_range.get("hint") == "signup":
-        # "customers who signed up in 2025" filters the signup date,
-        # not the order/event date of the measure table
-        signup_tables = [n for n in vocab.tables
-                         if any("signup" in c.name or "enrolled" in c.name
-                                or "admission" in c.name
-                                or "registered" in c.name
-                                for c in vocab.tables[n].columns)]
-        candidates = signup_tables + candidates
-    for candidate in candidates:
-        col = _default_date_col(vocab.table(candidate)) if candidate else ""
-        if col:
-            date_table, date_col = candidate, col
-            break
-    if (u.time_range or u.granularity) and date_col:
-        if date_table not in aliases:
-            from_sql2, aliases2 = _from_clause(
-                catalog, base_name, needed | {date_table})
-            if from_sql2 is None:
-                return None
-            from_sql, aliases = from_sql2, aliases2
-        tf = _time_filter(q(date_table, date_col), u.time_range, dialect)
-        if tf:
-            clauses.append(tf)
-    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-
-    # ---- histogram -------------------------------------------------------
-    if u.operation == "histogram":
-        if u.granularity and date_col:
-            bucket = _time_bucket(q(date_table, date_col), u.granularity,
-                                  dialect)
-            measure = (f"SUM({q(u.measure_table, u.measure_column)}) AS total"
-                       if u.measure_column else "COUNT(*) AS count")
-            y = "total" if u.measure_column else "count"
-            sql = (f"SELECT {bucket} AS bucket, {measure} FROM {from_sql}"
-                   f"{where} GROUP BY bucket ORDER BY bucket")
-            return sql, ("bar", "bucket", y), (
-                f"Histogram of {base_name} by {u.granularity} ({date_col})"
-                + (f" over the last {u.time_range['amount']} "
-                   f"{u.time_range['unit']}" if u.time_range.get("kind")
-                   == "last" else "") + ".")
-        if u.dimension_column:
-            dim = q(u.dimension_table, u.dimension_column)
-            sql = (f"SELECT {dim} AS bucket, COUNT(*) AS count "
-                   f"FROM {from_sql}{where} GROUP BY {dim} "
-                   f"ORDER BY count DESC")
-            return sql, ("bar", "bucket", "count"), \
-                f"Distribution of {u.dimension_column}: count per value."
-        if u.measure_column:
-            col = u.measure_column
-            bins = u.limit or 10
-            extra = (" AND " + " AND ".join(clauses)) if clauses else ""
-            sql = (
-                f"WITH stats AS (SELECT MIN({col}) AS lo, MAX({col}) AS hi "
-                f"FROM {base_name} WHERE {col} IS NOT NULL{extra}), "
-                f"b AS (SELECT CASE WHEN hi = lo THEN 0 "
-                f"WHEN FLOOR(({col} - lo) * {bins}.0 / (hi - lo)) > {bins - 1} "
-                f"THEN {bins - 1} ELSE CAST(FLOOR(({col} - lo) * {bins}.0 "
-                f"/ (hi - lo)) AS INTEGER) END AS bucket_idx, lo, hi "
-                f"FROM {base_name}, stats WHERE {col} IS NOT NULL{extra}) "
-                f"SELECT bucket_idx, ROUND(lo + bucket_idx * (hi - lo) "
-                f"/ {bins}.0, 2) AS bucket_start, ROUND(lo + (bucket_idx + 1) "
-                f"* (hi - lo) / {bins}.0, 2) AS bucket_end, COUNT(*) AS count "
-                f"FROM b GROUP BY bucket_idx, lo, hi ORDER BY bucket_idx")
-            return sql, ("bar", "bucket_start", "count"), \
-                f"Histogram of {base_name}.{col}: {bins} equal-width buckets."
-        if date_col:
-            bucket = _time_bucket(q(date_table, date_col), "month", dialect)
-            sql = (f"SELECT {bucket} AS bucket, COUNT(*) AS count "
-                   f"FROM {from_sql}{where} GROUP BY bucket ORDER BY bucket")
-            alt = next((c.name for c in base.columns
-                        if c.name != date_col and not c.name.endswith("_id")
-                        and "email" not in c.name and "name" not in c.name),
-                       "")
-            return sql, ("bar", "bucket", "count"), (
-                f"Histogram of {base_name} by month ({date_col}"
-                + (f"; try 'histogram of {_singular(base_name)} "
-                   f"{alt.replace('_', ' ')}' for another view"
-                   if alt else "") + ").")
-        return None
-
-    # ---- list ------------------------------------------------------------
-    if u.operation == "list":
-        table = vocab.table(u.entity_table or base_name)
-        if table is None:
-            return None
-        if (u.detail or {}).get("sample"):
-            cols = [c.name for c in table.columns][:8]
-            sql = (f"SELECT {', '.join(cols)} FROM {table.name}{where} "
-                   f"LIMIT {u.limit or 10}")
-            return sql, None, f"Sample rows from {table.name}." 
-        if u.limit and not u.measure_column:
-            own = next((c.name for c in table.columns
-                        if any(h in c.name for h in MEASURE_HINTS)
-                        and _is_numeric(c) and not c.name.endswith("_id")),
-                       "")
-            if own:
-                label = next((c.name for c in table.columns
-                              if "name" in c.name), table.columns[0].name)
-                sql = (f"SELECT {label}, {own} FROM {table.name}{where} "
-                       f"ORDER BY {own} "
-                       f"{'ASC' if u.sort == 'asc' else 'DESC'} "
-                       f"LIMIT {u.limit}")
-                return sql, None, f"Top {u.limit} {table.name} by {own}."
-            joined_measure = None
-            for other in vocab.tables.values():
-                if other.name == table.name:
-                    continue
-                path = _join_path(catalog, table.name, other.name)
-                mcol = next((c.name for c in other.columns
-                             if c.name == "total_amount"), "")
-                if path and mcol:
-                    joined_measure = (other.name, mcol)
-                    break
-            if joined_measure:
-                fs, al = _from_clause(catalog, table.name,
-                                      {table.name, joined_measure[0]})
-                if fs:
-                    label = next((c.name for c in table.columns
-                                  if "name" in c.name),
-                                 table.columns[0].name)
-                    agg = f"SUM({al[joined_measure[0]]}.{joined_measure[1]})"
-                    sql = (f"SELECT {al[table.name]}.{label} AS {label}, "
-                           f"{agg} AS total FROM {fs}{where} "
-                           f"GROUP BY {al[table.name]}.{label} "
-                           f"ORDER BY total "
-                           f"{'ASC' if u.sort == 'asc' else 'DESC'} "
-                           f"LIMIT {u.limit}")
-                    return sql, None, f"Top {u.limit} {table.name} by total."
-        if u.measure_table and u.measure_table != table.name \
-                and u.limit:
-            # top entities by joined measure
-            label = next((c.name for c in table.columns
-                          if "name" in c.name or "title" in c.name),
-                         table.columns[0].name)
-            agg = f"SUM({q(u.measure_table, u.measure_column)})"
-            sql = (f"SELECT {q(table.name, label)} AS {label}, {agg} AS total "
-                   f"FROM {from_sql}{where} GROUP BY {q(table.name, label)} "
-                   f"ORDER BY total {'ASC' if u.sort == 'asc' else 'DESC'} "
-                   f"LIMIT {u.limit}")
-            return sql, None, f"Top {u.limit} {table.name} by total."
-        cols = [c.name for c in table.columns][:8]
-        order = ""
-        if u.measure_column and u.measure_table == table.name:
-            order = (f" ORDER BY {u.measure_column} "
-                     f"{'ASC' if u.sort == 'asc' else 'DESC'}")
-        limit = f" LIMIT {u.limit}" if u.limit else ""
-        sql = (f"SELECT {', '.join(cols)} FROM {from_sql}{where}"
-               f"{order}{limit}")
-        return sql, None, f"Rows from {table.name}."
-
-    # ---- aggregates ------------------------------------------------------
-    func = {"count": "COUNT", "sum": "SUM", "avg": "AVG",
-            "min": "MIN", "max": "MAX"}.get(u.operation)
-    if func is None:
-        return None
-    if u.operation == "count" or not u.measure_column:
-        agg, alias = "COUNT(*)", "count" if (u.dimension_column
-                                             or u.granularity) else "total"
-        if u.operation in ("sum", "avg", "min", "max") and not u.measure_column:
-            return None
-    else:
-        agg = f"{func}({q(u.measure_table, u.measure_column)})"
-        alias = {"sum": "total", "avg": "average", "min": "minimum",
-                 "max": "maximum"}[u.operation]
-    group_expr, group_label = "", ""
-    if u.limit and u.entity_table and u.entity_table != base_name \
-            and not u.dimension_column and not u.granularity:
-        # "top 5 products by revenue": group joined measure by entity label
-        etable = vocab.table(u.entity_table)
-        label = next((c.name for c in etable.columns
-                      if "name" in c.name or "title" in c.name),
-                     etable.columns[0].name)
-        fs, al = _from_clause(catalog, base_name, needed | {u.entity_table})
-        if fs is None:
-            return None
-        from_sql, aliases = fs, al
-        agg = f"{func}({aliases[u.measure_table]}.{u.measure_column})" \
-            if u.measure_column else "COUNT(*)"
-        sql = (f"SELECT {aliases[u.entity_table]}.{label} AS {label}, "
-               f"{agg} AS {alias} FROM {from_sql}{where} "
-               f"GROUP BY {aliases[u.entity_table]}.{label} "
-               f"ORDER BY {alias} {'ASC' if u.sort == 'asc' else 'DESC'} "
-               f"LIMIT {u.limit}")
-        return sql, None, f"Top {u.limit} {u.entity_table} by {alias}."
-    if u.granularity and date_col:
-        group_expr = _time_bucket(q(date_table, date_col), u.granularity,
-                                  dialect)
-        group_label = "period"
-    elif u.dimension_column:
-        # FK dimension -> joined label when available
-        dim_col = u.dimension_column
-        if dim_col.endswith("_id"):
-            for table in vocab.tables.values():
-                if table.name != u.dimension_table and \
-                        table.column(dim_col) is not None:
-                    label = next((c.name for c in table.columns
-                                  if "name" in c.name), "")
-                    if label:
-                        fs, al = _from_clause(catalog, base_name,
-                                              needed | {table.name})
-                        if fs:
-                            from_sql, aliases = fs, al
-                            group_expr = f"{aliases[table.name]}.{label}"
-                            group_label = label
-                    break
-        if not group_expr:
-            group_expr = q(u.dimension_table, dim_col)
-            group_label = dim_col
-    if group_expr:
-        order = group_label if u.granularity else \
-            f"{alias} {'ASC' if u.sort == 'asc' else 'DESC'}"
-        limit = f" LIMIT {u.limit}" if u.limit else ""
-        sql = (f"SELECT {group_expr} AS {group_label}, {agg} AS {alias} "
-               f"FROM {from_sql}{where} GROUP BY {group_expr} "
-               f"ORDER BY {order}{limit}")
-        chart = (("line" if u.granularity else (u.chart or "bar")),
-                 group_label, alias) \
-            if u.intent == "chart" or u.granularity else None
-        return sql, chart, f"{alias} by {group_label} from {base_name}."
-    sql = f"SELECT {agg} AS {alias} FROM {from_sql}{where}"
-    return sql, None, f"{alias} from {base_name}."
+    ctx = _ComposeSqlCtx(u=u, catalog=catalog,
+                         dialect=dialect, vocab=vocab,
+                         base_name=base_name, base=base,
+                         needed=needed, from_sql=from_sql,
+                         aliases=aliases)
+    for _stage in (_compose_sql_clauses_where, _compose_sql_histogram_head,
+                   _compose_sql_histogram_tail, _compose_sql_list_head,
+                   _compose_sql_list_joined, _compose_sql_list_rows,
+                   _compose_sql_aggregate_head, _compose_sql_aggregate_group,
+                   _compose_sql_aggregate_final):
+        _result = _stage(ctx)
+        if _result is not _CONTINUE:
+            return _result
+    return None
 
 
 # --------------------------------------------------------------- validation

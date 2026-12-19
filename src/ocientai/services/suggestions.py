@@ -17,17 +17,7 @@ def _human(name: str) -> str:
     return str(name).replace("_", " ").strip()
 
 
-def build_suggestions(store, limit: int = 8) -> dict:
-    limit = max(1, min(int(limit or 8), 24))
-    out: list[dict] = []
-    seen: set[str] = set()
-
-    def add(question: str, source: str) -> None:
-        q = " ".join(str(question or "").split()).strip()
-        if q and q.lower() not in seen and len(out) < limit:
-            seen.add(q.lower())
-            out.append({"question": q, "source": source})
-
+def _add_few_shot(store, add, out, limit):
     examples = []
     try:
         examples = store.examples()
@@ -46,7 +36,10 @@ def build_suggestions(store, limit: int = 8) -> dict:
                 add(e["question"], f"few_shot:{e.get('source') or 'example'}")
             if not by_table[table]:
                 del by_table[table]
+    return examples
 
+
+def _add_metrics(store, add, out, limit):
     try:
         metrics = store.load_metrics()
     except Exception:
@@ -56,6 +49,8 @@ def build_suggestions(store, limit: int = 8) -> dict:
             break
         add(f"What is {_human(m.get('name', ''))}?", "metric")
 
+
+def _add_catalog(store, add, out, limit):
     catalog = None
     try:
         catalog = store.load_catalog()
@@ -85,6 +80,23 @@ def build_suggestions(store, limit: int = 8) -> dict:
                 break
             if getattr(term, "kind", "") == "metric":
                 add(f"What is {_human(term.term)}?", "glossary")
+    return catalog
+
+
+def build_suggestions(store, limit: int = 8) -> dict:
+    limit = max(1, min(int(limit or 8), 24))
+    out: list[dict] = []
+    seen: set[str] = set()
+
+    def add(question: str, source: str) -> None:
+        q = " ".join(str(question or "").split()).strip()
+        if q and q.lower() not in seen and len(out) < limit:
+            seen.add(q.lower())
+            out.append({"question": q, "source": source})
+
+    examples = _add_few_shot(store, add, out, limit)
+    _add_metrics(store, add, out, limit)
+    catalog = _add_catalog(store, add, out, limit)
 
     if not out:
         for q in GENERIC:

@@ -225,10 +225,7 @@ def _candidates_aggregates(add: _AddFn, vals: _ProfileValues, ex: list[Example])
         "distinct_count", "medium", ["distinct"])
 
 
-def _candidates_joins(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
-    cities = vals.cities
-    categories = vals.categories
-    segments = vals.segments
+def _join_groupings(add: _AddFn) -> None:
     # --- joins (2 and 3 tables) ---
     join_groupings = [
         ("revenue by city", "SELECT c.city, ROUND(SUM(o.total_amount), 2) AS revenue "
@@ -258,6 +255,13 @@ def _candidates_joins(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> N
         add(label, sql, "join_group_by", "medium", ["join", "aggregate", "group_by"],
             chart={"chart_type": "bar", "x": label.split()[-1], "y": "value",
                    "title": label.title()})
+
+
+def _candidates_joins(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
+    cities = vals.cities
+    categories = vals.categories
+    segments = vals.segments
+    _join_groupings(add)
     for n in (5, 10, 20):
         add(f"top {n} customers by revenue",
             "SELECT c.customer_name, ROUND(SUM(o.total_amount), 2) AS revenue "
@@ -444,14 +448,71 @@ def _candidates_paraphrases(add: _AddFn, vals: _ProfileValues, ex: list[Example]
 
 
 
+def _scenario_column(add: _AddFn, table, col, numeric) -> None:
+    def esc(v):
+        return str(v).replace("'", "''")
+    vals = [v for v in (col.distinct_values or [])
+            if isinstance(v, str) and v]
+    if not (2 <= len(vals) <= 20) or col.is_primary_key:
+        return
+    dim = col.name.replace("_", " ")
+    ent = table.name.replace("_", " ")
+    a, b = vals[0], vals[1]
+    grouped = (f"SELECT {col.name}, COUNT(*) AS count FROM "
+               f"{table.name} WHERE {col.name} NOT IN "
+               f"('{esc(a)}', '{esc(b)}') GROUP BY {col.name} "
+               f"ORDER BY count DESC LIMIT 10")
+    add(f"Get me {ent} and its sum of {ent}. All {ent} should be "
+        f"unique values. Club up them by {dim} and list out "
+        f"top 10. {dim} must not be in {a} and {b}.",
+        grouped, "scenario_negation_group_top", "hard",
+        ("negation", "group", "top", "unique"))
+    add(f"{ent} by {dim} excluding {a}. Top 5.",
+        f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+        f"WHERE {col.name} NOT IN ('{esc(a)}') "
+        f"GROUP BY {col.name} ORDER BY count DESC LIMIT 5",
+        "scenario_negation_group_top", "medium",
+        ("negation", "group", "top"))
+    add(f"Count of {ent} for every {dim}",
+        f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+        f"GROUP BY {col.name} ORDER BY count DESC",
+        "scenario_quantifier", "easy", ("quantifier", "group"))
+    add(f"Bottom 3 {dim} by number of {ent}",
+        f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+        f"GROUP BY {col.name} ORDER BY count ASC LIMIT 3",
+        "scenario_ranking", "medium", ("ranking", "bottom"))
+    add(f"Distinct values of {dim} in {ent} with count and "
+        f"list few samples",
+        f"SELECT {col.name} AS value, COUNT(*) AS distinct_count "
+        f"FROM {table.name} GROUP BY {col.name} "
+        f"ORDER BY distinct_count DESC",
+        "scenario_distinct", "medium", ("distinct",))
+    add(f"{ent} by {dim}, not {a}, {b} instead",
+        f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+        f"WHERE {col.name} = '{esc(b)}' GROUP BY {col.name}",
+        "scenario_correction", "hard", ("correction",))
+    if numeric:
+        m = numeric[0]
+        add(f"How many {ent} with {m.name.replace('_', ' ')} "
+            f"between 100 and 10000?",
+            f"SELECT COUNT(*) AS total FROM {table.name} WHERE "
+            f"{m.name} >= 100 AND {m.name} <= 10000",
+            "scenario_range", "medium", ("range", "comparison"))
+        add(f"Average {m.name.replace('_', ' ')} by {dim} "
+            f"excluding {a}. Top 3.",
+            f"SELECT {col.name}, AVG({m.name}) AS average FROM "
+            f"{table.name} WHERE {col.name} NOT IN ('{esc(a)}') "
+            f"GROUP BY {col.name} ORDER BY average DESC LIMIT 3",
+            "scenario_aggregation", "medium",
+            ("avg", "negation", "top"))
+
+
 def _candidates_scenarios_generic(add: _AddFn, catalog: Catalog) -> None:
     """Scenario-matrix families parameterised by ANY catalog: negation
     scope, club/unique grouping, top/bottom ranking, quantifiers,
     comparisons/ranges, corrections, distinct-positive. No table or
     column names are assumed — dimensions/values come from profiling,
     so a hospital/education DB generates its own training data."""
-    def esc(v):
-        return str(v).replace("'", "''")
     for table in catalog.tables:
         numeric = [c for c in table.columns
                    if any(k in (c.data_type or "").upper()
@@ -459,60 +520,7 @@ def _candidates_scenarios_generic(add: _AddFn, catalog: Catalog) -> None:
                    and not c.name.endswith("_id")
                    and not c.is_primary_key]
         for col in table.columns:
-            vals = [v for v in (col.distinct_values or [])
-                    if isinstance(v, str) and v]
-            if not (2 <= len(vals) <= 20) or col.is_primary_key:
-                continue
-            dim = col.name.replace("_", " ")
-            ent = table.name.replace("_", " ")
-            a, b = vals[0], vals[1]
-            grouped = (f"SELECT {col.name}, COUNT(*) AS count FROM "
-                       f"{table.name} WHERE {col.name} NOT IN "
-                       f"('{esc(a)}', '{esc(b)}') GROUP BY {col.name} "
-                       f"ORDER BY count DESC LIMIT 10")
-            add(f"Get me {ent} and its sum of {ent}. All {ent} should be "
-                f"unique values. Club up them by {dim} and list out "
-                f"top 10. {dim} must not be in {a} and {b}.",
-                grouped, "scenario_negation_group_top", "hard",
-                ("negation", "group", "top", "unique"))
-            add(f"{ent} by {dim} excluding {a}. Top 5.",
-                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
-                f"WHERE {col.name} NOT IN ('{esc(a)}') "
-                f"GROUP BY {col.name} ORDER BY count DESC LIMIT 5",
-                "scenario_negation_group_top", "medium",
-                ("negation", "group", "top"))
-            add(f"Count of {ent} for every {dim}",
-                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
-                f"GROUP BY {col.name} ORDER BY count DESC",
-                "scenario_quantifier", "easy", ("quantifier", "group"))
-            add(f"Bottom 3 {dim} by number of {ent}",
-                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
-                f"GROUP BY {col.name} ORDER BY count ASC LIMIT 3",
-                "scenario_ranking", "medium", ("ranking", "bottom"))
-            add(f"Distinct values of {dim} in {ent} with count and "
-                f"list few samples",
-                f"SELECT {col.name} AS value, COUNT(*) AS distinct_count "
-                f"FROM {table.name} GROUP BY {col.name} "
-                f"ORDER BY distinct_count DESC",
-                "scenario_distinct", "medium", ("distinct",))
-            add(f"{ent} by {dim}, not {a}, {b} instead",
-                f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
-                f"WHERE {col.name} = '{esc(b)}' GROUP BY {col.name}",
-                "scenario_correction", "hard", ("correction",))
-            if numeric:
-                m = numeric[0]
-                add(f"How many {ent} with {m.name.replace('_', ' ')} "
-                    f"between 100 and 10000?",
-                    f"SELECT COUNT(*) AS total FROM {table.name} WHERE "
-                    f"{m.name} >= 100 AND {m.name} <= 10000",
-                    "scenario_range", "medium", ("range", "comparison"))
-                add(f"Average {m.name.replace('_', ' ')} by {dim} "
-                    f"excluding {a}. Top 3.",
-                    f"SELECT {col.name}, AVG({m.name}) AS average FROM "
-                    f"{table.name} WHERE {col.name} NOT IN ('{esc(a)}') "
-                    f"GROUP BY {col.name} ORDER BY average DESC LIMIT 3",
-                    "scenario_aggregation", "medium",
-                    ("avg", "negation", "top"))
+            _scenario_column(add, table, col, numeric)
 
 
 def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:

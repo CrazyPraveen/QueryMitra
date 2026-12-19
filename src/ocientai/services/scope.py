@@ -100,13 +100,9 @@ def route_category(question: str, tenant_id: str = "",
             "in_scope": False}
 
 
-def _classify_inner(question: str, catalog, glossary=None, metrics=None,
-             threshold: float = 0.2, tenant_id: str = "") -> dict:
-    """Return {scope, score, reason, answer} — answer set when we must not
-    run any SQL (greeting / out_of_scope / ambiguous)."""
-    text = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", question or "")).strip()
-    caps = _capabilities(catalog, metrics)
-    rules = _rules(tenant_id)
+def _classify_precheck(text, caps, rules, tenant_id):
+    """Greeting / hard-out / metadata / routed-guidance verdicts, or
+    None to continue with understanding + relevance."""
     if re.search(rules.get("greeting_regex", r"^$"), text, re.I):
         return {"scope": "greeting", "score": 0.0, "reason": "greeting/chitchat",
                 "answer": f"Hello! I answer questions about your connected data "
@@ -139,6 +135,10 @@ def _classify_inner(question: str, catalog, glossary=None, metrics=None,
             "I'll re-check it against the actual values.")
         return {"scope": "ambiguous", "score": 0.6,
                 "reason": _route["category"], "answer": guidance}
+    return None
+
+
+def _understanding_result(text, catalog, glossary, metrics, tenant_id):
     # General understanding first: a parsed operation grounded in the
     # catalog (entity/measure/dimension/value/time) is in-scope however
     # it is worded; no catalog link at all is not.
@@ -164,6 +164,11 @@ def _classify_inner(question: str, catalog, glossary=None, metrics=None,
                 "score": round(max(parsed.confidence, 0.5), 3),
                 "reason": "understanding: " + ",".join(parsed.signals[:4]),
                 "answer": "", "understanding": parsed.to_dict()}
+    return None
+
+
+def _relevance_result(text, catalog, glossary, metrics, threshold, caps,
+                      rules):
     score = relevance(text, catalog, glossary, metrics)
     data_words = set(rules.get("data_words", []) or [])
     has_data_words = bool(set(tokenize(text)) & data_words)
@@ -199,6 +204,23 @@ def _classify_inner(question: str, catalog, glossary=None, metrics=None,
     return {"scope": "in_scope", "score": round(score, 3), "reason": "catalog relevance",
             "answer": ""}
 
+
+def _classify_inner(question: str, catalog, glossary=None, metrics=None,
+             threshold: float = 0.2, tenant_id: str = "") -> dict:
+    """Return {scope, score, reason, answer} — answer set when we must not
+    run any SQL (greeting / out_of_scope / ambiguous)."""
+    text = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", question or "")).strip()
+    caps = _capabilities(catalog, metrics)
+    rules = _rules(tenant_id)
+    precheck = _classify_precheck(text, caps, rules, tenant_id)
+    if precheck is not None:
+        return precheck
+    understood = _understanding_result(text, catalog, glossary, metrics,
+                                       tenant_id)
+    if understood is not None:
+        return understood
+    return _relevance_result(text, catalog, glossary, metrics, threshold,
+                             caps, rules)
 
 def classify(question: str, catalog, glossary=None, metrics=None,
              threshold: float = 0.2, tenant_id: str = "") -> dict:
