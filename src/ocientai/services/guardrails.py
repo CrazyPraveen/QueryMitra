@@ -18,7 +18,10 @@ def validate_sql(sql: str) -> str:
         raise ValueError("empty SQL")
     if ";" in cleaned:
         raise ValueError("multiple statements are not allowed")
-    head = cleaned.lstrip("(").split(None, 1)[0].upper()
+    parts = cleaned.lstrip("(").split(None, 1)
+    if not parts:
+        raise ValueError("could not parse SQL")
+    head = parts[0].upper()
     if head not in ("SELECT", "WITH"):
         raise ValueError("only read-only SELECT/WITH queries are allowed")
     # ignore forbidden words inside string literals
