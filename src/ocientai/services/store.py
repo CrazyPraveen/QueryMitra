@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS history_candidates (id INTEGER PRIMARY KEY, question 
 CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, metric TEXT, current REAL, baseline REAL, change_pct REAL, severity TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS saved_questions (id INTEGER PRIMARY KEY, name TEXT, question TEXT, sql TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS golden_questions (id INTEGER PRIMARY KEY, question TEXT UNIQUE, gold_sql TEXT, expect TEXT DEFAULT 'rows', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS accuracy_runs (id INTEGER PRIMARY KEY, tenant_id TEXT, accuracy REAL, confident_wrong_rate REAL, clarify_rate REAL, passed INTEGER, total INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
 INDEXES = """
@@ -46,13 +48,21 @@ CREATE INDEX IF NOT EXISTS idx_audit_created ON audit(created_at);
 
 
 class Store:
-    def __init__(self, path: str):
+    def __init__(self, path: str, tenant_id: str = "default"):
+        # Tenant isolation: non-default tenants get their own store file,
+        # so catalog/glossary/metrics/examples/cache/log/golden never mix.
+        self.tenant_id = (tenant_id or "default").strip().lower()
+        if path != ":memory:" and self.tenant_id != "default":
+            pp = Path(path)
+            path = str(pp.with_name(
+                f"{pp.stem}.{self.tenant_id}{pp.suffix or '.db'}"))
         self.path = path
         self._lock = threading.RLock()
         self._cache: dict = {}
+        self._local = threading.local()
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self._main_conn = self._connect()
         if path != ":memory:":
             self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")
@@ -76,6 +86,28 @@ class Store:
         # indexes after migrations so upgraded stores get them too
         self.conn.executescript(INDEXES)
         self.conn.commit()
+
+    def _connect(self):
+        conn = sqlite3.connect(self.path, check_same_thread=False)
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        return conn
+
+    @property
+    def conn(self):
+        """Thread-local connection (file stores): concurrent users never
+        share one sqlite3 connection/cursor state. :memory: stays shared."""
+        if self.path == ":memory:":
+            return self._main_conn
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._connect()
+            self._local.conn = conn
+        return conn
+
+    @conn.setter
+    def conn(self, value) -> None:
+        self._main_conn = value
 
     def _invalidate(self, *keys: str) -> None:
         for key in keys or tuple(self._cache):
@@ -467,6 +499,60 @@ class Store:
 
 
     # --- backup / restore / prewarm (v1.4 automations) ---
+    # --- golden questions + accuracy (per tenant: own store file) ---
+    def add_golden(self, question: str, gold_sql: str | None = None,
+                   expect: str = "rows") -> dict:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO golden_questions (question, gold_sql, expect)"
+            " VALUES (?,?,?)", (question, gold_sql, expect))
+        self.conn.commit()
+        return {"question": question, "gold_sql": gold_sql, "expect": expect}
+
+    def golden_questions(self) -> list[dict]:
+        cols = ["id", "question", "gold_sql", "expect"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, question, gold_sql, expect FROM golden_questions ORDER BY id")]
+
+    def record_accuracy(self, report: dict) -> None:
+        self.conn.execute(
+            "INSERT INTO accuracy_runs (tenant_id, accuracy,"
+            " confident_wrong_rate, clarify_rate, passed, total, detail)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (self.tenant_id, report.get("accuracy", 0),
+             report.get("confident_wrong_rate", 0),
+             report.get("clarify_rate", 0), report.get("passed", 0),
+             report.get("total", 0),
+             json.dumps(report, default=str)[:20000]))
+        self.conn.commit()
+
+    def accuracy_history(self, limit: int = 20) -> list[dict]:
+        cols = ["id", "tenant_id", "accuracy", "confident_wrong_rate",
+                "clarify_rate", "passed", "total", "created_at"]
+        return [dict(zip(cols, r)) for r in self.conn.execute(
+            "SELECT id, tenant_id, accuracy, confident_wrong_rate,"
+            " clarify_rate, passed, total, created_at FROM accuracy_runs"
+            " ORDER BY id DESC LIMIT ?", (limit,))]
+
+    def learn_synonym(self, word: str, canonical: str) -> dict:
+        """Learn a customer's own wording: add `word` as a synonym of the
+        glossary term / table / column named `canonical` (tenant-local)."""
+        word = word.strip().lower()
+        canonical = canonical.strip()
+        if not word or not canonical or word == canonical.lower():
+            return {"learned": False, "reason": "empty or identical"}
+        terms = self.load_glossary()
+        target = next((t for t in terms
+                       if t.term.lower() == canonical.lower()
+                       or t.maps_to.lower() == canonical.lower()), None)
+        if target is None:
+            target = GlossaryTerm(term=canonical, definition="",
+                                  synonyms=[], maps_to=canonical)
+        if word not in [s.lower() for s in target.synonyms]:
+            target.synonyms = [*target.synonyms, word]
+        self.upsert_term(target)
+        return {"learned": True, "word": word, "canonical": target.term,
+                "synonyms": target.synonyms, "tenant_id": self.tenant_id}
+
     def backup(self, dest: str) -> dict:
         """Consistent online backup via the SQLite backup API."""
         Path(dest).parent.mkdir(parents=True, exist_ok=True)

@@ -158,9 +158,20 @@ class _Vocab:
         for term in glossary or []:
             target = getattr(term, "maps_to", "") or ""
             tname, _, cname = target.partition(".")
-            kind = ("column", tname, cname) if cname in \
-                [c.name for c in self.tables.get(tname, _Empty()).columns] \
-                else ("term", "", "")
+            if cname in [c.name for c in
+                         self.tables.get(tname, _Empty()).columns]:
+                kind = ("column", tname, cname)
+            elif tname in self.tables and \
+                    getattr(term, "source", "") == "human":
+                # learned/human synonym for a table (e.g. grahak->customers);
+                # AUTO synonyms stay terms so value grounding wins
+                # ('purchase events' = event_type, not orders table)
+                kind = ("table", tname, "")
+            elif term.term.lower() in self.tables and \
+                    getattr(term, "source", "") == "human":
+                kind = ("table", term.term.lower(), "")
+            else:
+                kind = ("term", "", "")
             self._add(term.term.lower(), kind)
             for syn in term.synonyms or []:
                 self._add(str(syn).lower(), kind)
