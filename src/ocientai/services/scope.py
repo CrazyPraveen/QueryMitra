@@ -22,6 +22,8 @@ OUT_OF_SCOPE = [
                                      r"meaning of life|tell me a joke|poem|story|song|movie)\b", re.I)),
     ("coding help", re.compile(r"\b(write (a |some )?(python|java|javascript|code|program|function)|"
                                r"debug (my|this) code|leetcode|algorithm for)\b", re.I)),
+    ("write request", re.compile(r"^\s*(delete|update|insert|drop|truncate|alter|"
+                                 r"remove|add|create)\b", re.I)),
     ("personal advice", re.compile(r"\b(should i|advice|relationship|horoscope|astrology)\b", re.I)),
 ]
 DATA_WORDS = set("count total sum average avg revenue sales orders customers users "

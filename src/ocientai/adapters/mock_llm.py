@@ -22,7 +22,9 @@ _DATE_HINTS = ("_ts", "_date", "date", "time", "_at")
 
 
 def _singular(word: str) -> str:
-    return word[:-1] if word.endswith("s") and len(word) > 3 else word
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    return word[:-1] if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3 else word
 
 
 class _Table:
@@ -63,6 +65,7 @@ class MockLlmProvider:
     def generate_sql(self, system_prompt: str, user_prompt: str) -> SqlResult:
         question = user_prompt.rsplit("QUESTION:", 1)[-1].strip()
         q = " " + question.lower().strip(" ?.!,") + " "
+        q = q.replace("order items", "order_items").replace("order item", "order_items")
         tables = [_Table(name, cols) for name, cols in
                   re.findall(r"TABLE (\w+) \(([^)]*)\)", user_prompt)]
         if not tables:
@@ -111,11 +114,15 @@ class MockLlmProvider:
 
     @staticmethod
     def _mentioned(q: str, tables: list[_Table]) -> _Table | None:
+        hits = []
         for table in tables:
-            if f" {table.name} " in q or f" {_singular(table.name)} " in q \
-                    or f" {_singular(table.name)}s " in q:
-                return table
-        return None
+            for form in (table.name, _singular(table.name),
+                         _singular(table.name) + "s"):
+                idx = q.find(f" {form} ")
+                if idx >= 0:
+                    hits.append((idx, -len(table.name), table))
+                    break
+        return min(hits)[2] if hits else None
 
     @staticmethod
     def _filters(q: str, tables: list[_Table],
@@ -132,8 +139,9 @@ class MockLlmProvider:
                     if value and f" {value.lower()} " in q:
                         candidates.append((table.name, col, value))
         for table_name, col, value in candidates:
-            if (table_name, col) in seen or value.lower() not in q \
-                    or re.fullmatch(r"[\d.]+", value or ""):
+            if (table_name, col) in seen or f" {value.lower()} " not in q \
+                    or re.fullmatch(r"[\d.]+", value or "") \
+                    or col.endswith("_name"):
                 continue
             seen.add((table_name, col))
             prefix = alias.get(table_name, table_name)
@@ -152,6 +160,22 @@ class MockLlmProvider:
     @staticmethod
     def _where(clauses: list[str]) -> str:
         return (" WHERE " + " AND ".join(clauses)) if clauses else ""
+
+    @staticmethod
+    def _explicit_measure(q: str, tables: list[_Table]):
+        """Column literally named in the question, e.g. 'unit price'."""
+        best = None
+        for table in tables:
+            for col in table.columns:
+                if not any(h in col for h in
+                           ("amount", "price", "quantity", "total", "value",
+                            "cost", "revenue")):
+                    continue
+                phrase = col.replace("_", " ")
+                if f" {phrase} " in q or f" {phrase}s " in q:
+                    if best is None or len(phrase) > len(best[1]):
+                        best = (table, col)
+        return best
 
     def _measure_table(self, q: str, tables: list[_Table]) -> _Table | None:
         """Table holding the money/amount column the question implies."""
@@ -213,10 +237,22 @@ class MockLlmProvider:
             return None
         limit = int(match.group(1)) if match.group(1) else 5
         entity = self._mentioned(q, tables)
-        if entity is None:
+        if entity is None or " values " in q:
+            return None  # grouped handler owns dimension rankings
+        top_dim = re.search(
+            r"\btop\s+\d+\s+(\w+)\s+by\s+(revenue|sales|spending|count)", q)
+        if top_dim and _singular(top_dim.group(1)) != _singular(entity.name):
             return None
         wants_count = any(w in q for w in ("most orders", "number of orders",
                                            "order count", "most purchases"))
+        if entity.measure_col() and not wants_count and not any(
+                w in q for w in _REVENUE_WORDS + ("spending", "sales")):
+            label = entity.label_col()
+            sql = (f"SELECT {label}, {entity.measure_col()} FROM {entity.name} "
+                   f"ORDER BY {entity.measure_col()} DESC LIMIT {limit}")
+            return self._ok(Intent.TABLE if intent is Intent.ANSWER else intent,
+                            sql, f"Top {limit} {entity.name} by "
+                            f"{entity.measure_col()}.", confidence=0.9)
         # Join entity -> measure table when they differ (top customers by spend).
         measure_table = self._measure_table(q, tables)
         if measure_table is None or measure_table.name == entity.name:
@@ -260,31 +296,65 @@ class MockLlmProvider:
 
     # ---------------------------------------------------------- grouped
     def _grouped(self, q, tables, joins, grounded, intent):
-        by = re.search(r"\bby\s+(\w+)", q)
+        by = re.search(r"\bby\s+([a-z_]+(?:\s+[a-z_]+)?)", q)
         temporal = any(w in q for w in ("by month", "monthly", "over time",
-                                        "trend", "by year", "by day"))
-        dim_word = by.group(1) if by else None
-        if not dim_word and not temporal:
+                                        "trend", "by year", "by day",
+                                        "signup year", "by signup"))
+        dim_phrase = by.group(1).strip() if by else None
+        if dim_phrase:
+            words = [w for w in dim_phrase.split()
+                     if w not in ("in", "of", "for", "chart", "graph", "please")]
+            dim_phrase = " ".join(words) or None
+        # "top 5 cities by revenue": dimension is before "by", measure after
+        top_dim = re.search(
+            r"\btop\s+(\d+)\s+(\w+)\s+(?:values\s+)?(?:in\s+\w+\s+)?by\s+", q)
+        if top_dim and dim_phrase in ("revenue", "sales", "spending", "count"):
+            dim_phrase = _singular(top_dim.group(2))
+        if not dim_phrase and not temporal:
             return None
+        mentioned = self._mentioned(q, tables)
+        explicit = self._explicit_measure(q, tables)
+        wants_avg = any(w in q for w in ("average", "avg", "mean"))
+        wants_revenue = any(w in q for w in _REVENUE_WORDS + ("total", "amount")) \
+            or explicit is not None
         # Dimension may live on another table than the measure (revenue by city).
         dim_table = dim_col = None
-        if dim_word and dim_word not in ("month", "year", "day", "date"):
-            for table in tables:
-                for col in table.columns:
-                    if dim_word in col or _singular(dim_word) in col:
-                        dim_table, dim_col = table, col
+        if dim_phrase and not temporal:
+            words = dim_phrase.split()
+            # prefer exact column phrase, then last word, in mentioned table first
+            ordered = ([mentioned] if mentioned else []) + \
+                [t for t in tables if t is not mentioned]
+            for candidate in ("_".join(words), words[-1], _singular(words[-1])):
+                for table in ordered:
+                    if candidate in table.columns:
+                        dim_table, dim_col = table, candidate
                         break
                 if dim_table:
                     break
             if dim_table is None:
+                for table in ordered:
+                    for col in table.columns:
+                        if words[-1] in col.split("_"):
+                            dim_table, dim_col = table, col
+                            break
+                    if dim_table:
+                        break
+            if dim_table is None:
                 return None
-        wants_revenue = any(w in q for w in _REVENUE_WORDS + ("total", "amount"))
-        measure_table = self._measure_table(q, tables) if wants_revenue else \
-            (self._mentioned(q, tables) or dim_table)
+        if explicit is not None:
+            measure_table = explicit[0]
+        elif wants_revenue or wants_avg:
+            measure_table = self._measure_table(q, tables)
+        else:
+            measure_table = mentioned or dim_table
         if measure_table is None:
             return None
         if temporal:
-            date_col = measure_table.date_col()
+            # date column named in question wins (signup year -> signup_date)
+            date_col = next((c for c in measure_table.columns
+                             if c.replace("_", " ").split()[0] in q
+                             and any(h in c for h in _DATE_HINTS)), None) \
+                or measure_table.date_col()
             if not date_col:
                 return None
             width = 4 if "year" in q else 10 if "day" in q else 7
@@ -292,28 +362,53 @@ class MockLlmProvider:
             dim_label = "period"
             dim_table = measure_table
         else:
-            dim_expr = f"d.{dim_col}" if dim_table.name != measure_table.name else dim_col
             dim_label = dim_col
-        agg_col = measure_table.measure_col() if wants_revenue else None
+            dim_expr = dim_col  # qualified below once join known
+        # FK dimension (by customer) -> group by the joined label instead
+        label_join = None
+        if not temporal and dim_col and dim_col.endswith("_id"):
+            for table in tables:
+                if table.name != dim_table.name and dim_col in table.columns \
+                        and table.label_col() and table.label_col() != dim_col:
+                    label_join = table
+                    break
+        agg_col = explicit[1] if explicit and explicit[0] is measure_table else \
+            (measure_table.measure_col() if (wants_revenue or wants_avg) else None)
+        func = "AVG" if wants_avg and agg_col else "SUM"
         joined = dim_table.name != measure_table.name
-        agg = f"SUM({'m.' if joined else ''}{agg_col})" if agg_col else "COUNT(*)"
-        alias = "total" if agg_col else "count"
+        agg = f"{func}({'m.' if joined else ''}{agg_col})" if agg_col else "COUNT(*)"
+        alias = "average" if func == "AVG" and agg_col else \
+            "total" if agg_col else "count"
         built = self._from_with_path(measure_table, dim_table, joins)
         if built is None:
             return None
         from_sql = built[0]
+        if not temporal:
+            dim_expr = f"d.{dim_col}" if joined else dim_col
+        if label_join is not None and not joined:
+            # orders grouped by customer_id -> show customer_name via join
+            from_sql = (f"{measure_table.name} m JOIN {label_join.name} d "
+                        f"ON m.{dim_col} = d.{dim_col}")
+            dim_expr = f"d.{label_join.label_col()}"
+            dim_label = label_join.label_col()
+            joined = True
+            agg = f"{func}(m.{agg_col})" if agg_col else "COUNT(*)"
         clauses = self._filters(q, tables, grounded,
                                 {measure_table.name: "m" if joined else measure_table.name,
                                  dim_table.name: "d" if joined else measure_table.name})
         order = dim_label if temporal else alias + " DESC"
+        limit_match = re.search(r"\btop\s+(\d+)\b", q)
+        limit = f" LIMIT {limit_match.group(1)}" if limit_match else \
+            " LIMIT 5" if any(w in q for w in (" most ", " highest ")) else ""
         sql = (f"SELECT {dim_expr} AS {dim_label}, {agg} AS {alias} FROM {from_sql}"
-               f"{self._where(clauses)} GROUP BY {dim_expr} ORDER BY {order}")
+               f"{self._where(clauses)} GROUP BY {dim_expr} ORDER BY {order}{limit}")
         chart = ChartSpec("line" if temporal else "bar", dim_label, alias,
                           f"{alias} by {dim_label}") \
             if intent is Intent.CHART else None
         return self._ok(intent, sql,
-                        f"{'Revenue' if agg_col else 'Count'} by {dim_label} "
-                        f"from {measure_table.name}.", confidence=0.92, chart=chart)
+                        f"{'Average' if func == 'AVG' else 'Revenue' if agg_col else 'Count'} "
+                        f"by {dim_label} from {measure_table.name}.",
+                        confidence=0.92, chart=chart)
 
     # ---------------------------------------------------------- aggregate
     def _aggregate(self, q, tables, grounded, intent):
@@ -322,10 +417,25 @@ class MockLlmProvider:
         wants_total = wants_revenue or "total" in q
         if not (wants_total or wants_avg) or " by " in q or " top " in q:
             return None
-        table = self._measure_table(q, tables)
-        if table is None or not table.measure_col():
-            return None
-        col = table.measure_col()
+        explicit = self._explicit_measure(q, tables)
+        if explicit is not None:
+            table, col = explicit
+        elif wants_total and not wants_revenue and not any(
+                w in q for w in ("amount", "price", "value")):
+            table = self._mentioned(q, tables)  # "total orders" = count
+            if table is None:
+                return None
+            clauses = [c for c in self._filters(q, [table] + tables, grounded)
+                       if f"{table.name}." in c]
+            return self._ok(intent,
+                            f"SELECT COUNT(*) AS total FROM {table.name}"
+                            f"{self._where(clauses)}",
+                            f"Count of {table.name}.", confidence=0.9)
+        else:
+            table = self._measure_table(q, tables)
+            if table is None or not table.measure_col():
+                return None
+            col = table.measure_col()
         func, alias = ("AVG", "average") if wants_avg and not wants_revenue \
             else ("SUM", "total_revenue" if wants_revenue else "total")
         clauses = self._filters(q, [table], grounded, {table.name: table.name})
@@ -336,7 +446,8 @@ class MockLlmProvider:
 
     # ---------------------------------------------------------- count
     def _count(self, q, tables, grounded, intent):
-        if not any(w in q for w in ("how many", "count", "number of", "total number")):
+        if not any(w in q for w in ("how many", "count", "number of", "total number")) \
+                and not re.search(r"^\s*\w+\s+(in|during)\s+20\d{2}\b", q):
             return None
         table = self._mentioned(q, tables)
         if table is None:

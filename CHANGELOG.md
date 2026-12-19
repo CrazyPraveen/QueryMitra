@@ -1,6 +1,12 @@
 # Changelog
 
 ## v1.5.2 — demo/mock fixes from live Render feedback
+- 100-question regression eval (eval/questions_100.jsonl +
+  run_questions_100.py, local or --live): 10 unwanted/out-of-scope,
+  80 unseen data questions, 10 few-shot. Local mock pass rate went
+  81/100 -> 100/100 after fixing write-request scope guard, dimension/
+  measure parsing, multi-hop joins, top-N/compare/temporal shapes and
+  filter grounding. Wired into selftest.
 - Default role is now owner (unmasked); analyst PII masking is opt-in
   ([ai] default_role / OA_DEFAULT_ROLE). Privacy note only for
   restricted roles, in plain language.
