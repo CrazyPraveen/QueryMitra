@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.5.4 — live-browser bug fixes
+- Question box: ordinary Space now inserts a space explicitly at the
+  caret (some browsers/automation dropped it, joining words); NBSP from
+  paste/IME normalised to ordinary spaces in the input.
+- Server normalises NBSP/tabs/newlines/multiple spaces in questions
+  before scope/mock parsing (chat, scope guard, mock provider).
+- Exact phrasings fixed: "Which customers never placed a completed
+  order?" (anti-join list) and "Month over month revenue growth"
+  (monthly growth % via LAG, not total revenue). Both added to
+  eval/questions_joins_big.jsonl (now 52/52) with whitespace-variant
+  regression tests.
+
 ## v1.5.3 — join criteria + big-question eval
 - 50 hard questions (eval/questions_joins_big.jsonl +
   run_questions_joins_big.py, local or --live): 25 join-criteria

@@ -515,8 +515,23 @@ async function ask(text){
  finally{busy=false;$('askBtn').disabled=false;qEl.focus();}}
 $('askForm').addEventListener('submit',e=>{e.preventDefault();ask();});
 qEl.addEventListener('keydown',e=>{
- if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask();}});
-qEl.addEventListener('input',()=>{qEl.style.height='auto';
+ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask();return;}
+ /* Ordinary Space must insert a space: some browsers/automation route
+    Space to a focused button or drop it, joining words together.
+    Insert explicitly at the caret so typing always keeps spaces. */
+ if((e.key===' '||e.key==='Spacebar'||e.code==='Space')&&
+    !e.ctrlKey&&!e.metaKey&&!e.altKey){
+  e.preventDefault();
+  const s=qEl.selectionStart??qEl.value.length;
+  const en=qEl.selectionEnd??s;
+  qEl.setRangeText(' ',s,en,'end');
+  qEl.dispatchEvent(new Event('input',{bubbles:true}));}});
+qEl.addEventListener('input',()=>{
+ /* Normalise non-breaking spaces from paste/IME to ordinary spaces. */
+ if(qEl.value.includes('\u00a0')){const pos=qEl.selectionStart;
+  qEl.value=qEl.value.replace(/\u00a0/g,' ');
+  if(pos!=null)qEl.setSelectionRange(pos,pos);}
+ qEl.style.height='auto';
  qEl.style.height=Math.min(qEl.scrollHeight,140)+'px';});
 
 /* ---------- saved questions ---------- */
