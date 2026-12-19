@@ -112,9 +112,6 @@ class ChatEngine:
         ctx.question = entity_link.normalise_whitespace(ctx.question)
         if cfg.ai_flag("multilingual", True):
             ctx.question, ctx.language = entity_link.normalise_question(ctx.question, self.tenant_id)
-        if ctx.session_id and cfg.ai_flag("conversation_memory", True):
-            ctx.question, ctx.followup = planner.resolve_followup(
-                ctx.question, self.store.conversation(ctx.session_id, limit=1))
         sensitive = audit.detect_sensitive_literals(ctx.question)
         if sensitive["found"]:
             return self._finish(
@@ -132,6 +129,33 @@ class ChatEngine:
                                 [], [], None, [], ctx.started, scope="ambiguous",
                                 outcome="clarify", session_id=ctx.session_id)
         ctx.glossary = self.store.load_glossary()
+        # Conversation context: a follow-up ("Break this down by a
+        # dimension", "only Chennai", "chart it as pie", "top 3")
+        # inherits the previous turn's entity/measure/filters. It is
+        # resolved against the catalog (generic dimension -> a real
+        # low-cardinality column) and is in-scope by construction:
+        # the scope guard below must never reject it.
+        if ctx.session_id and cfg.ai_flag("conversation_memory", True):
+            history = self.store.conversation(ctx.session_id, limit=1)
+            kind = planner.followup_kind(ctx.question, self.tenant_id) \
+                if history else ""
+            if kind == "explain" and history:
+                prev = history[0]
+                ctx.followup = True
+                answer = (
+                    f"That was the answer to: {prev.get('question', '')}\n"
+                    f"{prev.get('answer', '')}\n"
+                    + (f"SQL used: {prev['sql']}" if prev.get("sql")
+                       else "No SQL was run for that answer."))
+                return self._finish(
+                    ctx.question, Intent.EXPLAIN, None, answer, [], [],
+                    None, [], ctx.started, scope="in_scope",
+                    outcome="answered", session_id=ctx.session_id,
+                    catalog_version=self.store.catalog_version(),
+                    live=False, followup=True)
+            ctx.question, ctx.followup = planner.resolve_followup(
+                ctx.question, history, catalog=ctx.catalog,
+                tenant_id=self.tenant_id)
         ctx.understanding = understanding_svc.understand(
             ctx.question, ctx.catalog, ctx.glossary,
             self.store.load_metrics(), tenant_id=self.tenant_id)
@@ -171,6 +195,13 @@ class ChatEngine:
                        "latency_ms": round((time.time() - ctx.started) * 1000)}
                 self._log(ctx.question, out, ctx.started, ctx.session_id,
                           ctx.catalog_version, outcome="cached")
+                if ctx.session_id and cfg.ai_flag(
+                        "conversation_memory", True):
+                    # a cached answer is still a conversation turn:
+                    # without this, the next follow-up has no context
+                    self.store.add_turn(ctx.session_id, ctx.question,
+                                        out.get("sql"),
+                                        out.get("answer", ""))
                 return out
         return None
 

@@ -27,7 +27,7 @@ def test_resolve_followup():
     q, is_fu = planner.resolve_followup("only completed", history)
     assert is_fu and q.startswith("revenue by status") and "only completed" in q
     q, is_fu = planner.resolve_followup("now break down by channel", history)
-    assert is_fu and "break down by channel" in q
+    assert is_fu and q.endswith("by channel")
     q, is_fu = planner.resolve_followup("how many customers?", history)
     assert not is_fu and q == "how many customers?"
     assert planner.resolve_followup("only completed", []) == ("only completed", False)

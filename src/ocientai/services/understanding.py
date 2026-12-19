@@ -1120,6 +1120,16 @@ def understand(question: str, catalog, glossary=None, metrics=None,
         u.intent, u.chart = "chart", "bar"
     elif any(w in padded for w in (" list ", " top ", " bottom ")):
         u.intent = "table"
+    # explicit chart type wins: "give as graph pie chart" is pie,
+    # never silently downgraded to bar (config vocabulary.chart_types)
+    _chart_types = (cfg.raw.get("vocabulary", {}) or {}).get(
+        "chart_types", {}) or {}
+    for _type, _words in _chart_types.items():
+        if any(f" {w} " in padded for w in _words):
+            u.intent = "chart" if u.intent != "sql_only" else u.intent
+            u.chart = "pie" if _type in ("pie", "donut") else _type
+            u.signals.append(f"chart:{u.chart}")
+            break
     if re.match(r"(delete|update|insert|drop|truncate|alter|create|"
                 r"remove all|erase|wipe)\b", text) and not re.search(
             r"\b(sql|query) (for|to)\b", text):
@@ -1191,7 +1201,9 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     _dim_candidates = []
     for _m in re.finditer(
             r"\b(by|per|across|for each|in each|grouped by|split by|"
-            r"each|every|all)\s+([a-z]+(?:\s+[a-z]+)?)", text):
+            r"each|every|all)\s+([a-z]+(?:\s+(?!by\b|per\b|and\b|"
+            r"follow\b|only\b|exclude\b|top\b|bottom\b|give\b|"
+            r"chart\b|graph\b)[a-z]+)?)", text):
         _kw, _phrase = _m.group(1), _m.group(2)
         _words = [w for w in _phrase.split()
                   if w not in stop_words and w not in TIME_UNITS
@@ -1207,7 +1219,9 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                 _singular(_words[0]) in _col_tokens and _words[-1] in (
                 "sum", "count", "total", "list", "show", "top", "please",
                 "each", "only", "club", "group", "excluding", "exclude",
-                "not", "where", "for", "signed", "in", "and", "or"):
+                "not", "where", "for", "signed", "in", "and", "or",
+                "follow", "up", "chart", "graph", "give", "as", "top",
+                "bottom", "more", "please", "count", "number"):
             _words = _words[:1]
         _cand = " ".join(_words)
         _is_col = _cand in _col_phrases or \
@@ -1293,6 +1307,35 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                     if col.name == word:
                         u.dimension_table, u.dimension_column = \
                             table.name, col.name
+    if not u.dimension_column or u.dimension_column.endswith("_id"):
+        # "top 5 cities and customers count in it. give as pie chart":
+        # the noun right after top-N is the dimension when it names a
+        # column (cities -> city) rather than a table (top 5 customers
+        # ranks customer rows). Same for "<dims> and/with <entity>
+        # count" without top-N. Grouped count, never a bare COUNT(*).
+        _top_noun = re.search(
+            r"\b(?:top|bottom|highest|lowest)\s+\d+\s+([a-z]+)\b",
+            text) or re.search(
+            r"\b([a-z]+)\s+(?:and|with)\s+(?:the\s+)?[a-z]+\s+"
+            r"(?:count|number)\b", text)
+        if _top_noun:
+            _noun = _singular(_top_noun.group(1))
+            _is_table = any(_singular(t) == _noun for t in vocab.tables)
+            if not _is_table:
+                _ordered = sorted(
+                    vocab.tables.values(),
+                    key=lambda t: t.name != u.entity_table)
+                for _table in _ordered:
+                    _col = next((c for c in _table.columns
+                                 if _singular(c.name.split("_")[-1])
+                                 == _noun and not c.name.endswith("_id")
+                                 and not _is_numeric(c)), None)
+                    if _col is not None:
+                        u.dimension_table, u.dimension_column = \
+                            _table.name, _col.name
+                        u.signals.append(
+                            f"dimension~top-n:{_table.name}.{_col.name}")
+                        break
     if not u.dimension_column and dim_words and dim_words not in (
             "month", "week", "day", "year", "quarter"):
         # dimension word may be a column token on any table
@@ -1461,7 +1504,10 @@ def understand(question: str, catalog, glossary=None, metrics=None,
             or (_group_word and _top_n and u.dimension_column)
             or (_top_n and u.dimension_column and re.search(
                 r"\b(number|count) of\b|\bby count\b|\bvalues\b",
-                text))):
+                text))
+            or (_top_n and u.dimension_column
+                and (u.intent == "chart" or re.search(
+                    r"\b(count|number|how many)\b", text)))):
         entity = u.entity_table or u.dimension_table or \
             (_neg[0]["table"] if _neg else "")
         if entity and entity in vocab.tables:
@@ -1495,7 +1541,8 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                     u.operation = "count"
                     u.measure_table = u.measure_column = ""
                 u.entity_table = entity
-                u.intent = "table"
+                if u.intent != "chart":
+                    u.intent = "table"
                 u.scope, u.confidence = "in_scope", 0.93
                 u.signals.append(
                     f"operation:{u.operation}:composed-grouped")
@@ -2175,7 +2222,8 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
         sql = (f"SELECT {group_expr} AS {group_label}, {agg} AS {alias} "
                f"FROM {from_sql}{where} GROUP BY {group_expr} "
                f"ORDER BY {order}{limit}")
-        chart = ("line" if u.granularity else "bar", group_label, alias) \
+        chart = (("line" if u.granularity else (u.chart or "bar")),
+                 group_label, alias) \
             if u.intent == "chart" or u.granularity else None
         return sql, chart, f"{alias} by {group_label} from {base_name}."
     sql = f"SELECT {agg} AS {alias} FROM {from_sql}{where}"

@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.8.1 — top-N dimension + pie chart, conversation follow-ups fixed
+- "Top 5 cities and customers count in it. give as graph pie chart" no
+  longer returns a bare COUNT(*) total: the noun after top-N is the
+  dimension when it names a column (cities -> city), so it groups by
+  city, orders by count DESC, LIMIT 5. Explicit chart type (pie/donut/
+  bar/line, config vocabulary.chart_types + chart.toml explicit_*)
+  always wins over recommender heuristics.
+- Conversation context actually applied: the UI never sent a
+  session_id, so follow-ups had no previous turn. All UI copies now
+  send a stable per-tab session_id (rotated on Clear history); cached
+  answers also record a conversation turn.
+- Follow-up resolution (config [followup] in understanding.toml):
+  break down/details (generic dimension -> real low-cardinality column
+  of the previous entity from the catalog), by X dimension switch,
+  only/exclude/without, top/bottom/first/last N (replaced in place),
+  chart it / pie chart, same but, why/explain (answered from the stored
+  turn), more, again/refresh, remove filters. Follow-ups inherit
+  entity/measure/filters and are never scope-rejected.
+- New multi-turn eval: 100 sequences (breakdown/dimension/filter/
+  top-N/chart/why/more/chains), gold-SQL scored: 100/100, wired into
+  selftest. Dimension-phrase parsing no longer consumes a following
+  "by ..." keyword.
+
 ## v1.8.0 — negation/group/top composed questions, scenario matrix, new-DB proof, universal scope guard
 - Fixed inverted negation + distinct hijack: "club up … unique values …
   top 10 … places must not be in chennai and bangalore" now returns

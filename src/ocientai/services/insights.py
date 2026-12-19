@@ -161,7 +161,12 @@ def recommend_chart(columns: list[str], rows: list, intent: str = "answer",
             len(columns) >= 3:
         return {"chart_type": "scatter", "x": columns[1],
                 "y": columns[2], "title": f"{columns[2]} vs {columns[1]}"}
-    if any(w in q for w in rules.get("area_words", [])):
+    explicit = next((t for t in ("pie", "bar", "line", "area")
+                     if any(w in q for w in
+                            rules.get(f"explicit_{t}_words", []))), "")
+    if explicit:
+        chart_type = explicit
+    elif any(w in q for w in rules.get("area_words", [])):
         chart_type = "area"
     elif temporal or "trend" in q:
         chart_type = "line"

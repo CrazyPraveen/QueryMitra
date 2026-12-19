@@ -256,6 +256,14 @@ const DEMO=!BACKEND && false;
 const $=id=>document.getElementById(id);
 const log=$('log'),statusEl=$('status'),live=$('live'),qEl=$('q');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* Conversation session: follow-ups ("break this down", "only X",
+   "chart it as pie") inherit the previous turn server-side, so every
+   ask must carry the same session_id. Per-tab (sessionStorage);
+   clearing history starts a fresh conversation. */
+let SESSION_ID=sessionStorage.getItem('oa-session')||'';
+if(!SESSION_ID){SESSION_ID='s-'+Date.now().toString(36)+'-'+
+ Math.random().toString(36).slice(2,10);
+ sessionStorage.setItem('oa-session',SESSION_ID);}
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 function announce(m){live.textContent=m;}
@@ -446,7 +454,7 @@ function pushHistory(q,d){
   calibrated_confidence:d.calibrated_confidence,cost:d.cost};
  history=[{q,ts:Date.now(),d:slim},...history.filter(h=>h.q!==q)].slice(0,50);
  store.set('oa-history',history);renderHistory();}
-$('clearHistory').addEventListener('click',()=>{history=[];store.set('oa-history',history);
+$('clearHistory').addEventListener('click',()=>{history=[];SESSION_ID='s-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);sessionStorage.setItem('oa-session',SESSION_ID);store.set('oa-history',history);
  renderHistory();announce('History cleared');});
 
 /* ---------- API / demo data layer ---------- */
@@ -463,7 +471,7 @@ async function askBackend(q){
  if(DEMO){await new Promise(r=>setTimeout(r,350));const d=answer(q);
   return{answer:d.a,sql:d.sql,columns:d.c,rows:d.r,intent:d.intent,
    chart:d.chart?{chart_type:'bar'}:null,latency_ms:1};}
- return postJson('/api/chat',{question:q});}
+ return postJson('/api/chat',{question:q,session_id:SESSION_ID});}
 async function ask(text){
  const q=String(text??qEl.value).trim();if(!q||busy)return;
  busy=true;$('askBtn').disabled=true;

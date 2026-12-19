@@ -1068,7 +1068,10 @@ class MockLlmProvider:
             " LIMIT 5" if any(w in q for w in (" most ", " highest ")) else ""
         sql = (f"SELECT {dim_expr} AS {dim_label}, {agg} AS {alias} FROM {from_sql}"
                f"{self._where(clauses)} GROUP BY {dim_expr} ORDER BY {order}{limit}")
-        chart = ChartSpec("line" if temporal else "bar", dim_label, alias,
+        _explicit = next((t for t in ("pie", "bar", "line")
+                          if re.search(rf"\b{t}\b", q)), "")
+        chart = ChartSpec("line" if temporal else (_explicit or "bar"),
+                          dim_label, alias,
                           f"{alias} by {dim_label}") \
             if intent is Intent.CHART else None
         return self._ok(intent, sql,

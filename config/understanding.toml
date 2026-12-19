@@ -181,3 +181,49 @@ grounding = "entities/dimensions/measures/values from catalog only; vocabulary i
 clarify_when = "bare ambiguous word or no grounded entity/dimension/measure"
 never_invert_negation = true
 never_guess_values = true
+
+# Explicit chart type wording: "give as graph pie chart" -> pie, never
+# silently downgraded to bar. Generic language only.
+[vocabulary.chart_types]
+pie = ["pie chart", "pie graph", "pie", "donut chart", "doughnut chart", "donut", "doughnut"]
+bar = ["bar chart", "bar graph", "column chart", "bar"]
+line = ["line chart", "line graph", "line"]
+area = ["area chart", "area graph"]
+scatter = ["scatter chart", "scatter plot", "scatter"]
+
+# Conversation follow-ups: short turns that only make sense against the
+# previous answer ("Break this down by a dimension", "only Chennai",
+# "chart it as pie", "top 3", "why?"). They inherit the previous
+# entity/measure/filters and are NEVER scope-rejected. Phrases are
+# generic language; the dimension/value they bind to comes from the
+# connected catalog + previous turn, never hardcoded schema names.
+[followup]
+breakdown_phrases = ["break this down", "break it down", "break down",
+  "breakdown", "split this", "split it", "group this", "group it",
+  "drill down", "drill into", "more detail", "more details", "details",
+  "detail", "show counts by a dimension", "counts by a dimension",
+  "by a dimension", "by dimension", "pirichu kaattu", "alag alag dikhao"]
+generic_dimension_words = ["a dimension", "dimension", "a category",
+  "category", "a group", "group", "something", "anything"]
+chart_phrases = ["chart it", "graph it", "plot it", "visualise it",
+  "visualize it", "show as chart", "show as a chart", "as a chart",
+  "as chart", "in a chart", "chart please", "graph please"]
+explain_phrases = ["why", "why is that", "how come", "explain",
+  "explain this", "explain that", "explain it", "what does this mean",
+  "what does that mean", "enna artham", "kyun"]
+more_phrases = ["more", "show more", "more rows", "more results",
+  "next", "next page", "continue", "show all", "all of them", "rest"]
+again_phrases = ["again", "run again", "refresh", "rerun", "re-run",
+  "same again", "repeat", "same"]
+remove_filter_phrases = ["remove filters", "remove the filters",
+  "remove filter", "clear filters", "without filters", "no filters",
+  "remove all filters", "show again without filters"]
+starters = ["only", "just", "now", "and", "also", "same", "filter",
+  "exclude", "excluding", "without", "remove", "not", "compare",
+  "what about", "how about", "by", "split by", "group by", "top",
+  "bottom", "first", "last", "chart", "graph", "instead", "but"]
+dimension_hints = ["city", "status", "channel", "category", "segment",
+  "type", "state", "country", "region", "device", "mode", "kind",
+  "department", "branch", "gender", "grade", "priority"]
+more_multiplier = 2
+more_default_limit = 20

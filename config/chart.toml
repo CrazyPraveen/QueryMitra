@@ -4,6 +4,12 @@ trigger_words = ["chart", "graph", "plot", "trend", "share", "breakdown", "histo
 temporal_hints = ["date", "time", "month", "day", "year", "ts", "week"]
 pie_max_rows = 6
 pie_words = ["share", "proportion", "percentage", "split"]
+# Explicit user chart type always wins over recommender heuristics:
+# "give as graph pie chart" must stay pie.
+explicit_pie_words = ["pie chart", "pie graph", "pie", "donut", "doughnut"]
+explicit_bar_words = ["bar chart", "bar graph", "column chart"]
+explicit_line_words = ["line chart", "line graph"]
+explicit_area_words = ["area chart", "area graph"]
 dense_line_rows = 30
 area_words = ["area", "cumulative", "running total"]
 scatter_words = ["scatter", "correlation", "relationship between"]
