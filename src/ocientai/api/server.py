@@ -20,7 +20,7 @@ from ocientai.services import router as router_svc
 from ocientai.services import security
 from ocientai.services.store import Store
 from ocientai.core.logging_setup import get_logger
-from ocientai.core.util import error_payload
+from ocientai.core.util import env_get, error_payload
 log = get_logger('api')
 
 STATIC = Path(__file__).parent.parent / "static" / "index.html"
@@ -160,10 +160,38 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         log.debug("http %s", format % args if args else format)
 
+    def _cors_origin(self) -> str | None:
+        """Allowed CORS origin for cross-site UIs (GitHub Pages -> backend).
+
+        OA_CORS_ORIGINS: comma list, default "*" (API key still enforced).
+        Set it to your Pages origin in production to tighten this."""
+        origin = self.headers.get("Origin")
+        if not origin:
+            return None
+        allowed = [o.strip() for o in env_get("CORS_ORIGINS", "*").split(",")]
+        return origin if ("*" in allowed or origin in allowed) else None
+
+    def _send_cors(self) -> None:
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
+    def do_OPTIONS(self) -> None:  # CORS preflight, no auth
+        self.send_response(204)
+        self._send_cors()
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Content-Type, X-API-Key, Authorization")
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _send(self, payload: object, status: int = 200,
               content_type: str = "application/json") -> None:
         body = payload if isinstance(payload, bytes) else json.dumps(payload, default=str).encode()
         self.send_response(status)
+        self._send_cors()
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -394,6 +422,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _chat_stream(self, body: dict) -> None:
         """Server-Sent Events: status -> result -> done."""
         self.send_response(200)
+        self._send_cors()
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
