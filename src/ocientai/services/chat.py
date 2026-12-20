@@ -65,6 +65,11 @@ class _AskContext:
     live: bool = False
     understanding: Any = None
     security: dict[str, Any] = field(default_factory=dict)
+    followup_sql: str = ""
+    followup_chart: str = ""
+    followup_explanation: str = ""
+    followup_slots: dict[str, Any] = field(default_factory=dict)
+    history_prev: dict[str, Any] = field(default_factory=dict)
 
 
 class ChatEngine:
@@ -160,15 +165,50 @@ class ChatEngine:
                     outcome="answered", session_id=ctx.session_id,
                     catalog_version=self.store.catalog_version(),
                     live=False, followup=True)
-            ctx.question, ctx.followup = planner.resolve_followup(
+            ctx.history_prev = history[0] if history else {}
+            # Planner transform first: edit the previous SQL/question
+            # slots generically (filter add/replace/remove, chart,
+            # sort, top N, aggregate switch, add measure, granularity,
+            # month filter) so chains accumulate context instead of
+            # re-deriving — and losing — it each turn.
+            transform = planner.transform_followup(
                 ctx.question, history, catalog=ctx.catalog,
-                tenant_id=self.tenant_id)
+                tenant_id=self.tenant_id,
+                dialect=getattr(self.adapter, "dialect", "")) \
+                if history else None
+            if transform:
+                ctx.question = transform["question"]
+                ctx.followup = True
+                ctx.followup_sql = transform["sql"]
+                ctx.followup_chart = transform.get("chart", "")
+                ctx.followup_explanation = transform.get(
+                    "explanation", "")
+                ctx.followup_slots = transform.get("slots", {})
+            else:
+                ctx.question, ctx.followup = planner.resolve_followup(
+                    ctx.question, history, catalog=ctx.catalog,
+                    tenant_id=self.tenant_id)
+                if ctx.followup:
+                    ctx.followup_slots = planner.expected_slots(
+                        ctx.question, ctx.catalog, ctx.history_prev,
+                        self.tenant_id)
         return None
 
     def _prepare_understand_scope(self, ctx: _AskContext) -> dict | None:
         cfg = self.config
+        # A trailing chart suffix ("give as line chart") is presentation
+        # only; left in, "line" can be misread as a measure column.
+        understand_q = re.sub(r"\.?\s*give as (\w+ )?chart$", "",
+                              ctx.question, flags=re.I)
+        # segment markers are bookkeeping, not question content; for a
+        # planner transform the segment semantics are carried in the
+        # expected slots, so parse only the base question
+        if ctx.followup_sql:
+            understand_q = understand_q.split(" — follow-up:")[0]
+        else:
+            understand_q = understand_q.replace(" — follow-up: ", "; ")
         ctx.understanding = understanding_svc.understand(
-            ctx.question, ctx.catalog, ctx.glossary,
+            understand_q, ctx.catalog, ctx.glossary,
             self.store.load_metrics(), tenant_id=self.tenant_id)
         ctx.catalog_version = self.store.catalog_version()
         # SCOPE GUARD: before cache, LLM or any DB query. Greetings and
@@ -357,6 +397,19 @@ class ChatEngine:
     def _generate_result(self, ctx: _AskContext):
         """Mock-compose / LLM generate / offline template, or failure."""
         cfg = self.config
+        if ctx.followup_sql:
+            from ocientai.domain.models import ChartSpec
+            return SqlResult(
+                intent=Intent.CHART if ctx.followup_chart
+                else Intent.ANSWER,
+                sql=guardrails.validate_sql(ctx.followup_sql),
+                explanation=ctx.followup_explanation
+                or "Follow-up transform of the previous query.",
+                assumptions=["transformed from previous turn's SQL"],
+                chart=ChartSpec(ctx.followup_chart, "", "",
+                                ctx.followup_explanation)
+                if ctx.followup_chart else None,
+                confidence=0.9), None
         result, error = self._mock_composed_result(ctx), None
         if result is None:
             result, error = self._generate_with_correction(ctx.prompt)
@@ -394,8 +447,14 @@ class ChatEngine:
 
     def _verify_generated(self, ctx: _AskContext, result):
         cfg = self.config
-        result, ctx.verdict = self._critic_round(result, ctx.question, ctx.catalog,
-                                                 ctx.matched_metrics, ctx.prompt)
+        result, ctx.verdict = self._critic_round(
+            result, ctx.question, ctx.catalog, ctx.matched_metrics,
+            ctx.prompt,
+            # a planner transform edits one slot of an already-gated
+            # query: verify the transform slots, don't re-litigate the
+            # base measure/table the previous turn established
+            understanding=None if ctx.followup_sql else ctx.understanding,
+            expected=ctx.followup_slots)
         if cfg.future_flag("ast_verification", True) and result.sql:
             ast = future.verify_ast(result.sql, ctx.catalog, ctx.matched_metrics)
             ctx.verdict = {"ok": ctx.verdict["ok"] and ast["ok"],
@@ -454,11 +513,42 @@ class ChatEngine:
                 mock_mode=cfg.llm.provider == "mock")
         return None
 
+    def _slot_gate(self, ctx: _AskContext, result) -> dict | None:
+        """Confident-wrong guard: every understood slot (group, filter,
+        join/table, measure, limit, sort, granularity, time) must be
+        present in the SQL, else clarify and run nothing."""
+        if not result.sql or result.intent is Intent.CLARIFY:
+            return None
+        gate = critic.validate_slots(
+            result.sql,
+            None if ctx.followup_sql else ctx.understanding,
+            ctx.catalog, ctx.followup_slots)
+        if gate["ok"]:
+            return None
+        log.warning("slot gate blocked SQL: %s", gate["issues"])
+        return self._finish(
+            ctx.question, Intent.CLARIFY, None,
+            "I couldn't verify that query covers everything you asked ("
+            + "; ".join(gate["issues"])
+            + "), so I didn't run it. Could you clarify the table, "
+              "metric, grouping or filter?",
+            [], [], None, ctx.verdict.get("warnings", []), ctx.started,
+            scope="ambiguous", outcome="slot_validation_clarify",
+            session_id=ctx.session_id,
+            catalog_version=ctx.catalog_version, live=False,
+            confidence=result.confidence, slot_issues=gate["issues"],
+            missing_slots=gate["missing"],
+            understanding=(ctx.understanding.to_dict()
+                           if ctx.understanding else None))
+
     def _finalize_generated(self, ctx: _AskContext, result) -> dict | None:
         cfg = self.config
         result = self._maybe_escalate(ctx, result)
         if ctx.intent is not Intent.ANSWER:
             result = self._with_intent(result, ctx.intent)
+        early = self._slot_gate(ctx, result)
+        if early is not None:
+            return early
         ctx.result = result
         # Metric-reuse notes are internal diagnostics (kept in critic
         # verdict), not user-facing warnings.
@@ -507,8 +597,11 @@ class ChatEngine:
                 bigger = self._with_sql(bigger, guardrails.validate_sql(bigger.sql))
                 if bigger.confidence >= result.confidence:
                     result, ctx.escalated = bigger, True
-                    ctx.verdict = critic.verify_sql(result.sql, ctx.question,
-                                                    ctx.catalog, ctx.matched_metrics)
+                    ctx.verdict = critic.verify_sql(
+                        result.sql, ctx.question, ctx.catalog,
+                        ctx.matched_metrics,
+                        understanding=ctx.understanding,
+                        expected=ctx.followup_slots)
             except Exception as exc:
                 log.warning("escalation failed: %s", exc)
         return result
@@ -548,6 +641,9 @@ class ChatEngine:
             sql = guardrails.apply_limit(guardrails.validate_sql(corrected.sql),
                                          self.config.row_limit,
                                          getattr(self.adapter, 'dialect', 'ansi'))
+            early = self._slot_gate(ctx, corrected)
+            if early is not None:
+                return early
             ctx.columns, ctx.rows = self.adapter.execute_readonly(
                 sql, self.config.row_limit, self.config.query_timeout_seconds)
             ctx.result = corrected
@@ -779,20 +875,29 @@ class ChatEngine:
 
     def _critic_round(self, result: SqlResult, question: str, catalog: Catalog,
                       matched_metrics: list[dict[str, Any]],
-                      prompt: str) -> tuple[SqlResult, dict[str, Any]]:
+                      prompt: str, understanding=None,
+                      expected: dict | None = None) -> tuple[SqlResult, dict[str, Any]]:
         """Verify SQL with the critic; one correction attempt if it fails."""
         verdict: dict[str, Any] = {"ok": True, "issues": [], "warnings": []}
         if not (self.config.ai_flag("critic", True) and result.sql):
             return result, verdict
-        verdict = critic.verify_sql(result.sql, question, catalog, matched_metrics)
+        verdict = critic.verify_sql(result.sql, question, catalog,
+                                    matched_metrics,
+                                    understanding=understanding,
+                                    expected=expected)
         if verdict["ok"]:
             return result, verdict
         try:
             fixed = self.llm.generate_sql(
                 system_prompt(self.tenant_id), prompt + "\nCRITIC ISSUES: "
                 + "; ".join(verdict["issues"]) + "\nReturn corrected JSON only.")
+            if not fixed.sql:
+                return result, verdict
             fixed = self._with_sql(fixed, guardrails.validate_sql(fixed.sql))
-            new_verdict = critic.verify_sql(fixed.sql, question, catalog, matched_metrics)
+            new_verdict = critic.verify_sql(fixed.sql, question, catalog,
+                                            matched_metrics,
+                                            understanding=understanding,
+                                            expected=expected)
             if new_verdict["ok"] or len(new_verdict["issues"]) < len(verdict["issues"]):
                 return fixed, new_verdict
         except Exception as exc:

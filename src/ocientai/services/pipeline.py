@@ -244,13 +244,27 @@ def run_profiling(adapter, store, config: AppConfig) -> Catalog:
         else:
             todo.append(table)
     workers = max(1, int(config.perf_flag("profile_workers", 4)))
+
+    def _profile_guarded(table) -> tuple[str, str | None]:
+        # One bad table (timeout, permission, dropped mid-run) must not
+        # discard every other table's profile or 500 the whole startup.
+        try:
+            _profile_one(adapter, table, config)
+            return table.name, None
+        except Exception as exc:
+            log.warning("profiling failed for %s: %s", table.name, exc)
+            return table.name, str(exc)[:200]
+
     if workers > 1 and len(todo) > 1:
         with ThreadPoolExecutor(max_workers=workers,
                                 thread_name_prefix="profile") as pool:
-            list(pool.map(lambda t: _profile_one(adapter, t, config), todo))
+            outcomes = list(pool.map(_profile_guarded, todo))
     else:
-        for table in todo:
-            _profile_one(adapter, table, config)
+        outcomes = [_profile_guarded(table) for table in todo]
+    profile_errors = {name: err for name, err in outcomes if err}
+    if todo and len(profile_errors) == len(todo):
+        raise RuntimeError(
+            f"profiling failed for every table: {profile_errors}")
     if fingerprints:
         store.set_preference("profile_fingerprints",
                              json.dumps({**stored, **fingerprints}))
@@ -259,11 +273,13 @@ def run_profiling(adapter, store, config: AppConfig) -> Catalog:
     for table in catalog.tables:
         enrich_profile(table)
     store.save_catalog(catalog)
-    store.log_run("profiling", "ok",
-                  f"{len(todo)} profiled, {len(skipped)} skipped (unchanged), "
-                  f"{len(catalog.joins)} joins")
-    catalog.profile_stats = {"profiled": [t.name for t in todo],
-                             "skipped": skipped, "workers": workers}
+    store.log_run("profiling", "degraded" if profile_errors else "ok",
+                  f"{len(todo) - len(profile_errors)} profiled, "
+                  f"{len(skipped)} skipped (unchanged), "
+                  f"{len(profile_errors)} failed, {len(catalog.joins)} joins")
+    catalog.profile_stats = {
+        "profiled": [t.name for t in todo if t.name not in profile_errors],
+        "skipped": skipped, "workers": workers, "errors": profile_errors}
     return catalog
 
 
@@ -620,23 +636,29 @@ def seed_table_examples(adapter, store, catalog: Catalog, config: AppConfig,
             continue
         if tables is not None and table.name not in tables:
             continue
-        store.delete_seed_examples(table.name)
-        kept = 0
+        # Verify replacements BEFORE deleting the old seeds: if the DB is
+        # unreachable mid-startup, existing few-shots must survive instead
+        # of being wiped to zero.
+        verified: list[tuple[str, str]] = []
         seen_sql = set()
         for question, sql in table_example_candidates(adapter, table, catalog):
             norm = " ".join(sql.lower().split())
             if norm in seen_sql:
                 continue
             seen_sql.add(norm)
-            if kept >= per_table:
+            if len(verified) >= per_table:
                 break
             try:  # execution-checked: only verified SQL becomes a few-shot
                 adapter.execute_readonly(sql, 5, config.query_timeout_seconds)
             except Exception:
                 continue
-            store.add_example(question, sql, source="seed_table", table=table.name)
-            kept += 1
-        seeded[table.name] = kept
+            verified.append((question, sql))
+        if verified or per_table == 0:
+            store.delete_seed_examples(table.name)
+            for question, sql in verified:
+                store.add_example(question, sql, source="seed_table",
+                                  table=table.name)
+        seeded[table.name] = len(verified)
     return seeded
 
 
@@ -649,6 +671,91 @@ def run_all(adapter, store, config: AppConfig) -> dict:
             "glossary_terms": len(glossary), "examples": len(store.examples()),
             "examples_by_table": store.examples_by_table(),
             "metrics": len(store.load_metrics())}
+
+
+def _table_profiled(table) -> bool:
+    return table.row_count is not None and (
+        not table.columns
+        or any(c.distinct_count is not None for c in table.columns))
+
+
+def catalog_status(catalog, examples: int = 0, glossary_terms: int = 0,
+                   examples_required: bool = True) -> dict:
+    """Is the stored catalog actually usable for questions?
+
+    A catalog row alone is NOT ready: after a deploy the store can hold
+    metadata with no profiling (row_count/distinct values empty) and no
+    few-shot examples, which chat then reports as 'no schema'. Ready
+    requires tables + every table/collection profiled + glossary +
+    examples (unless examples are configured off)."""
+    tables = list(catalog.tables) if catalog else []
+    profilable = [t for t in tables if t.kind in ("table", "collection")]
+    unprofiled = [t.name for t in profilable if not _table_profiled(t)]
+    reasons = []
+    if not tables:
+        reasons.append("catalog_missing")
+    if unprofiled:
+        reasons.append("catalog_unprofiled")
+    if tables and not glossary_terms:
+        reasons.append("glossary_missing")
+    if tables and examples_required and not examples:
+        reasons.append("examples_missing")
+    return {
+        "ready": bool(tables) and not reasons,
+        "degraded": bool(reasons) or not tables,
+        "reasons": reasons,
+        "tables": len(tables),
+        "profiled_tables": len(profilable) - len(unprofiled),
+        "unprofiled_tables": unprofiled,
+        "examples": int(examples),
+        "glossary_terms": int(glossary_terms),
+    }
+
+
+def store_catalog_status(store, config: AppConfig | None = None) -> dict:
+    examples_required = True
+    if config is not None:
+        examples_required = int(
+            getattr(config, "examples_per_table", 10) or 0) > 0
+    count = getattr(store, "examples_count", None)
+    examples = count() if callable(count) else len(store.examples())
+    gcount = getattr(store, "glossary_count", None)
+    glossary = gcount() if callable(gcount) else len(store.load_glossary())
+    return catalog_status(store.load_catalog(), examples=examples,
+                          glossary_terms=glossary,
+                          examples_required=examples_required)
+
+
+def ensure_catalog_ready(adapter, store, config: AppConfig) -> dict:
+    """Startup repair: run only the missing pipeline stages.
+
+    Missing catalog -> metadata; unprofiled tables -> profiling;
+    missing glossary/examples -> glossary (which seeds execution-verified
+    few-shot examples). A fully ready store is a no-op, so restarts with
+    a persistent store stay fast. Raises if a stage fails; the caller
+    owns retry/degraded state."""
+    before = store_catalog_status(store, config)
+    steps: list[str] = []
+    if before["ready"]:
+        return {"steps": steps, "before": before, "after": before}
+    catalog = store.load_catalog()
+    if catalog is None or not catalog.tables:
+        catalog = run_metadata(adapter, store)
+        steps.append("metadata")
+    status = store_catalog_status(store, config)
+    if status["unprofiled_tables"]:
+        catalog = run_profiling(adapter, store, config)
+        steps.append("profiling")
+    status = store_catalog_status(store, config)
+    if "glossary_missing" in status["reasons"] or \
+            "examples_missing" in status["reasons"]:
+        run_glossary(store, catalog, adapter=adapter, config=config)
+        steps.append("glossary")
+    after = store_catalog_status(store, config)
+    store.log_run("startup_ensure", "ok" if after["ready"] else "degraded",
+                  f"steps={','.join(steps) or 'none'} "
+                  f"reasons={','.join(after['reasons']) or 'none'}")
+    return {"steps": steps, "before": before, "after": after}
 
 
 # --- granular refresh: table / column / values (other tables untouched) ---

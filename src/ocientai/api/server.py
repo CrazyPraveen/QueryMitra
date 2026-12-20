@@ -1,6 +1,9 @@
 """HTTP API (stdlib) + static frontend. FastAPI variant in fastapi_app.py."""
+import gzip
 import json
+import socket
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 from dataclasses import asdict
@@ -24,6 +27,12 @@ from ocientai.core.util import env_get, error_payload
 log = get_logger('api')
 
 STATIC = Path(__file__).parent.parent / "static" / "index.html"
+
+
+class StartupNotReady(RuntimeError):
+    """Catalog still being built at startup; retry shortly (HTTP 503)."""
+    status = 503
+    code = "startup_not_ready"
 
 
 class App:
@@ -56,8 +65,124 @@ class App:
         self._tenant_views: dict[str, Any] = {}
         self.scheduler = None
         self.tenant_id = "default"
+        self._init_startup_state()
         if config.perf_flag("prewarm", True):
             log.info("prewarm %s", self.store.prewarm())
+
+    # --- startup: auto metadata+profiling+glossary when needed ---
+    def _init_startup_state(self) -> None:
+        self._startup_lock = threading.Lock()
+        self._startup_done = threading.Event()
+        self._startup_done.set()
+        self._startup_thread: threading.Thread | None = None
+        self._startup_state: dict[str, Any] = {
+            "status": "not_started", "attempts": 0, "steps": [],
+            "error": None, "reasons": []}
+
+    def startup_state(self) -> dict:
+        with self._startup_lock:
+            return dict(self._startup_state)
+
+    def _set_startup_state(self, **fields: Any) -> dict:
+        with self._startup_lock:
+            self._startup_state.update(fields)
+            return dict(self._startup_state)
+
+    def ensure_startup(self, background: bool = True) -> dict:
+        """Single-flight startup repair (bounded retries, background).
+
+        After a deploy the store is often empty or metadata-only
+        (unprofiled, few_shots=0); serving chat then yields intermittent
+        'No schema available'. Run only the missing pipeline stages and
+        gate readiness/chat on completion. No-op when already ready or
+        when [performance] auto_startup_pipeline=false."""
+        if not self.config.perf_flag("auto_startup_pipeline", True):
+            return self._set_startup_state(status="disabled")
+        try:
+            status = pipeline.store_catalog_status(self.store, self.config)
+        except Exception as exc:  # store unreadable: worker will retry
+            log.warning("startup catalog check failed: %s", exc)
+            status = {"ready": False, "reasons": ["catalog_unreadable"]}
+        if status["ready"]:
+            self._startup_done.set()
+            return self._set_startup_state(
+                status="ready", error=None, reasons=[])
+        with self._startup_lock:
+            if self._startup_state["status"] == "running":
+                return dict(self._startup_state)
+            self._startup_state.update(
+                status="running", error=None,
+                reasons=list(status.get("reasons") or []))
+            self._startup_done.clear()
+            state = dict(self._startup_state)
+        if background:
+            self._startup_thread = threading.Thread(
+                target=self._startup_worker, daemon=True,
+                name=f"ocientai-startup-{self.tenant_id}")
+            self._startup_thread.start()
+            return state
+        self._startup_worker()
+        return self.startup_state()
+
+    def _startup_worker(self) -> None:
+        attempts = max(1, min(5, int(
+            self.config.perf_flag("startup_attempts", 3))))
+        backoff = max(0.0, float(
+            self.config.perf_flag("startup_retry_seconds", 2)))
+        last_error: str | None = None
+        try:
+            for attempt in range(1, attempts + 1):
+                self._set_startup_state(attempts=attempt)
+                try:
+                    report = pipeline.ensure_catalog_ready(
+                        self.adapter, self.store, self.config)
+                except Exception as exc:
+                    last_error = str(exc)[:300]
+                    log.warning("startup pipeline attempt %d/%d failed: %s",
+                                attempt, attempts, exc)
+                else:
+                    after = report["after"]
+                    if after["ready"]:
+                        self._set_startup_state(
+                            status="ready", steps=report["steps"],
+                            error=None, reasons=[])
+                        log.info("startup ready steps=%s", report["steps"])
+                        return
+                    last_error = None
+                    self._set_startup_state(
+                        steps=report["steps"],
+                        reasons=list(after["reasons"]))
+                    log.warning("startup degraded after %s: %s",
+                                report["steps"], after["reasons"])
+                    break  # stages ran; retrying identical work won't help
+                if attempt < attempts and backoff:
+                    time.sleep(backoff * attempt)
+            self._set_startup_state(
+                status="failed" if last_error else "degraded",
+                error=last_error)
+        finally:
+            self._startup_done.set()
+
+    def _await_startup(self) -> None:
+        """Chat gate: never answer 'no schema' while startup is building
+        it. Wait bounded, then 503 JSON (client can retry) instead of a
+        confident clarify against a half-built catalog."""
+        if self.startup_state()["status"] != "running":
+            return
+        try:
+            if pipeline.store_catalog_status(
+                    self.store, self.config)["ready"]:
+                return
+        except Exception:
+            pass
+        wait = max(0.0, min(120.0, float(
+            self.config.perf_flag("startup_wait_seconds", 20))))
+        if wait and self._startup_done.wait(wait):
+            return
+        if self.startup_state()["status"] == "running":
+            raise StartupNotReady(
+                "database catalog is still being prepared "
+                "(metadata/profiling/glossary); retry in a few seconds")
 
     def tenant_view(self, tenant_id: str = "default") -> "App":
         """Tenant-scoped view: own store file + engine, shared adapter/LLM."""
@@ -84,20 +209,35 @@ class App:
             view._llm, view._embedder = self._llm, self._embedder
             view.scheduler = None
             view.tenant_id = tenant_id
+            view._init_startup_state()
             self._tenant_views[tenant_id] = view
+            # Serving mode was armed on the root app: a tenant with its
+            # OWN routed source DB gets startup repair on first use. A
+            # tenant sharing the root adapter must not auto-populate:
+            # its catalog stays empty until onboarding/Run All, so
+            # tenant isolation (no cross-tenant catalog) holds.
+            if routed is not self.adapter and \
+                    self.startup_state()["status"] not in (
+                        "not_started", "disabled"):
+                view.ensure_startup(background=True)
         return view
 
     def chat(self, question: str, session_id: str = "", role: str | None = None,
              page: int | None = None, page_size: int | None = None,
-             tenant_id: str = "default") -> dict:
+             tenant_id: str = "default", trim_payload: bool = True) -> dict:
         view = self.tenant_view(tenant_id)
         if view is not self:
             return view.chat(question, session_id=session_id, role=role,
-                             page=page, page_size=page_size)
+                             page=page, page_size=page_size,
+                             trim_payload=trim_payload)
+        if not isinstance(question, str) or not question.strip():
+            raise ValueError("question is required")
+        self._await_startup()
         tid = getattr(self.store, "tenant_id", "default")
         self.tenants.check_budget(tid)  # BudgetExceeded -> HTTP 429
         with self._chat_slots:
             result = self.engine.ask(question, session_id=session_id, role=role)
+        result = dict(result)
         tokens = int(result["cost"].get("tokens") or 0) \
             if isinstance(result.get("cost"), dict) else 0
         result["tenant_id"] = tid
@@ -108,27 +248,98 @@ class App:
                              page_size or int(self.config.perf_flag("page_size", 100)))
             result = {**result, "rows": paged["rows"],
                       "pagination": {k: v for k, v in paged.items() if k != "rows"}}
+        elif trim_payload:
+            result = self._trim_chat_payload(result)
         return result
 
+    def _trim_chat_payload(self, result: dict) -> dict:
+        """Bound the chat response body. Unbounded rows / giant cells /
+        internal debug fields make multi-MB JSON that proxies truncate
+        (IncompleteRead) and slow clients time out on; the UI renders a
+        page, export uses trim_payload=False for the full result."""
+        out = {k: v for k, v in result.items()
+               if not k.startswith("_")
+               and k not in ("prompt", "schema_prompt", "debug", "trace")}
+        rows = out.get("rows")
+        if isinstance(rows, list):
+            cap = max(1, int(self.config.perf_flag("max_chat_rows", 200)))
+            cell_cap = max(100, int(
+                self.config.perf_flag("max_chat_cell_chars", 2000)))
+            trimmed = [
+                [cell[:cell_cap] + "…" if isinstance(cell, str)
+                 and len(cell) > cell_cap else cell for cell in row]
+                if isinstance(row, (list, tuple)) else row
+                for row in rows[:cap]]
+            out["rows"] = trimmed
+            out["total_rows"] = len(rows)
+            out["rows_truncated"] = len(rows) > cap
+        for key in ("warnings", "insights", "followups"):
+            if isinstance(out.get(key), list) and len(out[key]) > 20:
+                out[key] = out[key][:20]
+        return out
+
     def health(self) -> dict:
+        """Liveness only: process up. Readiness is /api/ready."""
+        startup = self.startup_state()
         return {"status": "ok", "adapter": self.adapter.name,
                 "llm_provider": self.config.llm.provider,
                 "llm_model": self.config.llm.model,
-                "mock_mode": self.config.llm.provider == "mock"}
+                "mock_mode": self.config.llm.provider == "mock",
+                "startup": startup["status"],
+                "degraded": startup["status"] in ("degraded", "failed")}
 
     def readiness(self) -> dict:
-        checks = {}
+        """Ready only when questions can actually be answered: store up,
+        catalog present AND profiled, glossary + few-shot examples built,
+        startup repair not still running. Anything less is degraded
+        (503) with reasons, never a false-positive ready."""
+        checks: dict[str, bool] = {}
+        reasons: list[str] = []
         try:
             self.store.conn.execute("SELECT 1").fetchone()
             checks["store"] = True
         except Exception as exc:
             log.warning("readiness store check failed: %s", exc)
             checks["store"] = False
-        catalog = self.store.load_catalog()
-        checks["catalog"] = bool(catalog and catalog.tables)
+            reasons.append("store_unavailable")
+        try:
+            status = pipeline.store_catalog_status(self.store, self.config)
+        except Exception as exc:
+            log.warning("readiness catalog check failed: %s", exc)
+            status = {"ready": False, "reasons": ["catalog_unreadable"],
+                      "tables": 0, "profiled_tables": 0,
+                      "unprofiled_tables": [], "examples": 0,
+                      "glossary_terms": 0}
+        checks["catalog"] = status["tables"] > 0
+        checks["profiled"] = checks["catalog"] and \
+            not status["unprofiled_tables"]
+        checks["glossary"] = status["glossary_terms"] > 0
+        checks["examples"] = status["examples"] > 0 or int(
+            getattr(self.config, "examples_per_table", 10) or 0) <= 0
         checks["adapter"] = bool(getattr(self.adapter, "name", ""))
-        return {"ready": all(checks.values()), "checks": checks,
-                "catalog_version": self.store.catalog_version()}
+        startup = self.startup_state()
+        checks["startup"] = startup["status"] != "running"
+        reasons.extend(status["reasons"])
+        if startup["status"] == "running":
+            reasons.append("startup_running")
+        elif startup["status"] in ("degraded", "failed") and \
+                not status["ready"]:
+            reasons.append(f"startup_{startup['status']}")
+        ready = all(checks.values()) and status["ready"]
+        try:
+            version = self.store.catalog_version()
+        except Exception:
+            version = 0
+        return {"ready": ready, "degraded": not ready,
+                "checks": checks, "reasons": sorted(set(reasons)),
+                "tables": status["tables"],
+                "profiled_tables": status["profiled_tables"],
+                "unprofiled_tables": status["unprofiled_tables"],
+                "examples": status["examples"],
+                "few_shots": status["examples"],
+                "glossary_terms": status["glossary_terms"],
+                "startup": startup,
+                "catalog_version": version}
 
     def export_rows(self, body: dict) -> tuple[list[str], list[list[Any]], str]:
         """(columns, rows, format) for streaming export; SQL is validated
@@ -144,7 +355,7 @@ class App:
                 sql, limit, self.config.query_timeout_seconds)
             return columns, [list(r) for r in rows], fmt
         result = self.chat(body["question"], session_id=body.get("session_id", ""),
-                           role=body.get("role"))
+                           role=body.get("role"), trim_payload=False)
         return result.get("columns", []), result.get("rows", []), fmt
 
     def run(self, kind: str) -> dict:
@@ -160,8 +371,20 @@ class App:
             return {"glossary_terms": len(terms),
                     "examples_by_table": self.store.examples_by_table()}
         if kind == "all":
-            return pipeline.run_all(self.adapter, self.store, self.config)
+            result = pipeline.run_all(self.adapter, self.store, self.config)
+            self._refresh_startup_state()
+            return result
         raise ValueError(f"unknown run kind: {kind}")
+
+    def _refresh_startup_state(self) -> None:
+        try:
+            if pipeline.store_catalog_status(
+                    self.store, self.config)["ready"]:
+                self._startup_done.set()
+                self._set_startup_state(status="ready", error=None,
+                                        reasons=[])
+        except Exception:
+            pass
 
     def refresh(self, scope: str, table: str, column: str | None = None) -> dict:
         """Granular refresh: one table, one column, or values only."""
@@ -306,10 +529,30 @@ def _learn_from_correction(store, question: str, corrected: str):
 
 class _Handler(BaseHTTPRequestHandler):
     """Table-driven router: exact-path tables + prefix routes, with
+    small handler methods for the non-trivial endpoints.
+
+    HTTP/1.1 keep-alive done correctly: every response carries
+    Content-Length or chunked encoding, request bodies are always
+    consumed before the next request on the connection, a response is
+    serialised fully before any byte is written (never partial JSON),
+    and a broken pipe never triggers a second response. The previous
+    HTTP/1.0 default + unconsumed bodies + error-after-partial-write
+    produced truncated/IncompleteRead responses behind proxies."""
 
     app: App  # set per-instance-class by make_handler
     limiter: security.RateLimiter
-    small handler methods for the non-trivial endpoints."""
+    protocol_version = "HTTP/1.1"
+    server_version = "OcientAI"
+    sys_version = ""
+    timeout = 60  # per socket read/write; idle keep-alive threads die
+
+    def setup(self) -> None:
+        super().setup()
+        try:  # small JSON responses: no Nagle/delayed-ACK stalls
+            self.connection.setsockopt(
+                socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except (OSError, AttributeError):
+            pass
 
     def log_message(self, format: str, *args: object) -> None:
         log.debug("http %s", format % args if args else format)
@@ -331,25 +574,113 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
 
-    def do_OPTIONS(self) -> None:  # CORS preflight, no auth
-        self.send_response(204)
-        self._send_cors()
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers",
-                         "Content-Type, X-API-Key, Authorization, X-Tenant-Id, X-Tenant-Key")
-        self.send_header("Access-Control-Max-Age", "86400")
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+    def _write(self, data: bytes) -> bool:
+        try:
+            self.wfile.write(data)
+            self.wfile.flush()
+            return True
+        except (BrokenPipeError, ConnectionResetError, TimeoutError,
+                OSError) as exc:
+            log.debug("client disconnected during response: %s", exc)
+            self.close_connection = True
+            return False
 
     def _send(self, payload: object, status: int = 200,
-              content_type: str = "application/json") -> None:
-        body = payload if isinstance(payload, bytes) else json.dumps(payload, default=str).encode()
-        self.send_response(status)
-        self._send_cors()
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+              content_type: str = "application/json",
+              extra_headers: dict | None = None,
+              head_only: bool = False) -> bool:
+        """Serialise fully, then write headers+body once with an exact
+        Content-Length. Returns False (never raises) on broken pipe."""
+        if getattr(self, "_sent", False):
+            self.close_connection = True
+            return False
+        if isinstance(payload, bytes):
+            body = payload
+        elif isinstance(payload, str):
+            body = payload.encode()
+        else:
+            body = json.dumps(payload, default=str,
+                              separators=(",", ":")).encode()
+        headers = dict(extra_headers or {})
+        if (not head_only and len(body) > 1024
+                and "gzip" in (self.headers.get("Accept-Encoding") or "")
+                and content_type.split(";")[0] in (
+                    "application/json", "text/html", "text/plain",
+                    "text/yaml")):
+            body = gzip.compress(body)
+            headers["Content-Encoding"] = "gzip"
+            headers["Vary"] = "Accept-Encoding"
+        self._sent = True
+        try:
+            self.send_response(status)
+            self._send_cors()
+            self.send_header("Content-Type", content_type)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection",
+                             "close" if self.close_connection
+                             else "keep-alive")
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            log.debug("client disconnected during headers: %s", exc)
+            self.close_connection = True
+            return False
+        return True if head_only or not body else self._write(body)
+
+    def _send_error(self, exc: Exception) -> None:
+        """Complete JSON error, exactly once. If a response already
+        started, close instead of writing a second response into the
+        stream (which clients see as truncation/garbling)."""
+        if getattr(self, "_sent", False):
+            self.close_connection = True
+            return
+        status = int(getattr(exc, "status", 0) or 0)
+        if not status:
+            status = 400 if isinstance(
+                exc, (ValueError, KeyError, TypeError)) else 500
+        if status >= 500:
+            log.exception("request failed: %s %s",
+                          self.command, self.path)
+        payload = error_payload(exc)
+        if getattr(exc, "code", None):
+            payload["code"] = exc.code  # type: ignore[attr-defined]
+        elif status == 400:
+            payload["code"] = "validation_error"
+        elif status == 503:
+            payload["code"] = "service_unavailable"
+        self._send(payload, status)
+
+    def _send_chunked_start(self, status: int, content_type: str,
+                            extra_headers: dict | None = None) -> bool:
+        if getattr(self, "_sent", False):
+            self.close_connection = True
+            return False
+        self._sent = True
+        try:
+            self.send_response(status)
+            self._send_cors()
+            self.send_header("Content-Type", content_type)
+            for name, value in (extra_headers or {}).items():
+                self.send_header(name, value)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Connection",
+                             "close" if self.close_connection
+                             else "keep-alive")
+            self.end_headers()
+            self.wfile.flush()
+            return True
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            self.close_connection = True
+            return False
+
+    def _write_chunk(self, data: bytes) -> bool:
+        if not data:
+            return True
+        return self._write(b"%X\r\n" % len(data) + data + b"\r\n")
+
+    def _end_chunked(self) -> None:
+        self._write(b"0\r\n\r\n")
 
     def _t(self) -> App:
         """Tenant-scoped app view for this request (default if no header)."""
@@ -387,19 +718,93 @@ class _Handler(BaseHTTPRequestHandler):
             status = 401
         elif status == 200 and not self.limiter.allow(client):
             status = 429
-        if self.app.config.audit_log:  # audit BEFORE responding (no race)
-            self._t().store.add_audit(client, f"{self.command} {self.path}", status)
+        if self.app.config.audit_log:  # audit must never kill the request
+            try:
+                self._t().store.add_audit(
+                    client, f"{self.command} {self.path}", status)
+            except Exception as exc:
+                log.warning("audit log failed: %s", exc)
         if status == 403:
-            self._send({"error": "invalid tenant id/key"}, 403)
+            self._send({"error": "invalid tenant id/key",
+                        "code": "forbidden"}, 403)
         elif status == 401:
-            self._send({"error": "unauthorized"}, 401)
+            self._send({"error": "unauthorized", "code": "unauthorized"}, 401)
         elif status == 429:
-            self._send({"error": "rate limit exceeded"}, 429)
+            self._send({"error": "rate limit exceeded",
+                        "code": "rate_limited"}, 429)
         return status == 200
 
+    def _read_raw_body(self) -> bytes:
+        """Read and cache the request body exactly once, bounded.
+
+        Always consumed (even for routes that ignore it and auth
+        failures) so keep-alive connections never parse leftover body
+        bytes as the next request line."""
+        if getattr(self, "_raw_body", None) is not None:
+            return self._raw_body
+        cap = max(1024, int(self.app.config.perf_flag(
+            "max_request_bytes", 5_000_000)))
+        transfer = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in transfer:
+            chunks, total = [], 0
+            while True:
+                size_line = self.rfile.readline(65536).strip()
+                try:
+                    size = int(size_line.split(b";")[0], 16)
+                except ValueError:
+                    raise ValueError("invalid chunked request body") from None
+                if size == 0:
+                    while self.rfile.readline(65536) not in (b"\r\n", b"\n", b""):
+                        pass
+                    break
+                total += size
+                if total > cap:
+                    raise ValueError("request body too large")
+                chunk = self.rfile.read(size)
+                if len(chunk) != size:
+                    raise ValueError("incomplete request body")
+                chunks.append(chunk)
+                self.rfile.read(2)  # trailing CRLF
+            self._raw_body = b"".join(chunks)
+            return self._raw_body
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            self._raw_body = b""
+            return self._raw_body
+        try:
+            length = int(raw_length)
+        except ValueError:
+            raise ValueError("invalid Content-Length") from None
+        if length < 0 or length > cap:
+            raise ValueError("request body too large")
+        body = self.rfile.read(length) if length else b""
+        if len(body) != length:
+            raise ValueError("incomplete request body")
+        self._raw_body = body
+        return body
+
     def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(length) or b"{}")
+        raw = self._read_raw_body()
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            raise ValueError("invalid JSON body") from None
+        if not isinstance(parsed, dict):
+            raise ValueError("JSON body must be an object")
+        return parsed
+
+    def _handle(self, dispatch: Callable[[], None]) -> None:
+        self._sent = False
+        self._raw_body = None
+        self._tenant_id = "default"
+        try:
+            self._read_raw_body()
+            if self._gate():
+                dispatch()
+        except Exception as exc:
+            self._send_error(exc)
 
     # --- GET handlers ---
     def _get_index(self) -> None:
@@ -505,7 +910,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _post_chat(self) -> None:
         body = self._body()
-        self._send(self._t().chat(body["question"],
+        self._send(self._t().chat(body.get("question", ""),
                             session_id=body.get("session_id", ""),
                             role=body.get("role"),
                             page=body.get("page"),
@@ -534,7 +939,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _post_anomaly_check(self) -> None:
         from ocientai.services.watcher import check_anomalies
-        body = self._body() if int(self.headers.get("Content-Length") or 0) else {}
+        body = self._body()
         self._send(check_anomalies(self._t().adapter, self._t().store, self.app.config,
                                    update_baseline=bool(body.get("update_baseline"))))
 
@@ -689,97 +1094,188 @@ class _Handler(BaseHTTPRequestHandler):
             handler = next((fn for pfx, fn in prefix
                             if self.path.startswith(pfx)), None)
         if handler is None:
-            self._send({"error": "not found"}, 404)
+            self._send({"error": "not found", "code": "not_found"}, 404)
         else:
             handler()
 
     def do_GET(self) -> None:
-        if not self._gate():
-            return
-        self.path = urlparse(self.path).path
-        try:
+        def dispatch() -> None:
+            self.path = urlparse(self.path).path
             self._dispatch(self._get_routes(),
                            (("/api/canary", self._get_canary),))
-        except Exception as exc:
-            log.exception("request failed: %s %s", self.command, self.path)
-            self._send(error_payload(exc), getattr(exc, "status", 500))
+        self._handle(dispatch)
 
     def do_POST(self) -> None:
-        if not self._gate():
-            return
-        try:
+        def dispatch() -> None:
+            self.path = urlparse(self.path).path
             self._dispatch(self._post_routes(), (
                 ("/api/run/", self._post_run),
                 ("/api/refresh/", self._post_refresh),
                 ("/api/history/candidates/", self._post_history_candidate),
                 ("/api/synonym-proposals/", self._post_synonym_decide),
             ))
+        self._handle(dispatch)
+
+    def do_PUT(self) -> None:
+        self.path = urlparse(self.path).path
+        self._handle(lambda: self._dispatch(
+            {"/api/glossary": lambda: self._send(
+                self._t().upsert_term(self._body())),
+             "/api/metrics": lambda: self._send(
+                self._t().upsert_metric(self._body()))},
+            ()))
+
+    def do_OPTIONS(self) -> None:  # CORS preflight, no auth
+        self._sent = False
+        self._raw_body = None
+        try:
+            self._read_raw_body()
+        except Exception:
+            self.close_connection = True
+        self._send(b"", 204, extra_headers={
+            "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+            "Access-Control-Allow-Headers":
+                "Content-Type, X-API-Key, Authorization, "
+                "X-Tenant-Id, X-Tenant-Key",
+            "Access-Control-Max-Age": "86400"})
+
+    def do_HEAD(self) -> None:
+        self._sent = False
+        self._raw_body = None
+        self._tenant_id = "default"
+        path = urlparse(self.path).path
+        try:
+            if path in ("/", "/index.html"):
+                self._send(STATIC.read_bytes(), content_type="text/html",
+                           head_only=True)
+            elif path == "/api/health":
+                self._send(self.app.health(), head_only=True)
+            elif path == "/api/ready":
+                ready = self.app.readiness()
+                self._send(ready, 200 if ready["ready"] else 503,
+                           head_only=True)
+            else:
+                self._send({"error": "not found", "code": "not_found"},
+                           404, head_only=True)
         except Exception as exc:
-            log.exception("request failed: %s %s", self.command, self.path)
-            self._send(error_payload(exc), getattr(exc, "status", 500))
+            self._send_error(exc)
+
+    def _method_not_allowed(self) -> None:
+        self._handle(lambda: self._send(
+            {"error": "method not allowed", "code": "method_not_allowed"},
+            405))
+
+    do_DELETE = _method_not_allowed
+    do_PATCH = _method_not_allowed
 
     def _chat_stream(self, body: dict) -> None:
-        """Server-Sent Events: status -> result -> done."""
-        self.send_response(200)
-        self._send_cors()
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
+        """Server-Sent Events: status -> result -> done (chunked)."""
+        if not self._send_chunked_start(
+                200, "text/event-stream",
+                {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}):
+            return
 
-        def emit(event: str, payload: object) -> None:
-            self.wfile.write(f"event: {event}\n".encode())
-            self.wfile.write(b"data: " + json.dumps(
-                payload, default=str).encode() + b"\n\n")
-            self.wfile.flush()
-        emit("status", {"stage": "thinking"})
+        def emit(event: str, payload: object) -> bool:
+            data = (f"event: {event}\n".encode() + b"data: " + json.dumps(
+                payload, default=str, separators=(",", ":")).encode()
+                + b"\n\n")
+            return self._write_chunk(data)
+
         try:
-            result = self._t().chat(body["question"],
-                              session_id=body.get("session_id", ""),
-                              role=body.get("role"))
-            # token deltas for progressive rendering ([scale] stream_tokens);
-            # provider-level token streaming: adapters.http_llm stream_sql
-            if self.app.config.scale_flag("stream_tokens", True):
-                text = str(result.get("answer") or "")
-                for i in range(0, len(text), 24):
-                    emit("delta", {"text": text[i:i + 24]})
-            emit("result", result)
-        except Exception as exc:
-            emit("error", error_payload(exc))
-        emit("done", {})
+            if not emit("status", {"stage": "thinking"}):
+                return
+            try:
+                result = self._t().chat(
+                    body.get("question", ""),
+                    session_id=body.get("session_id", ""),
+                    role=body.get("role"))
+                # token deltas for progressive rendering
+                # ([scale] stream_tokens); provider-level token
+                # streaming: adapters.http_llm stream_sql
+                if self.app.config.scale_flag("stream_tokens", True):
+                    text = str(result.get("answer") or "")
+                    for i in range(0, len(text), 24):
+                        if not emit("delta", {"text": text[i:i + 24]}):
+                            return
+                emit("result", result)
+            except Exception as exc:
+                payload = error_payload(exc)
+                if getattr(exc, "code", None):
+                    payload["code"] = exc.code  # type: ignore[attr-defined]
+                payload["status"] = int(getattr(exc, "status", 0) or
+                                        (400 if isinstance(
+                                            exc, ValueError) else 500))
+                emit("error", payload)
+            emit("done", {})
+        finally:
+            self._end_chunked()
 
     def _export(self, body: dict) -> None:
         from ocientai.services.export import EXPORTERS
+        # Compute rows BEFORE headers: failures are complete JSON errors,
+        # never a partial download.
         columns, rows, fmt = self._t().export_rows(body)
         exporter, content_type = EXPORTERS.get(fmt, EXPORTERS["csv"])
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Disposition",
-                         f'attachment; filename="ocientai-export.{fmt}"')
-        self.end_headers()  # no Content-Length: streamed chunk by chunk
-        for chunk in exporter(columns, rows):
-            self.wfile.write(chunk.encode())
-            self.wfile.flush()
-
-    def do_PUT(self) -> None:
-        if not self._gate():
+        if not self._send_chunked_start(200, content_type, {
+                "Content-Disposition":
+                    f'attachment; filename="ocientai-export.{fmt}"'}):
             return
         try:
-            self._dispatch(
-                {"/api/glossary": lambda: self._send(self._t().upsert_term(self._body())),
-                 "/api/metrics": lambda: self._send(self._t().upsert_metric(self._body()))},
-                ())
-        except ValueError as exc:  # validation -> 400, not 500
-            self._send({"error": str(exc), "code": "validation_error"}, 400)
-        except Exception as exc:
-            log.exception("request failed: %s %s", self.command, self.path)
-            self._send(error_payload(exc), 500)
+            for chunk in exporter(columns, rows):
+                if not self._write_chunk(chunk.encode()):
+                    return
+        except Exception:
+            # Mid-stream failure: close without the final chunk so the
+            # client sees truncation instead of a silently short file.
+            log.exception("export stream failed")
+            self.close_connection = True
+            return
+        self._end_chunked()
+
+
+class _BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Threading server with a listen backlog that survives bursts and
+    a hard cap on handler threads (unbounded threads + keep-alive idle
+    connections OOM small instances, killing in-flight responses)."""
+    daemon_threads = True
+    request_queue_size = 128
+    allow_reuse_address = True
+
+    def __init__(self, address, handler, max_threads: int = 64):
+        self._thread_slots = threading.BoundedSemaphore(max(4, max_threads))
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address) -> None:
+        self._thread_slots.acquire()  # backpressure via listen backlog
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._thread_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._thread_slots.release()
 
 
 def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
-    """Bind an App (+ its rate limiter) to the table-driven _Handler."""
+    """Bind an App (+ its rate limiter) to the table-driven _Handler.
+
+    Serving implies startup repair: if the catalog is missing/
+    unprofiled or examples are empty, build them in the background and
+    gate readiness/chat until done."""
+    app.ensure_startup(background=True)
     return type("Handler", (_Handler,),
                 {"app": app,
                  "limiter": security.RateLimiter(app.config.rate_limit_per_minute)})
+
+
+def make_server(app: App, host: str, port: int) -> ThreadingHTTPServer:
+    return _BoundedThreadingHTTPServer(
+        (host, port), make_handler(app),
+        max_threads=int(app.config.perf_flag("max_http_threads", 64)))
 
 
 def serve(config: AppConfig, db_path: str | None, host: str, port: int,
@@ -788,8 +1284,13 @@ def serve(config: AppConfig, db_path: str | None, host: str, port: int,
     if config.automation_flag("scheduler_enabled", False):
         from ocientai.services.automation import build_scheduler
         app.scheduler = build_scheduler(app).start()
-    server = ThreadingHTTPServer((host, port), make_handler(app))
-    server.daemon_threads = True
+    server = make_server(app, host, port)  # binds first, then startup
     print(f"OcientAI on http://{host}:{port} (adapter={app.adapter.name}, "
           f"llm={config.llm.provider}/{config.llm.model})")
-    server.serve_forever()
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.shutdown()
+        server.server_close()

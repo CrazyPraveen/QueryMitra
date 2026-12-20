@@ -85,6 +85,184 @@ def _tokens(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
+def _plural(word: str) -> str:
+    if word.endswith("y") and len(word) > 2 and word[-2] not in "aeiou":
+        return word[:-1] + "ies"          # city -> cities
+    if word.endswith(("s", "x", "z", "ch", "sh")):
+        return word + "es"                # status -> statuses
+    return word + "s"
+
+
+# ------------------------------------------------------- column morphology
+# A column name is <base>_<suffix>: the suffix says what role the column
+# plays (vendor_id / payment_type = dimension, fare_amount / tip_amount
+# = measure, signup_date = date, customer_name = label) and the base is
+# the noun customers actually say ("vendors", "fare", "signups").  Row
+# nouns come from table tokens (taxi) and from event bases of date /
+# distance / duration columns (trip_distance -> trips, signup_date ->
+# signups).  Suffix lists are generic language, overridable/extensible
+# via config/understanding.toml [vocabulary] *_suffixes (unioned).
+_ID_SUFFIX = {"id", "code", "key", "identifier", "no", "number"}
+_DIM_SUFFIX = {"type", "status", "category", "segment", "channel",
+               "device", "state", "kind", "mode", "level", "class",
+               "group", "flag", "tier", "grade", "priority", "region",
+               "country", "city", "town", "location", "source", "method"}
+_MEASURE_SUFFIX = {"amount", "price", "cost", "fee", "charge",
+                   "surcharge", "tax", "total", "value", "revenue",
+                   "sales", "quantity", "qty", "units", "count",
+                   "distance", "duration", "score", "rate", "weight",
+                   "length", "age", "salary", "income", "profit",
+                   "discount", "balance", "marks", "days", "hours",
+                   "fare", "km", "mile", "miles", "minutes",
+                   "seconds", "litres", "liters", "kg", "grams",
+                   "hour", "day", "week", "month", "year", "level",
+                   "strength", "capacity"}
+_DATE_SUFFIX = {"date", "time", "datetime", "timestamp", "ts", "at"}
+_LABEL_SUFFIX = {"name", "title", "email", "phone", "address",
+                 "description", "label", "url"}
+_GENERIC_BASE = {"total", "unit", "line", "net", "gross", "final",
+                 "overall", "the", "a"}
+# measure suffixes whose base names an event/entity, not the measure
+_EVENT_MEASURE_SUFFIX = {"distance", "duration"}
+_MONTHS = {name: i + 1 for i, name in enumerate(
+    ("january", "february", "march", "april", "may", "june", "july",
+     "august", "september", "october", "november", "december"))}
+_MONTHS.update({name[:3]: num for name, num in list(_MONTHS.items())})
+_NUMBER_WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+                 "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+                 "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+                 "fourteen": 14, "fifteen": 15, "sixteen": 16,
+                 "seventeen": 17, "eighteen": 18, "nineteen": 19,
+                 "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+                 "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+
+
+def _suffix_sets(cfg=None):
+    sets = {"id": set(_ID_SUFFIX), "dimension": set(_DIM_SUFFIX),
+            "measure": set(_MEASURE_SUFFIX), "date": set(_DATE_SUFFIX),
+            "label": set(_LABEL_SUFFIX)}
+    if cfg is not None:
+        for key, name in (("id", "id_suffixes"),
+                          ("dimension", "dimension_suffixes"),
+                          ("measure", "measure_suffixes"),
+                          ("date", "date_suffixes"),
+                          ("label", "label_suffixes")):
+            try:
+                sets[key].update(cfg.vocab(name) or ())
+            except Exception:
+                pass
+    return sets
+
+
+def _col_parts(col) -> list[str]:
+    name = col.name if hasattr(col, "name") else str(col)
+    return [_singular(p) for p in name.lower().split("_") if p]
+
+
+def _col_kind(col, cfg=None) -> str:
+    """dimension | measure | date | label | id, from name morphology."""
+    parts = _col_parts(col)
+    if not parts:
+        return "dimension"
+    sets = _suffix_sets(cfg)
+    last = parts[-1]
+    if getattr(col, "is_primary_key", False) or last in sets["id"]:
+        return "id"
+    if last in sets["date"] or _is_date(col):
+        return "date"
+    if last in sets["label"] or "email" in parts:
+        return "label"
+    if last in sets["dimension"] and not (
+            _is_numeric(col) and last in sets["measure"]):
+        # a numeric *_level / *_hours column is a measure even though
+        # the same suffix on a text column (triage_level) groups rows
+        return "dimension"
+    if last in ("year", "month", "hour", "week", "day"):
+        # experience_years / duration_weeks are numeric measures;
+        # signup_year-style bare periods are dimensions
+        return "measure" if _is_numeric(col) and len(parts) > 1 \
+            else "dimension"
+    if _is_numeric(col) or last in sets["measure"]:
+        return "measure"
+    return "dimension"          # bare text column: city, segment, ...
+
+
+def _col_base(col, cfg=None) -> list[str]:
+    """Base noun tokens: vendor_id->[vendor], fare_amount->[fare],
+    pu_location_id->[pu, location], signup_date->[signup]."""
+    parts = _col_parts(col)
+    if len(parts) <= 1:
+        return parts
+    sets = _suffix_sets(cfg)
+    last = parts[-1]
+    if _col_kind(col, cfg) == "date":
+        return parts[:-1]       # joined_on -> joined, start_ts -> start
+    if last in (sets["id"] | sets["date"] | sets["label"]
+                | sets["measure"]):
+        return parts[:-1]
+    if last in sets["dimension"] and len(parts) > 2:
+        return parts[:-1]       # payment_type keeps [payment, type] base
+    return parts
+
+
+def _is_measure_col(col, cfg=None) -> bool:
+    """Eligible for SUM/AVG/MIN/MAX: a real measure, never an id, a
+    type/status/category dimension or a label (SUM(payment_type) and
+    AVG(vendor_id) are confident-wrong answers, not measures)."""
+    return col is not None and _col_kind(col, cfg) == "measure" \
+        and (_is_numeric(col)
+             or _col_parts(col)[-1] in _suffix_sets(cfg)["measure"])
+
+
+def _exact_numeric_measure(col, phrase: str, cfg=None) -> bool:
+    """A numeric column named by its exact full phrase is a measure
+    regardless of suffix morphology (*_level, *_hours, *_strength):
+    the customer spelled the whole column, so SUM/AVG of it is what
+    they asked for.  Ids/primary keys stay excluded."""
+    if col is None or getattr(col, "is_primary_key", False):
+        return False
+    parts = _col_parts(col)
+    # categorical role suffixes stay dimensions even when coded
+    # numeric (average payment_type clarifies); quantity-like
+    # suffixes (level, hours, strength) are measures when exact
+    categorical = _suffix_sets(cfg)["dimension"] - {"level"}
+    return bool(parts) and phrase == " ".join(parts) \
+        and parts[-1] not in _suffix_sets(cfg)["id"] \
+        and parts[-1] not in categorical \
+        and _is_numeric(col)
+
+
+def _is_dimension_col(col, cfg=None) -> bool:
+    return col is not None and _col_kind(col, cfg) in (
+        "dimension", "id", "label")
+
+
+def _abbrev_expansions(table) -> dict:
+    """Short column tokens that abbreviate a longer token in the same
+    table: pu -> pickup, do -> dropoff, qty -> quantity, amt -> amount.
+    A short token expands to the unique longer same-table token it is a
+    subsequence of, starting with the same letter."""
+    tokens = set()
+    for col in table.columns:
+        tokens.update(_col_parts(col))
+    tokens.update(_singular(p) for p in table.name.split("_"))
+    out = {}
+    for short in tokens:
+        if not (2 <= len(short) <= 3) or short in (
+                "id", "ts", "at", "no"):
+            continue
+        cands = []
+        for long in tokens:
+            if len(long) < 5 or long[0] != short[0]:
+                continue
+            it = iter(long)
+            if all(ch in it for ch in short):
+                cands.append(long)
+        if len(cands) == 1:
+            out[short] = cands[0]
+    return out
+
+
 @dataclass
 class Understanding:
     question: str = ""
@@ -125,34 +303,103 @@ class Understanding:
 
 # ------------------------------------------------------------------ vocab
 class _Vocab:
-    """Catalog-derived vocabulary: phrases -> (kind, table, column)."""
+    """Catalog-derived vocabulary: phrases -> (kind, table, column).
 
-    def __init__(self, catalog, glossary=None, metrics=None):
+    Every phrase keeps ALL its candidates with a strength (full name >
+    base noun > row noun > generic suffix token), so resolution can use
+    context (entity/dimension table coherence) instead of whichever
+    table happened to register first: "total amount" exists on several
+    tables, "fare" is fare_amount's base, "vendors" is vendor_id's
+    base, "trips" is the row noun of the table holding trip_distance.
+    """
+
+    def __init__(self, catalog, glossary=None, metrics=None, cfg=None):
         self.catalog = catalog
+        self.cfg = cfg
         self.tables = {t.name: t for t in (catalog.tables if catalog else [])}
         self.phrases: dict[str, tuple] = {}
+        self.candidates: dict[str, list] = {}   # phrase -> [(strength, target)]
         self.values: list[tuple] = []      # (value_lower, table, column, value)
+        table_singulars = {_singular(n) for n in self.tables}
         for table in self.tables.values():
-            self._add(table.name.replace("_", " "), ("table", table.name, ""))
-            self._add(_singular(table.name).replace("_", " "),
-                      ("table", table.name, ""))
+            target = ("table", table.name, "")
+            self._add(table.name.replace("_", " "), target, strength=100)
+            self._add(_singular(table.name).replace("_", " "), target,
+                      strength=98)
             # compound spelling customers actually type: orderitems,
             # orderitem, customerid -- squashed form of any catalog
             # table/column name, derived from the catalog, never listed
-            self._add(table.name.replace("_", ""), ("table", table.name, ""))
-            self._add(_singular(table.name).replace("_", ""),
-                      ("table", table.name, ""))
+            self._add(table.name.replace("_", ""), target, strength=90)
+            self._add(_singular(table.name).replace("_", ""), target,
+                      strength=88)
+            # row nouns from table tokens: taxi -> nyc_yellow_taxi,
+            # item -> order_items (last token strongest)
+            parts = [_singular(p) for p in table.name.split("_")]
+            for i, token in enumerate(parts):
+                if len(token) > 2:
+                    self._add(token, target,
+                              strength=66 if i == len(parts) - 1 else 54)
+            expansions = _abbrev_expansions(table)
             for col in table.columns:
-                phrase = col.name.replace("_", " ")
-                self._add(phrase, ("column", table.name, col.name))
-                self._add(col.name.replace("_", ""),
-                          ("column", table.name, col.name))
-                # distinctive last token, e.g. "city" -> customers.city
-                last = _singular(phrase.split()[-1])
-                if len(last) > 2 and last not in ("id", "name", "amount",
-                                                  "total", "value", "price"):
-                    self._add(last, ("column", table.name, col.name),
-                              weak=True)
+                ctarget = ("column", table.name, col.name)
+                phrase = " ".join(_col_parts(col))
+                self._add(phrase, ctarget, strength=100)
+                self._add(col.name.replace("_", ""), ctarget, strength=90)
+                kind = _col_kind(col, cfg)
+                base = _col_base(col, cfg)
+                base_phrase = " ".join(base)
+                generic = bool(base) and base[0] in _GENERIC_BASE
+                strength = {"dimension": 74, "id": 74, "measure": 74,
+                            "date": 64, "label": 56}[kind]
+                if kind == "measure" and _col_parts(col)[-1] \
+                        in _EVENT_MEASURE_SUFFIX:
+                    strength = 62   # trip: row noun beats trip_distance
+                if generic:
+                    strength = 46
+                if len(base) == 1 and base[0] in table_singulars:
+                    strength = min(strength, 58)  # customer -> table
+                if base and base_phrase != phrase:
+                    self._add(base_phrase, ctarget, strength=strength)
+                # dimension noun without its suffix: payment_type ->
+                # "payment", event_type -> "event"
+                col_parts = _col_parts(col)
+                if kind == "dimension" and len(col_parts) > 1:
+                    noun = " ".join(col_parts[:-1])
+                    self._add(noun, ctarget, strength=58
+                              if noun in table_singulars else 72)
+                # distinctive base token: location -> pu/do_location_id,
+                # pickup -> tpep_pickup_datetime, signup -> signup_date
+                if base:
+                    last_base = base[-1]
+                    if len(last_base) > 2 and last_base not in (
+                            "id", "name", "amount", "total", "value"):
+                        self._add(last_base, ctarget,
+                                  strength=68 if not generic else 44)
+                # generic suffix token, weakest: price -> unit_price,
+                # amount -> every *_amount (context must disambiguate)
+                suffix = col_parts[-1] if col_parts else ""
+                if len(col_parts) > 1 and suffix in (
+                        _MEASURE_SUFFIX | _DIM_SUFFIX) \
+                        and suffix not in ("id",):
+                    self._add(suffix, ctarget, strength=58
+                              if suffix in _DIM_SUFFIX else 34)
+                # abbreviation expansion: pickup location ->
+                # pu_location_id, dropoff location -> do_location_id
+                for token, long in expansions.items():
+                    if token in col_parts:
+                        expanded = " ".join(
+                            long if p == token else p for p in col_parts
+                            if p not in ("id",))
+                        self._add(expanded, ctarget, strength=80)
+                        self._add(long, ctarget, strength=58)
+                # row/event noun from a date or distance/duration base:
+                # trips, signups, pickups name the table's rows
+                if len(base) == 1 and not generic \
+                        and base[0] not in table_singulars and (
+                            kind == "date" or (
+                                kind == "measure" and suffix
+                                in _EVENT_MEASURE_SUFFIX)):
+                    self._add(base[0], target, strength=70)
                 for value in col.distinct_values or []:
                     if isinstance(value, str) and len(value) >= 1 \
                             and not col.name.endswith("_name") \
@@ -176,34 +423,36 @@ class _Vocab:
                 kind = ("table", term.term.lower(), "")
             else:
                 kind = ("term", "", "")
-            self._add(term.term.lower(), kind)
+            strength = 30 if kind[0] == "term" else 84
+            self._add(term.term.lower(), kind, strength=strength)
             for syn in term.synonyms or []:
-                self._add(str(syn).lower(), kind)
+                self._add(str(syn).lower(), kind, strength=strength - 2)
         for metric in metrics or []:
-            self._add(str(metric.get("name", "")).lower(), ("term", "", ""))
+            self._add(str(metric.get("name", "")).lower(), ("term", "", ""),
+                      strength=30)
         self.words = set()
         for phrase in self.phrases:
             self.words.add(phrase.replace(" ", ""))  # compound form known
             for token in _tokens(phrase):
                 self.words.add(token)
-                self.words.add(token + "s")
-                if token.endswith("y"):
-                    self.words.add(token[:-1] + "ies")
+                self.words.add(_plural(token))
         for value, *_ in self.values:
             self.words.update(_tokens(value))
 
-    def _add(self, phrase, target, weak=False):
-        phrase = phrase.strip().lower()
+    def _add(self, phrase, target, weak=False, strength=None):
+        phrase = " ".join(_tokens(phrase)) if phrase else ""
         if not phrase:
             return
-        existing = self.phrases.get(phrase)
-        if existing is None or (not weak and existing[0] == "column"
-                                and len(phrase) > 0 and existing != target
-                                and phrase in phrase):
-            # first/strongest wins; weak last-token links never override
-            if existing is None or not weak:
-                if existing is None:
-                    self.phrases[phrase] = target
+        if strength is None:
+            strength = 40 if weak else 100
+        cands = self.candidates.setdefault(phrase, [])
+        if (strength, target) not in cands:
+            cands.append((strength, target))
+            cands.sort(key=lambda c: -c[0])
+        # strongest candidate is the default phrase target; ties keep
+        # registration order (catalog order), context resolvers use
+        # the full candidate list
+        self.phrases[phrase] = cands[0][1]
 
     def table(self, name):
         return self.tables.get(name)
@@ -225,7 +474,11 @@ def _is_numeric(col) -> bool:
 
 
 def _is_date(col) -> bool:
-    return any(h in col.name for h in DATE_HINTS) or any(
+    # token-based, never substring: uptime_hours contains "time" but
+    # is a numeric measure, not a timestamp
+    parts = set(_col_parts(col))
+    return bool(parts & {"date", "time", "datetime", "timestamp",
+                         "ts", "at"}) or any(
         t in (col.data_type or "").lower()
         for t in ("date", "time", "timestamp"))
 
@@ -257,15 +510,55 @@ def _correct_typos(text: str, vocab: _Vocab, cfg=None) -> tuple[str, list[str]]:
         "at", "least", "most", "equals", "equal", "not", "no", "yes",
         "sql", "query", "table", "tables", "column", "columns", "schema",
         "weather", "news", "hello", "hi", "thanks", "today", "yesterday",
-        "tomorrow", "placed"}
+        "tomorrow", "placed", "weekday", "weekdays", "weekend", "weekends",
+        "bucket", "buckets", "median", "percentage", "percent", "share",
+        "growth", "peak", "hour", "hourly", "wise", "separate",
+        "separately", "duplicate", "duplicates", "moving", "running",
+        "sorted", "sort", "ascending", "descending", "instead", "add",
+        "remove", "filter", "filters", "zero", "positive", "negative",
+        "mile", "miles", "dollar", "dollars", "longest", "shortest",
+        "follow", "up", "who", "had", "has", "have", "sold", "bought",
+        "empty", "tables", "distribution", "trend", "compare", "versus",
+        "vs", "each", "per", "for", "from", "into", "with", "without",
+        "having", "where", "only", "above", "below", "ordered",
+        "signed", "joined", "rented", "placed", "booked", "sold",
+        "bought", "cancelled", "refunded", "completed", "pending"} \
+        | set(_MONTHS) | set(_NUMBER_WORDS)
+    protected = {"sales", "status", "business", "series", "news",
+                 "analysis", "this", "across", "always"}
+    fuzzy_known = vocab.words | set(
+        token for words in list(cfg.agg().values())
+        + list(cfg.granularity().values())
+        for phrase in words for token in _tokens(phrase)) | set(
+        cfg.vocab("known_words")) | {
+        "average", "total", "count", "revenue", "sales", "highest",
+        "lowest", "monthly", "weekly", "daily", "yearly", "hourly"}
+    profiled = {str(v[3]).lower() for v in vocab.values}
     fixed, notes = [], []
     for token in _tokens(text):
+        if token in profiled:
+            fixed.append(token)
+            continue
+        # compound grouping cue (<dim>wise) is grammar, not a typo
+        if token.endswith("wise") and len(token) > 4 \
+                and token[:-4] in vocab.candidates:
+            fixed.append(token)
+            continue
+        # plural of a catalog noun normalises to the singular phrase
+        # form (cities->city, vendors->vendor, trips->trip) even when
+        # the plural itself is a known word
+        singular = _singular(token)
+        if singular != token and singular in vocab.words \
+                and token not in protected:
+            fixed.append(singular)
+            continue
         if token in known or token.isdigit() or len(token) < 3:
             fixed.append(token)
             continue
         if len(token) == 3:
-            match = difflib.get_close_matches(token, known, n=1,
-                                              cutoff=0.8)
+            match = difflib.get_close_matches(
+                token, [k for k in fuzzy_known if k[:1] == token[:1]], n=1,
+                cutoff=0.8)
             if match:
                 fixed.append(match[0])
                 notes.append(f"typo:{token}->{match[0]}")
@@ -275,7 +568,10 @@ def _correct_typos(text: str, vocab: _Vocab, cfg=None) -> tuple[str, list[str]]:
         if _singular(token) in known:
             fixed.append(_singular(token))
             continue
-        match = difflib.get_close_matches(token, known, n=1, cutoff=0.72)
+        match = difflib.get_close_matches(
+            token, [k for k in fuzzy_known if k[:1] == token[:1]
+                    and abs(len(k) - len(token)) <= 1], n=1,
+            cutoff=0.72)
         if match:
             fixed.append(match[0])
             notes.append(f"typo:{token}->{match[0]}")
@@ -285,15 +581,21 @@ def _correct_typos(text: str, vocab: _Vocab, cfg=None) -> tuple[str, list[str]]:
 
 
 def _find_phrases(text: str, vocab: _Vocab) -> list[tuple]:
-    """Longest catalog phrases present in text: (pos, phrase, target)."""
+    """Longest catalog phrases present in text: (pos, phrase, target).
+    Plural/singular last-token variants match too: cities -> city,
+    payment types -> payment type, vendors -> vendor, trips -> trip."""
     padded = f" {text} "
     hits = []
     for phrase, target in vocab.phrases.items():
-        idx = padded.find(f" {phrase} ")
-        if idx < 0 and phrase.endswith("s"):
-            idx = padded.find(f" {_singular(phrase)} ")
-        if idx >= 0:
-            hits.append((idx, phrase, target))
+        words = phrase.split()
+        variants = {phrase,
+                    " ".join(words[:-1] + [_plural(words[-1])]),
+                    " ".join(words[:-1] + [_singular(words[-1])])}
+        for variant in variants:
+            idx = padded.find(f" {variant} ")
+            if idx >= 0:
+                hits.append((idx, phrase, target))
+                break
     # drop hits fully contained in a longer hit at same/overlapping span
     hits.sort(key=lambda h: (-len(h[1]), h[0]))
     kept, spans = [], []
@@ -818,6 +1120,18 @@ def _trap_summary_and_duplicate(ctx: _TrapCtx):
     # duplicate values
     if has(cfg.vocab("duplicate_words")):
         cols = _distinct_columns_in(text, vocab, tables)
+        if not cols or all("email" not in c["column"] for c in cols):
+            tokens = {_singular(t) for t in _tokens(text)}
+            for table in vocab.tables.values():
+                for col in table.columns:
+                    if set(_col_parts(col)) & tokens and (
+                            "email" in _col_parts(col)
+                            or "phone" in _col_parts(col)):
+                        cols = [{"table": table.name,
+                                 "column": col.name}]
+                        break
+                if cols and "email" in cols[0]["column"]:
+                    break
         if not cols and entity:
             table = vocab.tables[entity]
             label = _label_col(table)
@@ -874,7 +1188,8 @@ def _trap_recency(ctx: _TrapCtx):
                 break
     if (recency_desc or recency_asc) and entity:
         table = vocab.tables[entity]
-        date_col = _default_date_col(table)
+        date_col = _date_column(vocab, entity, text) \
+            or _default_date_col(table)
         if date_col:
             num = re.search(r"\b(\d+)\b", text)
             limit = int(num.group(1)) if num else (
@@ -883,12 +1198,9 @@ def _trap_recency(ctx: _TrapCtx):
                     r"\b(latest|newest|oldest|earliest|last|first)\b", text)
                 and not re.search(r"\brecent\b", text)
                 else int(cfg.threshold("recent_limit", 10)))
-            # 'latest signup date' -> MAX(date), single value
-            if re.search(r"\b(latest|newest|oldest|earliest)\b", text) and \
-                    any(_singular(c.name.split("_")[-1]) in
-                        [_singular(t) for t in _tokens(text)]
-                        for c in table.columns if _is_date(c)) and \
-                    re.search(r"\bdate\b", text):
+            # 'latest signup date' / 'latest order date' -> MAX(date)
+            if re.search(r"\b(latest|newest|oldest|earliest)\b", text) \
+                    and re.search(r"\bdate\b", text):
                 return ("recency", {"table": entity, "date_col": date_col,
                                     "asc": recency_asc, "limit": 1,
                                     "value_only": True}, "")
@@ -1469,32 +1781,69 @@ def _understand_hits_dim_words(ctx: _UnderstandCtx):
 
 
 def _understand_measure_hits(ctx: _UnderstandCtx):
-    (vocab, u, padded, col_hits, dim_words) = (
-        ctx.vocab, ctx.u, ctx.padded, ctx.col_hits, ctx.dim_words)
-    # measure: explicit numeric column phrase, else revenue-word -> measure col
+    (vocab, text, u, padded, col_hits, dim_words) = (
+        ctx.vocab, ctx.text, ctx.u, ctx.padded, ctx.col_hits, ctx.dim_words)
+    # measure: explicit measure column phrase (full name or base noun:
+    # fare -> fare_amount), never a dimension/id/type column; dimension:
+    # dimension/id/type column named with a grouping cue.  Candidates
+    # are scored by phrase specificity + table coherence with the
+    # entity/dimension, so "average total amount by payment type"
+    # picks the total_amount on payment_type's table, not another
+    # table's, and "tip total payment type separate" sums tip_amount
+    # grouped by payment_type.
     revenueish = any(w in padded for w in
                      (" revenue ", " sales ", " income ", " earnings ",
                       " spending ", " spent ", " varumanam ", " virpanai "))
-    col_hits.sort(key=lambda h: (
-        h[1] != h[2][2].replace("_", " "),  # explicit column phrase first
-        h[2][1] != u.entity_table, h[0]))
-    for _pos, phrase, (_k, tname, cname) in col_hits:
+    group_cue = bool(re.search(
+        r"\b(by|per|across|for each|in each|grouped by|split by|each|"
+        r"every|wise|separate|separately)\b", text))
+    ranked = []
+    for pos, phrase, (_k, tname, cname) in col_hits:
         col = vocab.column(tname, cname)
         if col is None:
             continue
-        if dim_words and (phrase == dim_words
-                          or _singular(phrase.split()[-1])
-                          == _singular(dim_words.split()[-1])):
-            if not u.dimension_column:
-                u.dimension_table, u.dimension_column = tname, cname
+        strength = next((s for s, t in vocab.candidates.get(phrase, [])
+                         if t == (_k, tname, cname)), 50)
+        ranked.append((pos, phrase, tname, cname, col, strength))
+    # dimension first: it anchors measure-table coherence
+    for pos, phrase, tname, cname, col, strength in ranked:
+        if u.dimension_column:
+            break
+        dim_match = dim_words and (
+            phrase == dim_words
+            or _singular(phrase.split()[-1])
+            == _singular(dim_words.split()[-1])
+            or phrase.split()[-1] == dim_words.split()[-1])
+        after = text[pos + len(phrase):].strip().split()
+        followed_by_number = bool(after and after[0].isdigit())
+        if followed_by_number:
+            continue            # "vendor 2" is a filter, not a grouping
+        if _is_dimension_col(col, ctx.cfg) and (
+                dim_match or (group_cue and strength >= 68)):
+            u.dimension_table, u.dimension_column = tname, cname
+    measure_cands = []
+    for pos, phrase, tname, cname, col, strength in ranked:
+        if (tname, cname) == (u.dimension_table, u.dimension_column):
             continue
         if phrase in ("count", "total", "sum", "average", "avg") and \
-                phrase != cname.replace("_", " "):
+                phrase != " ".join(_col_parts(col)):
             continue  # agg word alone is not a measure column
-        if _is_numeric(col) and not cname.endswith("_id") \
-                and not u.measure_column:
-            u.measure_table, u.measure_column = tname, cname
-            u.signals.append(f"measure:{tname}.{cname}")
+        if not (_is_measure_col(col, ctx.cfg)
+                or _exact_numeric_measure(col, phrase, ctx.cfg)):
+            continue
+        score = strength
+        if tname == u.entity_table:
+            score += 20
+        if tname == u.dimension_table:
+            score += 25
+        if any(t == tname for _p, _ph, t, _c, _col, _s in ranked
+               if _c != cname):
+            score += 8
+        measure_cands.append((score, -pos, tname, cname))
+    if measure_cands:
+        _score, _negpos, tname, cname = max(measure_cands)
+        u.measure_table, u.measure_column = tname, cname
+        u.signals.append(f"measure:{tname}.{cname}")
     ctx.revenueish = revenueish
     return _CONTINUE
 
@@ -1619,6 +1968,8 @@ def _understand_dimension_fallbacks(ctx: _UnderstandCtx):
             (n for n in vocab.tables
              if _singular(n) == _singular(dim_words.split()[-1])
              or n.replace("_", " ") == dim_words
+             or " ".join(_singular(p) for p in n.split("_"))
+             == dim_words
              or n.replace("_", "") == dim_words.replace(" ", "")), "")
         base_for_fk = u.entity_table or u.measure_table
         if base_for_fk == dim_table_name and u.measure_table:
@@ -1759,6 +2110,11 @@ def _understand_entity_histogram(ctx: _UnderstandCtx):
                     and not _is_date(col) and not u.dimension_column \
                     and phrase == cname.replace("_", " ").split()[-1]:
                 u.dimension_table, u.dimension_column = tname, cname
+        if u.entity_table and u.measure_table \
+                and u.measure_table != u.entity_table and table_hits:
+            found = _default_measure(vocab, u.entity_table)
+            if found and found[0] == u.entity_table:
+                u.measure_table, u.measure_column = found
         if not u.measure_column and u.entity_table and not u.granularity \
                 and not u.dimension_column:
             found = _default_measure(vocab, u.entity_table)
@@ -1939,6 +2295,8 @@ def _understand_distinct_precedence(ctx: _UnderstandCtx):
     if distinct is not None:
         u.operation = "distinct_values"
         u.distinct_tables = distinct["tables"]
+        if len(distinct["columns"]) == 1:
+            u.distinct_tables = [distinct["columns"][0]["table"]]
         u.distinct_columns = distinct["columns"]
         u.distinct_mode = distinct["mode"]
         u.sample_limit = distinct["sample_limit"]
@@ -1946,6 +2304,8 @@ def _understand_distinct_precedence(ctx: _UnderstandCtx):
         u.dimension_table = u.dimension_column = ""
         if distinct["tables"]:
             u.entity_table = distinct["tables"][0]
+        if len(distinct["columns"]) == 1:
+            u.entity_table = distinct["columns"][0]["table"]
         if u.intent == "answer" and distinct["mode"] != "count":
             u.intent = "table"
         u.signals.append(f"operation:distinct_values:{distinct['mode']}")
@@ -2136,8 +2496,19 @@ def _understand_operation_refine(ctx: _UnderstandCtx):
 
 def _understand_fanout_and_list(ctx: _UnderstandCtx):
     catalog, cfg, vocab, text, u = ctx.catalog, ctx.cfg, ctx.vocab, ctx.text, ctx.u
+    # An explicitly named measure column is pinned to its own
+    # table/column -- strongest as "total <measure> of <entity> by
+    # <dimension>" -- and is never swapped for an intermediate
+    # table's measure on the join path.  The fanout-safe swap below
+    # only applies to guessed/default measures (revenue/sales),
+    # where the intermediate amount is the safer reading.
+    _explicit_measure = bool(u.measure_column) and any(
+        phrase == u.measure_column.replace("_", " ")
+        and target[1:] == (u.measure_table, u.measure_column)
+        for _pos, phrase, target in ctx.col_hits)
     if u.entity_table and u.measure_table and \
-            u.entity_table != u.measure_table and catalog is not None:
+            u.entity_table != u.measure_table and catalog is not None \
+            and not _explicit_measure:
         path = _join_path(catalog, u.entity_table, u.measure_table) or []
         for _frm, _fc, to, _tc in path[:-1]:
             table = vocab.table(to)
@@ -2179,9 +2550,16 @@ def _understand_scope_confidence(ctx: _UnderstandCtx):
             generic_known.update(_tokens(phrase))
     unknown = [t for t in unknown if t not in generic_known
                and t not in TIME_UNITS]
-    if len(unknown) >= 2 and not (u.measure_column or u.dimension_column
-                                  or u.filters or u.time_range
-                                  or u.granularity):
+    weak_measure_only = bool(u.measure_column) and not (
+        ctx.table_hits or u.dimension_column or u.filters) and all(
+        next((st for st, t in vocab.candidates.get(phrase, [])
+              if t[1:] == (u.measure_table, u.measure_column)), 0) < 50
+        for _p, phrase, _t in ctx.col_hits
+        if _t[1:] == (u.measure_table, u.measure_column))
+    if (len(unknown) >= 1 and weak_measure_only) or (
+            len(unknown) >= 2 and not (
+            u.measure_column or u.dimension_column
+            or u.filters or u.time_range or u.granularity)):
         u.operation, u.scope = "", "ambiguous"
         u.ambiguities.append(f"unrecognised words: {', '.join(unknown)}")
         u.confidence = 0.3
@@ -2206,8 +2584,2191 @@ def _understand_scope_confidence(ctx: _UnderstandCtx):
     return u
 
 
+# ------------------------------------------------------- analytic composer
+# Big/composed questions are parsed into slots (entity, dimensions,
+# measures, filters, having, order/limit, window/growth/moving shape)
+# grounded in catalog morphology, then composed to SQL.  A recognised
+# shape whose slots cannot be grounded clarifies; it never falls
+# through to a confident single aggregate that drops a slot.
+_AGG_CUES = {"average": "avg", "avg": "avg", "mean": "avg",
+             "total": "sum", "sum": "sum", "maximum": "max",
+             "max": "max", "highest": "max", "largest": "max",
+             "minimum": "min", "min": "min", "lowest": "min",
+             "smallest": "min", "count": "count"}
+_SLOT_STOP = {
+    "the", "a", "an", "of", "for", "in", "on", "by", "per", "with",
+    "and", "or", "to", "from", "me", "please", "show", "give", "get",
+    "list", "tell", "what", "which", "how", "is", "are", "was", "were",
+    "do", "does", "did", "can", "could", "you", "i", "we", "our", "my",
+    "this", "that", "these", "those", "there", "only", "where", "when",
+    "than", "more", "less", "above", "below", "over", "under", "at",
+    "least", "most", "each", "every", "all", "any", "top", "bottom",
+    "first", "last", "sorted", "sort", "order", "descending",
+    "ascending", "desc", "asc", "wise", "separate", "separately",
+    "average", "avg", "mean", "total", "sum", "count", "number",
+    "maximum", "minimum", "max", "min", "highest", "lowest", "largest",
+    "smallest", "longest", "shortest", "peak", "hour", "hourly",
+    "daily", "weekly", "monthly", "yearly", "quarterly", "day", "week",
+    "month", "year", "quarter", "weekday", "weekdays", "weekend",
+    "weekends", "growth", "percentage", "percent", "share", "median",
+    "bucket", "buckets", "moving", "running", "duplicate", "duplicates",
+    "distribution", "trend", "compare", "versus", "vs", "between",
+    "having", "instead", "add", "remove", "filter", "filters", "who",
+    "had", "has", "have", "placed", "sold", "bought", "zero",
+    "positive", "negative", "many", "much", "long", "short", "big",
+    "chart", "graph", "pie", "bar", "line", "pls", "please", "tell",
+    "data", "quality", "empty", "tables", "table", "schema", "had",
+    "before", "after", "then", "within", "without"}
+
+
+def _number_words_to_digits(text: str) -> str:
+    tokens = text.split()
+    out, i = [], 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token in _NUMBER_WORDS:
+            value = _NUMBER_WORDS[token]
+            if value >= 20 and i + 1 < len(tokens) \
+                    and _NUMBER_WORDS.get(tokens[i + 1], 99) < 10:
+                value += _NUMBER_WORDS[tokens[i + 1]]
+                i += 1
+            if i + 1 < len(tokens) and tokens[i + 1] == "hundred":
+                value = (value or 1) * 100
+                i += 1
+                if i + 1 < len(tokens) \
+                        and tokens[i + 1] in _NUMBER_WORDS:
+                    value += _NUMBER_WORDS[tokens[i + 1]]
+                    i += 1
+            if i + 1 < len(tokens) and tokens[i + 1] == "thousand":
+                value = (value or 1) * 1000
+                i += 1
+            out.append(str(value))
+        elif token == "hundred":
+            out.append("100")
+        elif token == "thousand":
+            out.append("1000")
+        else:
+            out.append(token)
+        i += 1
+    return " ".join(out)
+
+
+def _slot_normalise(text: str, vocab: _Vocab) -> str:
+    """Word-order grammar -> canonical slot cues, catalog-derived:
+    '<dim> wise' / '<dim>wise' / '<dim> separate' -> 'by <dim>';
+    spelled numbers -> digits; 'per cent' -> percent."""
+    text = _number_words_to_digits(text)
+    text = re.sub(r"\bper cent\b", "percent", text)
+    tokens = text.split()
+    out, i = [], 0
+    while i < len(tokens):
+        token = tokens[i]
+        # compound wise: citywise, segmentwise (stem is a catalog noun)
+        if token.endswith("wise") and len(token) > 4 \
+                and token[:-4] in vocab.candidates:
+            out.extend(["by", token[:-4]])
+            i += 1
+            continue
+        # <phrase> wise / <phrase> separate -> by <phrase>
+        if token in ("wise", "separate", "separately") and out:
+            # longest catalog phrase ending just before the cue
+            placed = False
+            for width in (3, 2, 1):
+                if len(out) >= width:
+                    phrase = " ".join(out[-width:])
+                    if phrase in vocab.candidates and phrase not in (
+                            "month", "week", "day", "year", "hour"):
+                        out[-width:-width] = ["by"]
+                        placed = True
+                        break
+            if not placed and token == "wise" and out[-1] in (
+                    "month", "week", "day", "year", "hour"):
+                out.append(token)   # month wise: granularity phrase
+            i += 1
+            continue
+        out.append(token)
+        i += 1
+    return " ".join(out)
+
+
+def _mentions(text: str, vocab: _Vocab) -> list[dict]:
+    """Catalog phrase mentions (longest, non-overlapping) with all
+    candidate targets: entity / dimension / measure / date nouns."""
+    tokens = text.split()
+    found = []
+    for start in range(len(tokens)):
+        for width in (3, 2, 1):
+            if start + width > len(tokens):
+                continue
+            phrase = " ".join(tokens[start:start + width])
+            cands = vocab.candidates.get(phrase)
+            if phrase in _SLOT_STOP and not (
+                    cands and cands[0][0] >= 66):
+                continue
+            if not cands:
+                # plural last token variant
+                words = phrase.split()
+                singular = " ".join(words[:-1] + [_singular(words[-1])])
+                cands = vocab.candidates.get(singular)
+                if cands:
+                    phrase = singular
+            if cands:
+                found.append({"start": start, "end": start + width,
+                              "phrase": phrase, "targets": list(cands),
+                              "strength": cands[0][0]})
+                if width > 1 and all(
+                        kind == "term"
+                        for _s, (kind, _t, _c) in cands):
+                    # weak term phrase: also offer the shorter
+                    # catalog mention at this start ("student count"
+                    # contains the students entity)
+                    continue
+                break
+    # drop mentions contained in a longer/stronger overlapping mention;
+    # a weak term-only mention (auto metric/glossary aggregate phrase
+    # such as "<agg> <column>" or "<table> count") never suppresses a
+    # stronger catalog mention inside it — the aggregate word stays a
+    # cue and the table/column inside stays the slot
+    def _weak_term(mention):
+        return all(kind == "term"
+                   for _s, (kind, _t, _c) in mention["targets"])
+    found.sort(key=lambda m: (_weak_term(m), -(m["end"] - m["start"]),
+                              -m["strength"], m["start"]))
+    kept, used = [], set()
+    for mention in found:
+        span = set(range(mention["start"], mention["end"]))
+        if span & used:
+            continue
+        used |= span
+        kept.append(mention)
+    return sorted(kept, key=lambda m: m["start"])
+
+
+def _resolve(mention, vocab, role, prefer=()):
+    """Best (table, column, score, ambiguous) for a mention in a role.
+    Role eligibility is morphological: measures are never id/type/
+    dimension columns; dimensions are never money measures (unless the
+    full measure name is grouped explicitly)."""
+    scored = []
+    for strength, (kind, tname, cname) in mention["targets"]:
+        if role == "entity":
+            if kind != "table":
+                continue
+            scored.append((strength + (15 if tname in prefer else 0),
+                           tname, ""))
+            continue
+        if kind != "column":
+            continue
+        col = vocab.column(tname, cname)
+        if col is None:
+            continue
+        col_kind = _col_kind(col, vocab.cfg)
+        if role == "measure" and not (
+                _is_measure_col(col, vocab.cfg)
+                or _exact_numeric_measure(col, mention["phrase"],
+                                          vocab.cfg)):
+            continue
+        if role == "dimension" and not (
+                _is_dimension_col(col, vocab.cfg)
+                or (col_kind == "measure"
+                    and mention["phrase"] == " ".join(_col_parts(col)))):
+            continue
+        if role == "date" and col_kind != "date":
+            continue
+        if role == "label" and col_kind != "label":
+            continue
+        if role == "any":
+            pass
+        score = strength + (25 if tname in prefer else 0)
+        if col.is_primary_key and role in ("dimension", "any") \
+                and mention["phrase"] == " ".join(_col_parts(col)):
+            # "<entity> id" named in full is the column on its owner
+            # table, where it is the primary key; same-named copies
+            # on other tables are foreign-key references.  Preferring
+            # the owner keeps the join path shortest (filtering a
+            # far FK copy fans the count out per referencing row).
+            # The bonus is smaller than the preferred-table bonus,
+            # and bare entity mentions keep label-column resolution
+            # (by members -> member_name, never member_id).
+            score += 10
+        scored.append((score, tname, cname))
+    if not scored:
+        return None
+    scored.sort(key=lambda s: -s[0])
+    top = scored[0]
+    ambiguous = len(scored) > 1 and scored[1][0] >= top[0] - 2 \
+        and (scored[1][1], scored[1][2]) != (top[1], top[2]) \
+        and top[0] < 95
+    return {"table": top[1], "column": top[2], "score": top[0],
+            "ambiguous": ambiguous,
+            "alternatives": [(t, c) for _s, t, c in scored[1:4]]}
+
+
+def _date_column(vocab, table_name, text=""):
+    """Date column of a table, preferring one whose base noun the
+    question names (signup -> signup_date, pickup -> pickup datetime,
+    dropoff -> dropoff datetime via abbreviation expansion)."""
+    table = vocab.table(table_name)
+    if table is None:
+        return ""
+    dates = [c for c in table.columns if _col_kind(c, vocab.cfg) == "date"]
+    if not dates:
+        return ""
+    tokens = set(text.split())
+    expansions = _abbrev_expansions(table)
+    for col in dates:
+        base = _col_base(col, vocab.cfg)
+        names = set(base) | {expansions.get(p, p) for p in _col_parts(col)}
+        if names & tokens and not (names & {"date", "time", "ts"}):
+            return col.name
+    return dates[0].name
+
+
+def _default_measure_for(vocab, table_name):
+    found = _default_measure(vocab, table_name)
+    if found and found[0] == table_name:
+        return {"table": found[0], "column": found[1]}
+    return None
+
+
+def _alias(agg, column):
+    if agg == "count":
+        return "count"
+    stem = re.sub(r"[^a-z0-9]+", "_", (column or "value").lower())
+    return f"{agg}_{stem}" if agg else stem
+
+
+def _analytic_parse(text, original, vocab, cfg):
+    """Parse a big/composed/filter-shaped question into an analytic
+    spec Understanding, a clarify_ambiguous Understanding, or None
+    (not this shape family: existing simple/complex paths own it)."""
+    tokens = text.split()
+    if not tokens or not vocab.tables:
+        return None
+    # shapes the specialised mock complex composer already owns:
+    # nested/correlated/rank/rate/pair/repeat/top-in-each classes
+    # must not degrade to a flat analytic aggregate here
+    if re.search(r"\b(cohort|retention|churn|pairs|both .+ and|"
+                 r"including those|without double counting|repeat \w+|"
+                 r"share the same|month-over-month|month over month|"
+                 r"rank|distinct active|"
+                 r"in their \w+|spent above|spending above|"
+                 r"priced above)\b", text) \
+            or re.search(r"\btop\b[^.]*\bin each\b", text) \
+            or re.search(r"\b\w+ rate\b[^.]*\bby\b", text) \
+            or re.search(r"\brevenue as a percentage of\b", text) \
+            or (re.search(r"\bwith\b[^.]*\b(above|below|over|under)"
+                          r"\s+\d", text)
+                and not re.search(r"\b(how many|count)\b", text)) \
+            or re.search(r"\b(last|past)\s+\d+\s+(months|days|"
+                         r"years|weeks)\b", text) \
+            or re.search(r"\b(histogram|club|with their|"
+                         r"distinct values)\b", text) \
+            or re.search(r"\bvalues\b[^.]*\bby count\b", text) \
+            or re.search(r"\b(python|code|weather|news|joke)\b", text) \
+            or re.search(r"\bsigned up\b[^.]*\bordered\b", text) \
+            or re.search(r"\binstead\b", text):
+        return None
+    # bare entity+id ("customer 8", "order #12") is a row lookup owned
+    # by the slot-default path, not an analytic count
+    if len(text.split()) <= 3 and re.fullmatch(
+            r"[a-z_]+ (?:id |#)?\d+", text.strip()):
+        return None
+    mentions = _mentions(text, vocab)
+    proper = [t for t in re.findall(r"[A-Z][a-z]+", original or "")
+              if t.lower() not in text.split()[0:1]]
+    if proper and not any(
+            t.lower() in {str(v[3]).lower() for v in vocab.values}
+            or t.lower() in vocab.candidates
+            or t.lower() in _MONTHS for t in proper) and not any(
+            _resolve(m, vocab, "entity")
+            or (_resolve(m, vocab, "dimension") or {}).get(
+                "score", 0) >= 68 for m in mentions):
+        return None     # named entity outside the catalog (Apple)
+    if re.search(r"\b\w+(?: id)? \d+\b", text) and re.search(
+            r"\bcount\b", text) and len({
+                _singular(m["phrase"].split()[0])
+                for m in mentions
+                if _singular(m["phrase"].split()[0]) in {
+                    _singular(name) for name in vocab.tables}
+                | {_singular(name.replace("_", ""))
+                   for name in vocab.tables}}) >= 2:
+        return None
+    if re.search(r"\baverage\b", text) and " per " in f" {text} " \
+            and " by " in f" {text} ":
+        per_index = text.split().index("per")
+        following = next((m for m in mentions
+                          if m["start"] == per_index + 1), None)
+        if following is not None and _resolve(
+                following, vocab, "entity"):
+            return None     # nested average per entity, grouped
+    by_start = {m["start"]: m for m in mentions}
+    original_case = {}
+    for token in re.findall(r"[A-Za-z][A-Za-z0-9]*", original or ""):
+        original_case.setdefault(token.lower(), token)
+
+    def clarify(message):
+        u = Understanding(question=original, operation="clarify_ambiguous",
+                          scope="in_scope", confidence=0.9, config=cfg)
+        u.ambiguities.append(message)
+        u.signals.append("operation:clarify_ambiguous:analytic")
+        return u
+
+    def finish(spec, base="", dims=(), measures=(), filters=(),
+               limit=None, chart="", granularity=""):
+        u = Understanding(question=original, operation="analytic",
+                          scope="in_scope", confidence=0.93, config=cfg,
+                          detail=spec, limit=limit, chart=chart,
+                          granularity=granularity)
+        u.entity_table = base
+        if dims:
+            u.dimension_table = dims[0].get("table", "")
+            u.dimension_column = dims[0].get("column", "")
+        for measure in measures:
+            if measure.get("column") and measure.get("agg") in (
+                    "sum", "avg", "count", "min", "max"):
+                u.measure_table = measure.get("table", "")
+                u.measure_column = measure["column"]
+                break
+        u.filters = [f for f in filters if f.get("column")]
+        if chart:
+            u.intent = "chart"
+        elif limit or dims:
+            u.intent = "table"
+        u.signals.append("operation:analytic")
+        return u
+
+    # entity mentions (table / row nouns), in mention order
+    exact_entities = {
+        id(mention) for mention in mentions
+        if (_resolve(mention, vocab, "entity") or {}).get("score", 0)
+        >= 54}
+    entities = []
+    for mention in mentions:
+        resolved = _resolve(mention, vocab, "entity")
+        if resolved and resolved["score"] >= 54:
+            entities.append((mention, resolved["table"]))
+        elif _singular(mention["phrase"].split()[0]) in {
+                _singular(name) for name in vocab.tables}:
+            # "<entity> id <number>" is a primary-key filter, not the
+            # counted entity, when another entity is named exactly:
+            # count the other entity through the join path
+            phrase_tokens = mention["phrase"].split()
+            if phrase_tokens[-1] in ("id", "code", "key") \
+                    and mention["end"] < len(tokens) \
+                    and tokens[mention["end"]].isdigit() \
+                    and exact_entities - {id(mention)}:
+                continue
+            table_name = next(
+                name for name in vocab.tables
+                if _singular(name)
+                == _singular(mention["phrase"].split()[0]))
+            entities.append((mention, table_name))
+    entity_tables = []
+    for _m, tname in entities:
+        if tname not in entity_tables:
+            entity_tables.append(tname)
+
+    # ---- empty tables metadata -------------------------------------
+    if re.search(r"\b(empty tables|which tables are empty|tables with "
+                 r"no rows|tables with zero rows)\b", text):
+        return finish({"kind": "analytic", "empty_tables": True},
+                      base=next(iter(vocab.tables), ""))
+
+    consumed = set()          # mention starts consumed as filters
+    filters = []
+    filter_kinds = set()
+    date_filter = {}
+    ambiguous_only = ""
+
+    def mention_at(index):
+        return by_start.get(index)
+
+    def value_token(index):
+        if index < 0 or index >= len(tokens):
+            return ""
+        token = tokens[index]
+        if token in _SLOT_STOP or token.isdigit() or len(token) < 2 \
+                or token in vocab.candidates or token in _MONTHS \
+                or token in _AGG_CUES or token in (
+                    "unique", "distinct", "values", "value", "it",
+                    "only", "top", "list", "show", "chart", "graph",
+                    "excluding", "exclude", "without", "not", "no",
+                    "must", "should", "please", "sample"):
+            return ""
+        return token
+
+    def add_filter(table, column, op, value, kind, ci=False, pos=-1):
+        entry = {"table": table, "column": column, "op": op,
+                 "value": value, "_pos": pos}
+        if ci:
+            entry["ci"] = True
+        if entry not in filters:
+            filters.append(entry)
+            filter_kinds.add(kind)
+
+    # profiled values (exact, negation-aware) first
+    preferred = set(entity_tables)
+    for mention in mentions:
+        resolved = _resolve(mention, vocab, "dimension",
+                            prefer=entity_tables)
+        if resolved:
+            preferred.add(resolved["table"])
+    occurrences = _value_occurrences(text, vocab, cfg, preferred)
+    for entry in _grouped_filters(occurrences):
+        filters.append(entry)
+        filter_kinds.add("profiled")
+    profiled_values = {str(o["value"]).lower() for o in occurrences}
+
+    # month / year date filter (growth years handled separately below)
+    years = [int(t) for t in tokens if re.fullmatch(r"20\d{2}", t)]
+    month_match = next((t for t in tokens if t in _MONTHS
+                        and len(t) > 3), "")
+    growth_shape = "growth" in tokens
+    if month_match and not growth_shape:
+        date_filter = {"kind": "year_month" if years else "month",
+                       "month": _MONTHS[month_match],
+                       "year": years[0] if years else None}
+        filter_kinds.add("date")
+    elif years and not growth_shape and len(set(years)) == 1:
+        # bare/in/since/from year, but not a limit or bucket width
+        date_filter = {"kind": "year", "year": years[0]}
+        filter_kinds.add("date")
+    if date_filter:
+        # "joined in 2025" / "signed up in 2025": the verb before
+        # the year names the date column's base on its own table
+        for mention in mentions:
+            resolved = _resolve(mention, vocab, "date")
+            if resolved and resolved["score"] >= 54:
+                date_filter["table"] = resolved["table"]
+                date_filter["column"] = resolved["column"]
+                break
+
+    # dimension/measure-number and value filters, measure comparisons
+    for mention in mentions:
+        start, end = mention["start"], mention["end"]
+        if start in consumed:
+            continue
+        before = tokens[start - 1] if start > 0 else ""
+        after = tokens[end] if end < len(tokens) else ""
+        dim = _resolve(mention, vocab, "dimension",
+                       prefer=entity_tables)
+        meas = _resolve(mention, vocab, "measure",
+                        prefer=entity_tables)
+        # <dim> <number>: vendor 2, passenger 1, location 132
+        number_after = after if after.isdigit() else ""
+        count_word = after == "count" and end + 1 < len(tokens)
+        if count_word and tokens[end + 1].isdigit():
+            number_after = tokens[end + 1]
+        if number_after and (dim or meas) and before not in (
+                "top", "bottom", "first", "last", "limit"):
+            target = dim or meas
+            # <entity> <number> is a primary-key filter, never a
+            # dimension-base column of that entity (unit 1 is
+            # unit_id = 1, not unit_type = 1); an exact column
+            # phrase named in full keeps its own meaning
+            entity_res = _resolve(mention, vocab, "entity")
+            if entity_res and entity_res["score"] >= 88:
+                pk = _pk_column(vocab.table(entity_res["table"]))
+                dim_col = vocab.column(target["table"],
+                                       target["column"]) if dim else None
+                if pk and not (dim_col is not None and mention["phrase"]
+                               == " ".join(_col_parts(dim_col))):
+                    target = {"table": entity_res["table"],
+                              "column": pk, "ambiguous": False,
+                              "alternatives": []}
+            # from/to location: pu/do disambiguation by position cue
+            if mention["phrase"] == "location" and target["ambiguous"]:
+                want = "pu" if before in ("from", "pickup") else \
+                    "do" if before in ("to", "dropoff") else ""
+                for tname, cname in [(target["table"],
+                                      target["column"])] + \
+                        target["alternatives"]:
+                    if want and cname.startswith(want + "_"):
+                        target = {"table": tname, "column": cname}
+                        break
+            add_filter(target["table"], target["column"], "=",
+                       int(number_after), "dim_number", pos=start)
+            consumed.add(start)
+            continue
+        # measure comparison: fare zero / tip is zero / distance
+        # more than 3 / passenger count more than 3 / fare positive
+        if meas and (mention["strength"] >= 60 or (
+                mention["phrase"] in ("amount", "value", "price")
+                and meas["table"] in entity_tables)):
+            rest = tokens[end:end + 5]
+            if rest and rest[0] == "count":
+                rest = rest[1:]
+            if rest and rest[0] in ("is", "was", "are"):
+                rest = rest[1:]
+            cmp_map = {"zero": ("=", 0), "0": ("=", 0),
+                       "positive": (">", 0), "negative": ("<", 0)}
+            matched = None
+            if rest and rest[0] in cmp_map:
+                matched = cmp_map[rest[0]]
+            elif len(rest) >= 3 and rest[0] in ("more", "greater") \
+                    and rest[1] == "than" and rest[2].replace(
+                        ".", "").isdigit():
+                matched = (">", float(rest[2]))
+            elif len(rest) >= 3 and rest[0] == "less" \
+                    and rest[1] == "than" and rest[2].replace(
+                        ".", "").isdigit():
+                matched = ("<", float(rest[2]))
+            elif len(rest) >= 2 and rest[0] in (
+                    "above", "over", "below", "under") \
+                    and rest[1].replace(".", "").isdigit():
+                matched = (">" if rest[0] in ("above", "over") else "<",
+                           float(rest[1]))
+            elif len(rest) >= 3 and rest[0] == "at" \
+                    and rest[1] in ("least", "most") \
+                    and rest[2].replace(".", "").isdigit():
+                matched = (">=" if rest[1] == "least" else "<=",
+                           float(rest[2]))
+            elif len(rest) >= 4 and rest[0] == "between" \
+                    and rest[1].replace(".", "").isdigit() \
+                    and rest[2] == "and" \
+                    and rest[3].replace(".", "").isdigit():
+                add_filter(meas["table"], meas["column"], ">=",
+                           float(rest[1]), "measure_cmp", pos=start)
+                add_filter(meas["table"], meas["column"], "<=",
+                           float(rest[3]), "measure_cmp", pos=start)
+                consumed.add(start)
+                continue
+            if matched and not re.search(
+                    r"\b(having|only where)\b", text):
+                add_filter(meas["table"], meas["column"], matched[0],
+                           matched[1], "measure_cmp", pos=start)
+                consumed.add(start)
+                continue
+        # <value> <dim>: only retail segment / retail segment count
+        if dim and dim["score"] >= 68 and _col_kind(
+                vocab.column(dim["table"], dim["column"]), cfg) \
+                == "dimension":
+            value = value_token(start - 1)
+            if value and value not in profiled_values and (
+                    before in ("only", "where", "for")
+                    or tokens[start - 2:start] == ["only", value]
+                    or (start >= 2 and tokens[start - 2] in (
+                        "only", "in", "for"))
+                    or re.search(r"\b(only|where)\b", text)):
+                add_filter(dim["table"], dim["column"], "=",
+                           original_case.get(value, value),
+                           "value_dim", ci=True)
+                consumed.add(start)
+                continue
+            # <dim> <value>: city chennai / segment retail
+            value = value_token(end)
+            if value and value not in profiled_values \
+                    and after not in ("wise", "separate") \
+                    and before not in ("by", "per", "each") \
+                    and not re.search(r"\bby\s+$", " ".join(
+                        tokens[:start]) + " "):
+                # only when a filter/list/count cue is present, so
+                # "segment customer count" (value=customer is a
+                # catalog noun, already excluded) stays a grouping
+                if re.search(r"\b(only|where|list|count|how many|"
+                             r"customers|trips)\b", text) or \
+                        start == 0:
+                    add_filter(dim["table"], dim["column"], "=",
+                               original_case.get(value, value),
+                               "dim_value", ci=True)
+                    consumed.add(start)
+                    continue
+    # from/in <value>: place dimension of the entity table
+    for i, token in enumerate(tokens):
+        if token not in ("from", "in") or i + 1 >= len(tokens):
+            continue
+        value = value_token(i + 1)
+        if not value or value in profiled_values:
+            continue
+        if mention_at(i + 2) is not None:
+            continue    # in retail segment: value+dim, not a place
+        for tname in entity_tables:
+            table = vocab.table(tname)
+            place = next((c for c in table.columns
+                          if set(_col_parts(c)) & {
+                              "city", "town", "location", "region",
+                              "country", "state", "place", "area"}
+                          and _col_kind(c, cfg) == "dimension"), None)
+            if place is not None:
+                add_filter(tname, place.name, "=",
+                           original_case.get(value, value),
+                           "from_place", ci=True)
+                break
+    # only <value>: remaining categorical column of the entity table
+    only_match = re.search(r"\bonly\s+([a-z][a-z0-9]*)\b", text)
+    if only_match and not (filter_kinds - {"profiled", "date"}):
+        value = only_match.group(1)
+        if value not in _SLOT_STOP and value not in vocab.candidates \
+                and value not in _MONTHS and value not in (
+                    "unique", "distinct", "values", "value",
+                    "excluding", "exclude", "not", "without",
+                    "must", "should", "group", "grouped", "by",
+                    "please", "top", "unique", "values") \
+                and value not in profiled_values:
+            grouped = set()
+            for mention in mentions:
+                if mention["start"] > 0 and tokens[
+                        mention["start"] - 1] in ("by", "per"):
+                    resolved = _resolve(mention, vocab, "dimension",
+                                        prefer=entity_tables)
+                    if resolved:
+                        grouped.add((resolved["table"],
+                                     resolved["column"]))
+            candidates = []
+            for tname in entity_tables:
+                for col in vocab.table(tname).columns:
+                    if _col_kind(col, cfg) == "dimension" \
+                            and not _is_numeric(col) \
+                            and (tname, col.name) not in grouped:
+                        candidates.append((tname, col.name))
+            if len(candidates) == 1:
+                add_filter(candidates[0][0], candidates[0][1], "=",
+                           original_case.get(value, value),
+                           "only_value", ci=True)
+            elif len(candidates) > 1:
+                ambiguous_only = value
+
+    # ---- dimensions --------------------------------------------------
+    dims = []
+    dim_mentions = set()
+    unknown_dim = ""
+    time_dim = ""
+    granularity = ""
+    gran_text = re.sub(r"\bday of week\b", "dow", text)
+    for gran, words in (("hour", ("hourly", "per hour", "by hour",
+                                   "hour wise")),
+                        ("day", ("daily", "per day", "by day",
+                                 "day wise")),
+                        ("week", ("weekly", "per week", "by week",
+                                  "week wise", "week basis")),
+                        ("month", ("monthly", "per month", "by month",
+                                   "month wise", "month basis")),
+                        ("quarter", ("quarterly", "per quarter",
+                                     "by quarter")),
+                        ("year", ("yearly", "per year", "by year",
+                                  "year wise", "annual", "annually"))):
+        if any(re.search(r"\b" + re.escape(w) + r"\b", gran_text)
+               for w in words):
+            time_dim, granularity = gran, gran
+            break
+    if not time_dim:
+        date_gran = re.search(
+            r"\bby\s+([a-z]+)\s+(year|month|day|week)\b", text)
+        if date_gran and any(
+                _resolve(m, vocab, "date")
+                for m in mentions
+                if m["phrase"] == date_gran.group(1)):
+            time_dim = granularity = date_gran.group(2)
+    if re.search(r"\bday of week\b", text):
+        dims.append({"expr": "dow", "alias": "day_of_week"})
+    if re.search(r"\b(weekday|weekdays|weekend|weekends)\b", text):
+        dims.append({"expr": "day_type", "alias": "day_type"})
+    if re.search(r"\bpeak hour\b", text) or (
+            "hourly" in tokens and "distribution" in tokens):
+        if not any(d.get("expr") == "hour" for d in dims):
+            dims.append({"expr": "hour", "alias": "hour"})
+            time_dim = time_dim or "hour"
+    explicit_dim_starts = []
+    top_dim_match = re.search(r"\btop\s+\d+\s+", text)
+    if top_dim_match:
+        top_index = len(text[:top_dim_match.end()].split())
+        mention = mention_at(top_index)
+        if mention is not None:
+            resolved = _resolve(mention, vocab, "dimension",
+                                prefer=entity_tables)
+            entity_res = _resolve(mention, vocab, "entity")
+            if resolved and resolved["score"] >= 68 and not (
+                    entity_res
+                    and entity_res["score"] > resolved["score"]):
+                dims.append({"table": resolved["table"],
+                             "column": resolved["column"],
+                             "alias": resolved["column"]})
+                dim_mentions.add(mention["start"])
+                explicit_dim_starts.append(mention["start"])
+    for i, token in enumerate(tokens):
+        cue_end = None
+        if token in ("by", "per", "across", "each", "every"):
+            cue_end = i + 1
+        elif token == "for" and i + 1 < len(tokens) \
+                and tokens[i + 1] == "each":
+            cue_end = i + 2
+        elif token in ("grouped", "split") and i + 1 < len(tokens) \
+                and tokens[i + 1] == "by":
+            cue_end = i + 2
+        if cue_end is None:
+            continue
+        if cue_end < len(tokens) and tokens[cue_end] in ("the", "a"):
+            cue_end += 1
+        if cue_end < len(tokens) and tokens[cue_end] in (
+                "month", "week", "day", "year", "hour", "quarter"):
+            continue            # time dimension, handled above
+        mention = mention_at(cue_end)
+        if mention is not None and mention["end"] < len(tokens) \
+                and tokens[mention["end"]] in (
+                    "year", "month", "day", "week") and _resolve(
+                    mention, vocab, "date"):
+            continue
+        if mention is not None:
+            # by <entity> <dimension>: the dimension noun follows
+            # the entity qualifier (by gadget kind, by customer city)
+            following = mention_at(mention["end"])
+            if following is not None and _resolve(
+                    mention, vocab, "entity") and _resolve(
+                    following, vocab, "dimension",
+                    prefer=entity_tables):
+                mention = following
+                mention = dict(mention, qualified=True)
+        if mention is None:
+            if cue_end < len(tokens) and tokens[cue_end] not in \
+                    _SLOT_STOP and tokens[cue_end] not in (
+                        "revenue", "sales", "count", "total", "amount",
+                        "dimension", "category", "value", "price",
+                        "quantity") and token in ("by", "per"):
+                unknown_dim = tokens[cue_end]
+            continue
+        if mention["start"] in consumed:
+            continue
+        if mention["end"] < len(tokens) and tokens[
+                mention["end"]] == "count":
+            mention_entity = _resolve(mention, vocab, "entity")
+            if not mention_entity or not entity_tables or \
+                    mention_entity["table"] == entity_tables[0]:
+                continue    # by trip count: ranking measure
+        # per <entity> is a ratio denominator, not a grouping
+        entity_res = _resolve(mention, vocab, "entity")
+        dim_res = _resolve(mention, vocab, "dimension",
+                           prefer=entity_tables)
+        if dim_res is None and entity_res is None and \
+                " " in mention["phrase"]:
+            first = mention["phrase"].split()[0]
+            sub = {"phrase": first,
+                   "targets": vocab.candidates.get(first, []),
+                   "strength": mention["strength"]}
+            entity_res = _resolve(sub, vocab, "entity")
+            dim_res = _resolve(sub, vocab, "dimension",
+                               prefer=entity_tables)
+        if token == "per" and entity_res and entity_res["score"] >= 66 \
+                and entity_res["score"] < 88 \
+                and (not dim_res or dim_res["score"] < 70):
+            continue
+        if entity_res and dim_res and entity_res["score"] >= \
+                dim_res["score"] and any(
+                    m["start"] < i and m["start"] not in consumed
+                    and (_resolve(m, vocab, "dimension",
+                                  prefer=entity_tables) or {})
+                    .get("score", 0) >= 68
+                    and not (_resolve(m, vocab, "entity") or {})
+                    .get("score", 0) >= 90
+                    for m in mentions):
+            # "top 5 cities by customers": by <entity> is the
+            # counted metric, the earlier noun is the dimension
+            continue
+        if dim_res and _col_kind(
+                vocab.column(dim_res["table"], dim_res["column"]),
+                cfg) == "measure" and re.search(
+                r"\btop\s+\d+\b", text):
+            continue    # top N <entity> by <measure>: ranking metric
+        if entity_res and entity_res["score"] >= 88:
+            # by/per <exact table entity> groups by that entity's
+            # label (else primary key) through the join path; a
+            # dimension-base column of the same noun (unit_type for
+            # "by units") must not win.  An exact column phrase
+            # named in full ("by unit type") keeps its column.
+            dim_col = vocab.column(dim_res["table"],
+                                   dim_res["column"]) if dim_res else None
+            if not (dim_col is not None and mention["phrase"]
+                    == " ".join(_col_parts(dim_col))):
+                table = vocab.table(entity_res["table"])
+                label = next((c.name for c in table.columns
+                              if _col_kind(c, cfg) == "label"), "")
+                pk = _pk_column(table)
+                if label or pk:
+                    dim_res = {"table": entity_res["table"],
+                               "column": label or pk,
+                               "score": entity_res["score"],
+                               "ambiguous": False}
+        if dim_res and entity_res and entity_res["score"] >= 90 \
+                and _col_kind(vocab.column(dim_res["table"],
+                                           dim_res["column"]),
+                              cfg) == "id" and (
+                    entity_res["table"] in (original or "").lower()
+                    or not any(
+                        (_resolve(m, vocab, "measure")
+                         and m["strength"] >= 54) or set(
+                            m["phrase"].split()) & {
+                            "quantity", "amount", "revenue", "price",
+                            "value", "cost", "charge", "fee"}
+                        for m in mentions)):
+            table = vocab.table(entity_res["table"])
+            label = next((c.name for c in table.columns
+                          if _col_kind(c, cfg) == "label"), "")
+            if label:
+                dim_res = {"table": entity_res["table"],
+                           "column": label, "score": dim_res["score"],
+                           "ambiguous": False}
+        if dim_res:
+            if dim_res["ambiguous"] and mention["phrase"] == "location":
+                return clarify(
+                    "Which location do you mean — pickup location or "
+                    "dropoff location?")
+            if not any(d.get("table") == dim_res["table"]
+                       and d.get("column") == dim_res["column"]
+                       for d in dims):
+                dim_entry = {"table": dim_res["table"],
+                             "column": dim_res["column"],
+                             "alias": dim_res["column"]}
+                if mention.get("qualified"):
+                    dim_entry["qualified"] = True
+                dims.append(dim_entry)
+            dim_mentions.add(mention["start"])
+            explicit_dim_starts.append(mention["start"])
+        elif entity_res:
+            # by <entity>: group by its label (or pk) through the join
+            table = vocab.table(entity_res["table"])
+            label = next((c.name for c in table.columns
+                          if _col_kind(c, cfg) == "label"), "")
+            pk = _pk_column(table)
+            if label or pk:
+                dims.append({"table": entity_res["table"],
+                             "column": label or pk,
+                             "alias": label or pk})
+                dim_mentions.add(mention["start"])
+                explicit_dim_starts.append(mention["start"])
+    # and-pair second dimension: per city and segment / by vendor and
+    # payment type / city and segment where count...
+    if explicit_dim_starts or re.search(r"\bwhere count\b", text):
+        for mention in mentions:
+            if mention["start"] in dim_mentions \
+                    or mention["start"] in consumed:
+                continue
+            if mention["start"] > 0 and tokens[
+                    mention["start"] - 1] == "and":
+                # "and <entity> count" names the counted entity,
+                # not a second dimension
+                entity_res = _resolve(mention, vocab, "entity")
+                if entity_res and entity_res["score"] >= 88 \
+                        and mention["end"] < len(tokens) \
+                        and tokens[mention["end"]] == "count":
+                    continue
+                dim_res = _resolve(mention, vocab, "dimension",
+                                   prefer=entity_tables)
+                if dim_res and dim_res["score"] >= 68 and not any(
+                        d.get("column") == dim_res["column"]
+                        and d.get("table") == dim_res["table"]
+                        for d in dims):
+                    dims.append({"table": dim_res["table"],
+                                 "column": dim_res["column"],
+                                 "alias": dim_res["column"]})
+                    dim_mentions.add(mention["start"])
+    if time_dim and not any(d.get("expr") == time_dim for d in dims):
+        # time dimension first for trends, after explicit dims for
+        # monthly-by-segment style growth (handled in growth shape)
+        dims.insert(0, {"expr": time_dim, "alias": "period"
+                        if time_dim != "hour" else "hour"})
+
+    # ---- measures ----------------------------------------------------
+    measures = []
+    measure_mentions = set()
+    prefer_tables = list(entity_tables) + [
+        d["table"] for d in dims if d.get("table")] + [
+        f["table"] for f in filters]
+    last_agg = ""
+    for mention in mentions:
+        start, end = mention["start"], mention["end"]
+        if start in consumed or start in dim_mentions:
+            continue
+        before = tokens[start - 1] if start > 0 else ""
+        after = tokens[end] if end < len(tokens) else ""
+        agg = _AGG_CUES.get(before) or _AGG_CUES.get(after) or ""
+        if not agg and start > 1:
+            for back in range(start - 1, max(-1, start - 4), -1):
+                if tokens[back] in _AGG_CUES:
+                    agg = _AGG_CUES[tokens[back]]
+                    break
+                if tokens[back] not in ("of", "the", "a") and not any(
+                        m["start"] == back for m in mentions):
+                    break
+        if not agg and before == "and" and last_agg:
+            agg = last_agg      # sum fare and tip: agg distributes
+        if before in _AGG_CUES:
+            last_agg = _AGG_CUES[before]
+        resolved = _resolve(mention, vocab, "measure",
+                            prefer=prefer_tables)
+        phrase_tokens = mention["phrase"].split()
+        if mention["phrase"] in ("revenue", "sales", "income",
+                                 "earnings", "spending"):
+            continue
+        if not resolved and len(phrase_tokens) > 1 and \
+                phrase_tokens[0] in _AGG_CUES:
+            rest = phrase_tokens[1:]
+            if rest and rest[0] == "of":
+                rest = rest[1:]
+            sub = {"phrase": " ".join(rest),
+                   "targets": vocab.candidates.get(
+                       " ".join(rest), []),
+                   "strength": mention["strength"]}
+            resolved = _resolve(sub, vocab, "measure",
+                                prefer=prefer_tables)
+            if resolved:
+                agg = _AGG_CUES[phrase_tokens[0]]
+        if not resolved:
+            continue
+        if agg == "count":
+            # count of an entity counts its rows (COUNT(*)), never a
+            # measure column that merely shares the entity noun
+            entity_res = _resolve(mention, vocab, "entity")
+            resolved_col = vocab.column(resolved["table"],
+                                        resolved["column"])
+            if entity_res and entity_res["score"] >= 88 and not (
+                    resolved_col is not None and mention["phrase"]
+                    == " ".join(_col_parts(resolved_col))):
+                continue
+        if agg in ("sum", "avg", "min", "max") or (
+                agg == "count" and mention["strength"] >= 90):
+            if any(m.get("column") == resolved["column"]
+                   and m.get("table") == resolved["table"]
+                   and m.get("agg") == agg for m in measures):
+                continue
+            measures.append({"agg": agg, "table": resolved["table"],
+                             "column": resolved["column"], "pos": start,
+                             "alias": _alias(agg, resolved["column"])})
+            measure_mentions.add(start)
+    for i, token in enumerate(tokens[:-1]):
+        if token in ("average", "avg", "mean", "sum", "total") \
+                and tokens[i + 1] in (
+                "total", "amount", "price", "value") and not any(
+                m["start"] <= i + 1 < m["end"] for m in mentions):
+            cands = vocab.candidates.get(tokens[i + 1], [])
+            scored = []
+            for strength, (kind, tname, cname) in cands:
+                if kind != "column":
+                    continue
+                col = vocab.column(tname, cname)
+                if col is not None and _is_measure_col(col, cfg):
+                    scored.append((strength + (
+                        25 if tname in prefer_tables else 0),
+                        tname, cname))
+            if scored:
+                _score, tname, cname = max(scored)
+                agg = _AGG_CUES[token]
+                if not any(m["column"] == cname and m["agg"] == agg
+                           for m in measures):
+                    measures.append({
+                        "agg": agg, "table": tname, "column": cname,
+                        "pos": i + 1, "alias": _alias(agg, cname)})
+    measures.sort(key=lambda m: m.get("pos", 99))
+    # a "count" token inside a measure column phrase (vehicle count,
+    # rack count, passenger count) names that measure; it is not a
+    # request for an extra COUNT(*) beside the explicit measure
+    measure_count_positions = set()
+    for mention in mentions:
+        if "count" not in mention["phrase"].split():
+            continue
+        if _resolve(mention, vocab, "measure",
+                    prefer=prefer_tables) or any(
+                kind == "term"
+                for _s, (kind, _t, _c) in mention["targets"]):
+            measure_count_positions.update(
+                range(mention["start"], mention["end"]))
+    count_cue_positions = [
+        i for i, token in enumerate(tokens)
+        if token == "count" and i not in measure_count_positions]
+    count_entity = bool(re.search(
+        r"\b(how many|number of)\b", text)) or bool(
+        count_cue_positions)
+    explicit_count_cue = bool(re.search(r"\bhow many\b", text)) or any(
+        (i + 1 < len(tokens) and tokens[i + 1] == "of")
+        or any(mention["end"] == i or mention["start"] == i + 1
+               for mention, _t in entities)
+        for i in count_cue_positions)
+    if dims and not measures and not count_entity:
+        for mention in mentions:
+            if mention["start"] in consumed \
+                    or mention["start"] in dim_mentions:
+                continue
+            if mention["phrase"] in ("revenue", "sales", "income",
+                                     "earnings", "spending"):
+                continue
+            resolved = _resolve(mention, vocab, "measure",
+                                prefer=prefer_tables)
+            entity_res = _resolve(mention, vocab, "entity")
+            if resolved and mention["strength"] >= 54 and not (
+                    entity_res and entity_res["score"] >= 54):
+                measures.append({
+                    "agg": "sum", "table": resolved["table"],
+                    "column": resolved["column"],
+                    "pos": mention["start"],
+                    "alias": _alias("sum", resolved["column"])})
+                break
+    if dims and not measures and re.search(
+            r"\b(average|avg|mean)\b", text) and re.search(
+            r"\b(value|amount)\b", text) and entity_tables:
+        found = _default_measure(vocab, entity_tables[0])
+        if found:
+            measures.append({"agg": "avg", "table": found[0],
+                             "column": found[1], "pos": 0,
+                             "alias": _alias("avg", found[1])})
+    revenue_word = bool(re.search(
+        r"\b(revenue|sales|income|earnings|spending)\b", text))
+    if revenue_word and not any(m.get("column") for m in measures):
+        # revenue = SUM of the fact table's money measure reachable
+        # from the dimensions/entity, never COUNT(*) and never the
+        # grouped entity's own list price when a fact table exists
+        dim_tables = [d["table"] for d in dims if d.get("table")]
+        candidates = []
+        for tname, table in vocab.tables.items():
+            for col in table.columns:
+                if not _is_measure_col(col, cfg):
+                    continue
+                hint = next((i for i, h in enumerate(
+                    ("total_amount", "charge_amount", "grand_total",
+                     "amount", "revenue", "line_amount", "line_charge",
+                     "price", "value", "cost"))
+                    if h in col.name), None)
+                if hint is None:
+                    continue
+                has_date = any(_is_date(c) for c in table.columns)
+                has_label = any(_col_kind(c, cfg) == "label"
+                                for c in table.columns)
+                anchors = dim_tables or entity_tables[:1]
+                distance = min(
+                    (len(_join_path(vocab.catalog, tname, anchor))
+                     if _join_path(vocab.catalog, tname, anchor)
+                     is not None else 99)
+                    for anchor in anchors) if anchors else 0
+                if has_label and not has_date:
+                    distance += 2   # entity list price is not revenue
+                candidates.append((
+                    (0 if hint == 0 and dim_tables and not any(
+                        d.get("qualified") for d in dims)
+                     else distance),
+                    hint, not has_date,
+                    has_label and not has_date,
+                    tname not in entity_tables
+                    and tname not in dim_tables, tname, col.name))
+        if candidates:
+            candidates.sort()
+            _dist, _h, _d, _l, _e, tname, cname = candidates[0]
+            revenue_agg = "avg" if re.search(
+                r"\b(average|avg|mean)\b[^.]*\b(revenue|sales|"
+                r"income|earnings|spending)\b", text) else "sum"
+            measures.append({"agg": revenue_agg, "table": tname,
+                             "column": cname, "pos": 0,
+                             "alias": "average"
+                             if revenue_agg == "avg" else "total"})
+
+    def base_table():
+        for measure in measures:
+            if measure.get("table"):
+                return measure["table"]
+        if entity_tables:
+            return entity_tables[0]
+        for dim in dims:
+            if dim.get("table"):
+                return dim["table"]
+        return ""
+
+    def ensure_count_measure(base):
+        if not any(m["agg"] == "count" for m in measures) and base:
+            count_pos = next(
+                (mention["start"] for mention, _t in entities
+                 if mention["end"] < len(tokens)
+                 and tokens[mention["end"]] == "count"), -1)
+            entry = {"agg": "count", "table": base, "column": "",
+                     "alias": "count", "pos": count_pos}
+            index = next((i for i, m in enumerate(measures)
+                          if m.get("pos", 99) > count_pos),
+                         len(measures))
+            measures.insert(index, entry)
+
+    def order_limit(default_limit=None):
+        limit, sort = default_limit, ""
+        tops = list(re.finditer(r"\b(top|bottom|first|last)\s+(\d+)\b",
+                                text))
+        if tops:
+            limit = int(tops[-1].group(2))
+            sort = "asc" if tops[-1].group(1) in ("bottom", "last") \
+                else "desc"
+        limit_match = re.search(r"\blimit\s+(\d+)\b", text)
+        if limit_match:
+            limit = int(limit_match.group(1))
+        list_match = re.search(r"\b(?:list|show|first)\s+(?:out\s+)?"
+                               r"(\d+)\b", text)
+        if list_match and limit is None:
+            limit = int(list_match.group(1))
+        tail_match = re.search(r"\blist\s+(\d+)\s*$", text)
+        if tail_match and limit is None:
+            limit = int(tail_match.group(1))
+        if re.search(r"\b(sort|sorted|order)\b[^.]*\bascending\b|"
+                     r"\bascending\b", text):
+            sort = "asc"
+        elif re.search(r"\b(sort|sorted|order)\b[^.]*\bdescending\b|"
+                       r"\bdescending\b", text):
+            sort = "desc"
+        elif not sort and re.search(
+                r"(?<!at )(?<!at  )\b(most|highest|largest|biggest|maximum)\b",
+                text) and not re.search(r"\bat most\b", text):
+            sort = "desc"
+            if limit is None:
+                limit = default_limit or 5
+        elif not sort and re.search(
+                r"\b(lowest|smallest|minimum)\b", text) or (
+                not sort and re.search(r"\bleast\b", text)
+                and not re.search(r"\bat least\b", text)):
+            sort = "asc"
+            if limit is None:
+                limit = default_limit or 5
+        return limit, sort
+
+    chart = ""
+    for chart_type in ("pie", "bar", "line"):
+        if re.search(r"\b" + chart_type + r"\b", text) and re.search(
+                r"\b(chart|graph|plot)\b", text):
+            chart = chart_type
+            break
+
+    def spec_finish(spec_dims, spec_measures, limit=None, order=None,
+                    extra=None, base=None):
+        base = base or base_table()
+        if not base:
+            return clarify("Which table should I use? Tables: "
+                           + ", ".join(vocab.tables) + ".")
+        spec = {"kind": "analytic", "base": base, "dims": spec_dims,
+                "measures": spec_measures, "filters": filters,
+                "date_filter": date_filter, "date_hint": text,
+                "order": order or [], "limit": limit, "chart": chart}
+        if extra:
+            spec.update(extra)
+        return finish(spec, base=base, dims=spec_dims,
+                      measures=spec_measures, filters=filters,
+                      limit=limit, chart=chart,
+                      granularity=granularity)
+
+    # ---- join exists: customers who placed orders -------------------
+    if len(entity_tables) >= 2 and re.search(
+            r"\b(who|placed|have|has|with|without|never|no)\b", text) \
+            and not re.search(r"\b(by|per|average|total|sum|revenue)\b",
+                              text):
+        first, second = entity_tables[0], entity_tables[1]
+        negate = bool(re.search(r"\b(never|without|no|not)\b", text))
+        related_filters = [f for f in filters if f["table"] == second]
+        own_filters = [f for f in filters if f["table"] != second]
+        wants_list = bool(re.search(r"\b(list|show|which)\b", text)) \
+            and not count_entity
+        spec = {"kind": "analytic", "base": first, "dims": [],
+                "measures": [{"agg": "count", "table": first,
+                              "column": "", "alias": "count"}],
+                "filters": own_filters, "date_filter": {},
+                "exists": {"from": first, "to": second,
+                           "negate": negate,
+                           "filters": related_filters},
+                "list_rows": wants_list, "order": [], "limit": None,
+                "chart": ""}
+        return finish(spec, base=first, measures=spec["measures"],
+                      filters=own_filters)
+    # which <entity> sold most: joined quantity/count by label
+    if re.search(r"\b(sold|bought|ordered)\b", text) and re.search(
+            r"\b(most|highest|top|best)\b", text) and entity_tables:
+        entity = entity_tables[0]
+        table = vocab.table(entity)
+        label = next((c.name for c in table.columns
+                      if _col_kind(c, cfg) == "label"), _pk_column(table))
+        fact, fact_col = "", ""
+        for other in vocab.tables.values():
+            if other.name == entity:
+                continue
+            qty = next((c for c in other.columns
+                        if _col_parts(c)[-1] in ("quantity", "qty",
+                                                 "unit", "units")
+                        and _is_measure_col(c, cfg)), None)
+            if qty is not None and _join_path(
+                    vocab.catalog, other.name, entity) is not None:
+                fact, fact_col = other.name, qty.name
+                break
+        if not fact:
+            for other in vocab.tables.values():
+                if other.name != entity and _join_path(
+                        vocab.catalog, other.name, entity):
+                    fact = other.name
+                    break
+        if fact and label:
+            dim = {"table": entity, "column": label, "alias": label}
+            measure = {"agg": "sum" if fact_col else "count",
+                       "table": fact, "column": fact_col,
+                       "alias": _alias("sum" if fact_col else "count",
+                                       fact_col)}
+            limit, _sort = order_limit(default_limit=1)
+            return spec_finish([dim], [measure], limit=limit or 1,
+                               order=[{"key": measure["alias"],
+                                       "dir": "desc"}], base=fact)
+
+    # ---- data-quality OR conditions ---------------------------------
+    dq_conditions = []
+    for mention in mentions:
+        end = mention["end"]
+        if end + 1 < len(tokens) and tokens[end] in ("before", "after"):
+            other = mention_at(end + 1)
+            if other is None:
+                continue
+            left = _resolve(mention, vocab, "date",
+                            prefer=entity_tables)
+            right = _resolve(other, vocab, "date",
+                             prefer=entity_tables)
+            if left and right:
+                dq_conditions.append({
+                    "left": left, "right": right,
+                    "_pos": mention["start"],
+                    "op": "<" if tokens[end] == "before" else ">"})
+    if dq_conditions or ("data" in tokens and "quality" in tokens):
+        base = entity_tables[0] if entity_tables else base_table()
+        if not base or not (dq_conditions or filters):
+            return clarify("Which data-quality conditions should I "
+                           "check, on which table?")
+        # 'A or B but C' -> A OR (B AND C): or starts a new group,
+        # and/but inside a group is conjunction
+        positioned = [(c.get("_pos", 0), "dq", c)
+                      for c in dq_conditions] + [
+            (f.get("_pos", 0), "filter", f) for f in filters]
+        positioned.sort(key=lambda item: item[0])
+        groups, current, last_pos = [], [], -1
+        for pos, kind, item in positioned:
+            if current and "or" in tokens[last_pos:pos]:
+                groups.append(current)
+                current = []
+            current.append({"kind": kind, "item": item})
+            last_pos = pos
+        if current:
+            groups.append(current)
+        return spec_finish(
+            [], [{"agg": "count", "table": base, "column": "",
+                  "alias": "count"}], base=base,
+            extra={"dq_groups": groups, "filters": []})
+
+    # ---- percentage of rows meeting a condition (+ vs average) ------
+    pct_word = bool(re.search(r"\b(percentage|percent|share)\b", text))
+    cond_filters = [f for f in filters if f in filters and
+                    any(f["column"] == c for c in
+                        [x["column"] for x in filters])]
+    measure_cond = [f for f in filters]
+    if pct_word and measure_cond and not dims and not re.search(
+            r"\b(by|per|wise|separate)\b", text):
+        base = entity_tables[0] if entity_tables else \
+            measure_cond[0]["table"]
+        cond = measure_cond[0]
+        spec_measures = [{"agg": "pct_condition", "table": base,
+                          "column": "", "alias": "percentage",
+                          "cond": cond}]
+        avg_measure = next((m for m in measures if m["agg"] == "avg"),
+                           None)
+        if avg_measure and re.search(r"\b(vs|versus|without|compare)\b",
+                                     text):
+            spec_measures.append({
+                "agg": "avg_when", "table": avg_measure["table"],
+                "column": avg_measure["column"],
+                "alias": "average_with", "cond": cond})
+            spec_measures.append({
+                "agg": "avg_when_not", "table": avg_measure["table"],
+                "column": avg_measure["column"],
+                "alias": "average_without", "cond": cond})
+        return spec_finish([], spec_measures, base=base,
+                           extra={"filters": []})
+    if pct_word and re.search(r"\b(had|have|with)\b", text):
+        # percentage of trips had airport fee (fee > 0 implied)
+        fee = None
+        had_index = next((i for i, t in enumerate(tokens)
+                          if t in ("had", "have", "with")), -1)
+        for mention in mentions:
+            if mention["start"] in consumed \
+                    or mention["start"] <= had_index:
+                continue
+            resolved = _resolve(mention, vocab, "measure",
+                                prefer=entity_tables)
+            if resolved and mention["strength"] >= 60 and not any(
+                    m["agg"] == "avg" and m["column"]
+                    == resolved["column"] for m in measures):
+                fee = resolved
+                break
+        if fee:
+            base = entity_tables[0] if entity_tables else fee["table"]
+            cond = {"table": fee["table"], "column": fee["column"],
+                    "op": ">", "value": 0}
+            spec_measures = [{"agg": "pct_condition", "table": base,
+                              "column": "", "alias": "percentage",
+                              "cond": cond}]
+            avg_measure = next((m for m in measures
+                                if m["agg"] == "avg"), None)
+            if avg_measure:
+                for agg, alias in (("avg_when", "average_with"),
+                                   ("avg_when_not", "average_without")):
+                    spec_measures.append({
+                        "agg": agg, "table": avg_measure["table"],
+                        "column": avg_measure["column"], "alias": alias,
+                        "cond": cond})
+            return spec_finish([], spec_measures, base=base,
+                               extra={"filters": []})
+
+    # ---- growth -------------------------------------------------------
+    if growth_shape:
+        unique_years = sorted(set(years))
+        if len(unique_years) < 2:
+            return clarify("Growth between which two years? "
+                           "E.g. 'growth from 2021 to 2024'.")
+        base = base_table() or (entity_tables[0]
+                                if entity_tables else "")
+        growth_dims = [d for d in dims if d.get("expr") != "month"]
+        if time_dim == "month":
+            growth_dims.insert(0, {"expr": "month_of_year",
+                                   "alias": "month"})
+        if not growth_dims:
+            # dimension noun named without a grouping cue
+            for mention in mentions:
+                if mention["start"] in consumed:
+                    continue
+                resolved = _resolve(mention, vocab, "dimension",
+                                    prefer=entity_tables)
+                if resolved and resolved["score"] >= 90:
+                    growth_dims.append({
+                        "table": resolved["table"],
+                        "column": resolved["column"],
+                        "alias": resolved["column"]})
+                    break
+        if not base and growth_dims and growth_dims[0].get("table"):
+            # "segment growth from 2022 to 2024": the dimension's
+            # own dated table is the counted entity
+            base = growth_dims[0]["table"]
+        if not base:
+            return clarify("Growth of what, grouped by what?")
+        growth_measure = next(
+            (m for m in measures if m["agg"] in ("sum", "avg")), None)
+        spec_measures = [{"agg": "growth", "table": base,
+                          "column": growth_measure["column"]
+                          if growth_measure else "",
+                          "measure_agg": growth_measure["agg"]
+                          if growth_measure else "count",
+                          "years": unique_years[:2],
+                          "alias": "growth_pct"}]
+        limit, _sort = order_limit()
+        order = []
+        if re.search(r"\b(highest|most|top|best)\b", text):
+            if not re.search(r"\btop\s+\d+\b", text):
+                limit = 1
+            order = [{"key": "growth_pct", "dir": "desc"}]
+        elif growth_dims and growth_dims[0].get("expr"):
+            order = [{"key": growth_dims[0]["alias"], "dir": "asc"}]
+        return spec_finish(growth_dims, spec_measures, limit=limit,
+                           order=order, base=base,
+                           extra={"date_filter": {}})
+
+    # ---- moving average / running total -------------------------------
+    if re.search(r"\b(moving average|running total|cumulative)\b",
+                 text):
+        window_match = re.search(
+            r"(\d+)\s*(?:day|days|month|months|week|weeks|period)?"
+            r"\s*moving average", text)
+        window = int(window_match.group(1)) if window_match else 7
+        base = base_table() or (entity_tables[0]
+                                if entity_tables else "")
+        if not base or not _date_column(vocab, base, text):
+            return clarify("Moving average of which measure over "
+                           "which date column?")
+        daily = next((m for m in measures if m["agg"] == "sum"), None)
+        if daily is None and revenue_word:
+            found = _default_measure_for(vocab, base)
+            if found:
+                daily = {"agg": "sum", "table": found["table"],
+                         "column": found["column"],
+                         "alias": _alias("sum", found["column"])}
+        if daily is None:
+            daily = {"agg": "count", "table": base, "column": "",
+                     "alias": "count"}
+        running = bool(re.search(r"\b(running total|cumulative)\b",
+                                 text))
+        spec_measures = [daily, {
+            "agg": "sum" if running else "avg",
+            "window_kind": "running" if running else "moving",
+            "table": daily["table"],
+            "column": daily["column"] if running else "",
+            "alias": "running_total" if running else "moving_average",
+            "window": window, "of_alias": daily["alias"]}]
+        gran = time_dim or "day"
+        return spec_finish([{"expr": gran, "alias": "period"}],
+                           spec_measures, base=base,
+                           order=[{"key": "period", "dir": "asc"}])
+
+    # ---- window top-per-group / peak hour by day of week --------------
+    top_per = re.search(r"\btop\s+(\d+)\b", text)
+    peak_dow = bool(re.search(r"\bpeak hour\b", text)
+                    and any(d.get("expr") == "dow" for d in dims))
+    if peak_dow or (top_per and re.search(
+            r"\btop\s+\d+\s+\w+(?:\s+\w+)?\s+for each\b", text)
+            and len([d for d in dims if d.get("column")]) >= 1):
+        if peak_dow:
+            base = entity_tables[0] if entity_tables else base_table()
+            if not base:
+                return clarify("Peak hour for which table?")
+            partition = {"expr": "dow", "alias": "day_of_week"}
+            ranked = {"expr": "hour", "alias": "hour"}
+            measure = {"agg": "count", "table": base, "column": "",
+                       "alias": "count"}
+            return spec_finish(
+                [partition, ranked], [measure], base=base,
+                order=[{"key": "day_of_week", "dir": "asc"}],
+                extra={"window_top": {"partition": "day_of_week",
+                                      "n": 1, "order": "count"}})
+        # top N <ranked dim> for each <partition dim>
+        ranked_dim = None
+        for mention in mentions:
+            if mention["start"] in dim_mentions:
+                continue
+            if mention["start"] > 0 and tokens[
+                    mention["start"] - 1].isdigit():
+                resolved = _resolve(mention, vocab, "dimension",
+                                    prefer=entity_tables)
+                if resolved:
+                    ranked_dim = {"table": resolved["table"],
+                                  "column": resolved["column"],
+                                  "alias": resolved["column"]}
+                    break
+        partition_dims = [d for d in dims if d.get("column")]
+        if not ranked_dim and len(partition_dims) >= 2:
+            ranked_dim = partition_dims[0]
+            partition_dims = partition_dims[1:]
+        if not ranked_dim or not partition_dims:
+            return clarify("Top how many of what, for each what? "
+                           "E.g. 'top 3 dropoff locations for each "
+                           "pickup location'.")
+        partition = partition_dims[0]
+        base = partition["table"]
+        measure = measures[0] if measures else {
+            "agg": "count", "table": base, "column": "",
+            "alias": "count"}
+        return spec_finish(
+            [partition, ranked_dim], [measure], base=base,
+            order=[{"key": partition["alias"], "dir": "asc"},
+                   {"key": measure["alias"], "dir": "desc"}],
+            extra={"window_top": {"partition": partition["alias"],
+                                  "n": int(top_per.group(1)),
+                                  "order": measure["alias"]}})
+
+    # ---- above/below average having -----------------------------------
+    if re.search(r"\b(above|below)\s+(the\s+|overall\s+)?average\b",
+                 text) and not count_entity:
+        dim = next((d for d in dims if d.get("column")), None)
+        if dim is None:
+            for mention in mentions:
+                resolved = _resolve(mention, vocab, "dimension",
+                                    prefer=entity_tables)
+                if resolved and resolved["score"] >= 68:
+                    dim = {"table": resolved["table"],
+                           "column": resolved["column"],
+                           "alias": resolved["column"]}
+                    break
+        avg_measures = []
+        having = []
+        for match in re.finditer(
+                r"\b(above|below)\s+(?:the\s+|overall\s+)?average"
+                r"(?:\s+([a-z]+(?:\s+[a-z]+)?))?", text):
+            phrase = (match.group(2) or "").strip()
+            if not phrase or phrase in ("fare",):
+                # "average fare above overall average": the measure
+                # is named before the comparison
+                before = re.search(
+                    r"\baverage\s+([a-z]+(?:\s+[a-z]+)?)\s+"
+                    + match.group(1) + r"\b", text)
+                if before:
+                    phrase = before.group(1).strip()
+            mention = next((m for m in mentions
+                            if text.split()[m["start"]:m["end"]]
+                            and " ".join(tokens[m["start"]:m["end"]])
+                            in phrase or phrase.startswith(
+                                m["phrase"])), None)
+            resolved = None
+            for cand in mentions:
+                if cand["phrase"] in phrase or phrase in cand["phrase"]:
+                    resolved = _resolve(cand, vocab, "measure",
+                                        prefer=entity_tables)
+                    if resolved:
+                        break
+            if resolved:
+                alias = _alias("avg", resolved["column"])
+                if not any(m["alias"] == alias for m in avg_measures):
+                    avg_measures.append({
+                        "agg": "avg", "table": resolved["table"],
+                        "column": resolved["column"], "alias": alias})
+                having.append({"agg": "avg", "table": resolved["table"],
+                               "column": resolved["column"],
+                               "op": ">" if match.group(1) == "above"
+                               else "<",
+                               "above_avg": True})
+        if not dim or not avg_measures:
+            return clarify("Which groups, above/below average of "
+                           "which measure?")
+        return spec_finish([dim], avg_measures, base=dim["table"],
+                           extra={"having": having})
+
+    # ---- fixed-width buckets -------------------------------------------
+    bucket_match = re.search(
+        r"\bbuckets?\s+of\s+(\d+(?:\.\d+)?)\b|"
+        r"\bbucket\s+(?:size|width)\s+(\d+(?:\.\d+)?)\b|"
+        r"\branges?\s+of\s+(\d+(?:\.\d+)?)\b", text)
+    if bucket_match:
+        width = float(next(g for g in bucket_match.groups() if g))
+        measure_mention = next(
+            (m for m in mentions if _resolve(m, vocab, "measure",
+                                            prefer=entity_tables)),
+            None)
+        resolved = _resolve(measure_mention, vocab, "measure",
+                            prefer=entity_tables) \
+            if measure_mention else None
+        if not resolved:
+            return clarify("Buckets of which measure?")
+        dim = {"table": resolved["table"], "column": resolved["column"],
+               "expr": "bucket", "width": width,
+               "alias": "bucket_start"}
+        measure = {"agg": "count", "table": resolved["table"],
+                   "column": "", "alias": "count"}
+        return spec_finish([dim], [measure], base=resolved["table"],
+                           order=[{"key": "bucket_start",
+                                   "dir": "asc"}],
+                           extra={"chart": chart or "bar"})
+
+    # ---- custom range buckets: under X, X to Y, above Y ------------------
+    range_match = re.search(
+        r"under\s+(\d+(?:\.\d+)?)\s*,?\s*(\d+(?:\.\d+)?)\s+to\s+"
+        r"(\d+(?:\.\d+)?)\s*,?\s*above\s+(\d+(?:\.\d+)?)", text)
+    if range_match and "tier" in text and entity_tables:
+        # per-entity spending tier: SUM(fact measure) per entity,
+        # then count entities per range
+        entity = entity_tables[0]
+        candidates = []
+        for tname, table in vocab.tables.items():
+            if tname == entity:
+                continue
+            path = _join_path(vocab.catalog, tname, entity)
+            if not path:
+                continue
+            for col in table.columns:
+                if not _is_measure_col(col, cfg):
+                    continue
+                hint = next((i for i, h in enumerate(
+                    ("total_amount", "charge_amount", "grand_total",
+                     "amount", "revenue", "line_amount"))
+                    if h in col.name), None)
+                if hint is not None:
+                    candidates.append((len(path), hint, tname,
+                                       col.name))
+        found = None
+        if candidates:
+            candidates.sort()
+            found = (candidates[0][2], candidates[0][3])
+        if found:
+            lo, mid_lo, mid_hi, hi = range_match.groups()
+            spec = {"kind": "analytic", "base": entity, "dims": [],
+                    "measures": [{"agg": "sum", "table": found[0],
+                                  "column": found[1],
+                                  "alias": "total"}],
+                    "filters": [], "date_filter": {},
+                    "spending_tier": [lo, mid_lo, mid_hi, hi],
+                    "order": [], "limit": None, "chart": ""}
+            return finish(spec, base=entity,
+                          measures=spec["measures"])
+    if range_match and "bucket" in text:
+        resolved = None
+        for mention in mentions:
+            if mention["start"] in consumed:
+                continue
+            resolved = _resolve(mention, vocab, "measure",
+                                prefer=entity_tables)
+            if resolved and mention["strength"] >= 34:
+                break
+        if not resolved and entity_tables:
+            found = _default_measure(vocab, entity_tables[0])
+            if found:
+                resolved = {"table": found[0], "column": found[1]}
+        if resolved:
+            lo, mid_lo, mid_hi, hi = range_match.groups()
+            dim = {"expr": "custom_bucket", "table": resolved["table"],
+                   "column": resolved["column"], "alias": "bucket",
+                   "ranges": [lo, mid_lo, mid_hi, hi]}
+            measure = {"agg": "count", "table": resolved["table"],
+                       "column": "", "alias": "count"}
+            return spec_finish([dim], [measure],
+                               base=resolved["table"])
+
+    # ---- median ---------------------------------------------------------
+    if "median" in tokens:
+        resolved = None
+        for mention in mentions:
+            if mention["start"] in consumed:
+                continue
+            resolved = _resolve(mention, vocab, "measure",
+                                prefer=entity_tables)
+            if resolved and mention["strength"] >= 34:
+                break
+        if not resolved and entity_tables:
+            found = _default_measure_for(vocab, entity_tables[0])
+            if found:
+                resolved = found
+        if not resolved:
+            return clarify("Median of which measure?")
+        dim = next((d for d in dims if d.get("column")), None)
+        measure = {"agg": "median", "table": resolved["table"],
+                   "column": resolved["column"], "alias": "median"}
+        return spec_finish([dim] if dim else [], [measure],
+                           base=resolved["table"])
+    if re.search(r"\b(percentile|quartile|decile)\b", text):
+        return clarify("Percentiles are not supported in demo mode; "
+                       "try median or average instead.")
+
+    # ---- weekday/weekend -------------------------------------------------
+    if any(d.get("expr") == "day_type" for d in dims):
+        base = base_table() or (entity_tables[0]
+                                if entity_tables else "")
+        if not base or not _date_column(vocab, base, text):
+            return clarify("Weekday/weekend split of which dated "
+                           "table?")
+        spec_measures = list(measures)
+        if count_entity or not spec_measures:
+            ensure_count_measure(base)
+            spec_measures = measures
+        ordered_dims = [d for d in dims if d.get("column")] + [
+            d for d in dims if not d.get("column")]
+        return spec_finish(ordered_dims, spec_measures, base=base)
+
+    # ---- share / ratio ---------------------------------------------------
+    ratio_measure = None
+    ratio_match = re.search(
+        r"([a-z]+(?:\s+[a-z]+)?)\s+as\s+(?:a\s+)?percentage\s+of\s+"
+        r"([a-z]+(?:\s+[a-z]+)?)", text) or re.search(
+        r"([a-z]+(?:\s+[a-z]+)?)\s+percentage\s+of\s+"
+        r"([a-z]+(?:\s+[a-z]+)?)", text)
+    if ratio_match:
+        def measure_for_phrase(phrase):
+            for mention in mentions:
+                if mention["phrase"] in phrase \
+                        or phrase.strip().endswith(mention["phrase"]):
+                    resolved = _resolve(mention, vocab, "measure",
+                                        prefer=prefer_tables)
+                    if resolved:
+                        return resolved
+            return None
+        numerator = measure_for_phrase(ratio_match.group(1))
+        denominator = measure_for_phrase(ratio_match.group(2))
+        if numerator and denominator:
+            ratio_measure = {
+                "agg": "ratio_pct", "table": numerator["table"],
+                "column": numerator["column"],
+                "num": numerator, "den": denominator,
+                "alias": f"{_col_base(vocab.column(numerator['table'], numerator['column']), cfg)[0]}_pct_of_{_col_base(vocab.column(denominator['table'], denominator['column']), cfg)[0]}"}
+    per_measure = re.search(r"\bper\s+(mile|miles|km|kilometer|"
+                            r"kilometre|distance|hour|day)\b", text)
+    if per_measure and measures and not ratio_measure:
+        unit = per_measure.group(1)
+        den_col = None
+        base = measures[0]["table"]
+        for col in vocab.table(base).columns:
+            parts = _col_parts(col)
+            if unit in ("mile", "miles", "km", "kilometer",
+                        "kilometre", "distance") and (
+                    "distance" in parts or "length" in parts
+                    or "km" in parts or "mile" in parts):
+                den_col = col.name
+            if unit in ("hour", "day") and "duration" in parts:
+                den_col = col.name
+        if den_col:
+            numerator = measures[0]
+            ratio_measure = {
+                "agg": "ratio", "table": base,
+                "column": numerator["column"],
+                "num": {"table": base, "column": numerator["column"]},
+                "den": {"table": base, "column": den_col},
+                "alias": f"{_alias('', numerator['column'])}_per_{unit}"}
+            measures = []
+    if ratio_measure:
+        measures.append(ratio_measure)
+    share_shape = pct_word and dims and not ratio_measure
+    if share_shape:
+        base = base_table()
+        if not base:
+            return clarify("Share by which dimension?")
+        if not measures and revenue_word:
+            found = _default_measure_for(vocab, base) or next(
+                ({"table": d["table"], "column": _default_measure(
+                    vocab, d["table"])[1]}
+                 for d in dims if d.get("table")
+                 and _default_measure(vocab, d["table"])), None)
+            if found:
+                measures.append({
+                    "agg": "sum", "table": found["table"],
+                    "column": found["column"],
+                    "alias": _alias("sum", found["column"])})
+                base = found["table"]
+        if not measures:
+            ensure_count_measure(base)
+        base_measure = measures[0]
+        spec_measures = [base_measure, {
+            "agg": base_measure["agg"], "share": True,
+            "table": base_measure["table"],
+            "column": base_measure["column"], "alias": "share_pct",
+            "of_alias": base_measure["alias"],
+            "of_agg": base_measure["agg"]}]
+        limit, sort = order_limit()
+        return spec_finish(
+            dims, spec_measures, base=base, limit=limit,
+            order=[{"key": base_measure["alias"],
+                    "dir": sort or "desc"}])
+
+    # ---- having thresholds ----------------------------------------------
+    having = []
+    having_match = re.search(
+        r"\b(?:only where|where|having)\b[^.]*?"
+        r"\b(?:count|trip|customer|order|record|row|group)s?\b"
+        r"[^.]*?\b(above|over|more than|at least|below|under|"
+        r"less than)\s+(\d+(?:\.\d+)?)", text) or re.search(
+        r"\bcount\s+(at least|above|over|more than|below|under)\s+"
+        r"(\d+(?:\.\d+)?)", text)
+    if having_match:
+        op = {">": ">", "above": ">", "over": ">", "more than": ">",
+              "at least": ">=", "below": "<", "under": "<",
+              "less than": "<"}[having_match.group(1)]
+        having.append({"agg": "count", "table": base_table(),
+                       "column": "", "op": op,
+                       "value": float(having_match.group(2))})
+    elif re.search(r"\bhaving\b", text) and measures:
+        match = re.search(r"\b(above|over|more than|at least|below|"
+                          r"under|less than)\s+(\d+(?:\.\d+)?)", text)
+        if match:
+            op = {"above": ">", "over": ">", "more than": ">",
+                  "at least": ">=", "below": "<", "under": "<",
+                  "less than": "<"}[match.group(1)]
+            having.append({"agg": measures[0]["agg"],
+                           "table": measures[0]["table"],
+                           "column": measures[0]["column"], "op": op,
+                           "value": float(match.group(2))})
+
+    # peak hour alone: infer the timestamped table (datetime/ts
+    # column beats a plain date column), count by hour, top 1
+    if re.search(r"\bpeak hour\b", text) and not any(
+            d.get("expr") == "dow" for d in dims):
+        base = entity_tables[0] if entity_tables else ""
+        if not base:
+            ranked_tables = []
+            for table in vocab.tables.values():
+                for col in table.columns:
+                    if _col_kind(col, cfg) != "date":
+                        continue
+                    parts = _col_parts(col)
+                    score = 3 if "datetime" in parts or \
+                        "timestamp" in parts else \
+                        2 if "ts" in parts or "time" in parts else 1
+                    ranked_tables.append(
+                        (score, table.row_count or 0, table.name))
+            if ranked_tables:
+                base = max(ranked_tables)[2]
+        if base:
+            return spec_finish(
+                [{"expr": "hour", "alias": "hour"}],
+                [{"agg": "count", "table": base, "column": "",
+                  "alias": "count"}], base=base, limit=1,
+                order=[{"key": "count", "dir": "desc"}])
+    # nested average (average X per <entity> by <dim>) is owned by
+    # the specialised composer; a flat AVG here would be wrong
+    if dims and any(m["agg"] == "avg" for m in measures) and re.search(
+            r"\baverage\b[^.]*\bper\s+\w+\b[^.]*\bby\s+\w+",
+            text):
+        per_word = re.search(r"\bper\s+(\w+)\b", text).group(1)
+        if any(_singular(per_word) == _singular(name)
+               for name in vocab.tables):
+            return None
+
+    # ---- distinct count / list of a dimension noun ----------------------
+    dim_noun_mention = None
+    for mention in mentions:
+        if mention["start"] in consumed or mention["start"] in \
+                dim_mentions:
+            continue
+        resolved = _resolve(mention, vocab, "dimension",
+                            prefer=entity_tables)
+        entity_res = _resolve(mention, vocab, "entity")
+        if resolved and resolved["score"] >= 68 and not (
+                entity_res and entity_res["score"] >= resolved["score"]):
+            dim_noun_mention = (mention, resolved)
+            break
+    if dim_noun_mention and not dims and not measures:
+        mention, resolved = dim_noun_mention
+        # distinct only on an explicit distinct/unique/different
+        # cue, or when the counted noun itself is a dimension base
+        # with no entity named and no filter on that column
+        # ("how many vendors"); an entity count with a value filter
+        # ("<table> count for <value> <dimension>") is COUNT(*)
+        # WHERE, never COUNT(DISTINCT <dimension>)
+        explicit_distinct = bool(
+            set(tokens) & {"distinct", "unique", "different"})
+        dim_filtered = any(
+            f.get("table") == resolved["table"]
+            and f.get("column") == resolved["column"]
+            for f in filters)
+        if count_entity and (explicit_distinct or (
+                not entity_tables and not dim_filtered)) \
+                and not re.search(
+                r"\btop\s+\d+\b|\bcount in\b|\bby\b|\bwhere\b|"
+                r"\bexcluding\b", text):
+            if resolved["ambiguous"] and mention["phrase"] == "location":
+                return clarify("Which location — pickup or dropoff?")
+            measure = {"agg": "distinct_count",
+                       "table": resolved["table"],
+                       "column": resolved["column"],
+                       "alias": "distinct_count"}
+            return spec_finish([], [measure], base=resolved["table"])
+        if re.search(r"\b(list|show|display)\b", text) \
+                and not count_entity and "sample" not in tokens \
+                and not (entity_tables and dim_filtered) \
+                and not re.search(r"\blist\s+\d+\b", text) \
+                and not (entity_tables
+                         and resolved["table"] not in entity_tables) \
+                and not re.search(r"\btop\s+\d+\b|\bby number of\b|"
+                                  r"\bby count\b", text):
+            spec = {"kind": "analytic", "base": resolved["table"],
+                    "dims": [], "measures": [], "filters": filters,
+                    "distinct_list": resolved, "order": [],
+                    "limit": None, "chart": ""}
+            return finish(spec, base=resolved["table"],
+                          filters=filters)
+
+    # ---- top entity by measure (top 5 customers by revenue) -------------
+    top_entity_match = re.search(r"\btop\s+(\d+)\b", text)
+    if top_entity_match and entity_tables and not measures and not dims:
+        for mention in mentions:
+            if mention["start"] in consumed:
+                continue
+            resolved = _resolve(mention, vocab, "measure",
+                                prefer=entity_tables)
+            entity_res = _resolve(mention, vocab, "entity")
+            if resolved and mention["strength"] >= 54 and not (
+                    entity_res and entity_res["score"] >= 54):
+                measures = [{"agg": "sum", "table": resolved["table"],
+                             "column": resolved["column"],
+                             "alias": "total"}]
+                break
+    if top_entity_match and entity_tables and measures and not dims:
+        entity_table = vocab.table(entity_tables[0])
+        label = next((c.name for c in entity_table.columns
+                      if _col_kind(c, cfg) == "label"), "")
+        measure = measures[0]
+        if label and measure.get("column"):
+            dim = {"table": entity_tables[0], "column": label,
+                   "alias": label}
+            limit, sort = order_limit(default_limit=5)
+            return spec_finish(
+                [dim], measures, base=measure["table"],
+                limit=limit or 5,
+                order=[{"key": measure["alias"],
+                        "dir": sort or "desc"}])
+
+    # ---- top dimension / which dimension has most ------------------------
+    top_dim = None
+    top_match = re.search(r"\btop\s+(\d+)?\s*", text)
+    which_most = bool(re.search(
+        r"\b(which|what)\b[^.]*\b(most|highest|more)\b", text)) or bool(
+        re.search(r"\bcount\s+more\s+which\b", text))
+    if (top_match or which_most) and not dims:
+        for mention in mentions:
+            if mention["start"] in consumed:
+                continue
+            resolved = _resolve(mention, vocab, "dimension",
+                                prefer=entity_tables)
+            entity_res = _resolve(mention, vocab, "entity")
+            if resolved and resolved["score"] >= 68 and not (
+                    entity_res
+                    and entity_res["score"] > resolved["score"]):
+                top_dim = (mention, resolved)
+                break
+    if top_dim:
+        mention, resolved = top_dim
+        if resolved["ambiguous"] and mention["phrase"] == "location":
+            return clarify("Which location do you mean — pickup "
+                           "location or dropoff location?")
+        dim = {"table": resolved["table"], "column": resolved["column"],
+               "alias": resolved["column"]}
+        base = entity_tables[0] if entity_tables else resolved["table"]
+        if _join_path(vocab.catalog, base, resolved["table"]) is None:
+            base = resolved["table"]
+        spec_measures = list(measures)
+        if not spec_measures:
+            spec_measures = [{"agg": "count", "table": base,
+                              "column": "", "alias": "count"}]
+        elif base == resolved["table"]:
+            for measure in spec_measures:
+                if measure["agg"] == "count":
+                    measure["table"] = base
+        limit, sort = order_limit(default_limit=1)
+        return spec_finish(
+            [dim], spec_measures, base=base, limit=limit or 1,
+            order=[{"key": spec_measures[0]["alias"],
+                    "dir": sort or "desc"}])
+
+    # ---- longest / top rows by a measure --------------------------------
+    long_shape = bool(re.search(r"\b(longest|shortest|long|short)\b",
+                                text))
+    if (long_shape or top_match) and not measures and not dims:
+        for mention in mentions:
+            if mention["start"] in consumed:
+                continue
+            resolved = _resolve(mention, vocab, "measure",
+                                prefer=prefer_tables)
+            if resolved and mention["strength"] >= 34:
+                measures = [{"agg": "max", "table": resolved["table"],
+                             "column": resolved["column"],
+                             "alias": _alias("max",
+                                             resolved["column"])}]
+                break
+    if (long_shape or top_match) and measures and not dims:
+        measure = measures[0]
+        base = entity_tables[0] if entity_tables else measure["table"]
+        limit, sort = order_limit(default_limit=5)
+        if re.search(r"\b(shortest|short|lowest|smallest)\b", text):
+            sort = "asc"
+        table = vocab.table(base)
+        label = next((c.name for c in table.columns
+                      if _col_kind(c, cfg) == "label"), "")
+        columns = ([{"table": base, "column": label}] if label
+                   and base != measure["table"] or label and top_match
+                   and not long_shape else []) + [
+            {"table": measure["table"], "column": measure["column"]}]
+        if label and base == measure["table"] and not long_shape:
+            columns = [{"table": base, "column": label},
+                       {"table": measure["table"],
+                        "column": measure["column"]}]
+        spec = {"kind": "analytic", "base": base, "dims": [],
+                "measures": measures, "filters": filters,
+                "date_filter": date_filter, "list_rows": True,
+                "columns": columns,
+                "order_measure": measure, "order": [],
+                "limit": limit or 5, "chart": chart,
+                "sort": sort or "desc"}
+        return finish(spec, base=base, measures=measures,
+                      filters=filters, limit=limit or 5, chart=chart)
+
+    # ---- composed grouped / multi-measure / time / filter shapes --------
+    filter_shape = bool(filter_kinds - {"profiled"}) or bool(
+        date_filter and (entity_tables or measures or dims))
+    if entity_tables and (filters or date_filter) and not dims \
+            and not measures and not count_entity and not re.search(
+            r"\b(total|sum|average|avg|mean|count|how many|top|"
+            r"list|show|only)\b", text) and not re.match(
+            r"20\d\d\b", text) and not (
+            filter_kinds & {"measure_cmp"}
+            or ("dim_number" in filter_kinds and re.search(
+                r"\b(trips?|customers?|orders?|records?|rows?|count|"
+                r"how many)\b", text))):
+        return None     # row listing shape, owned by listing paths
+    composed = bool(
+        len(measures) >= 2 or len([d for d in dims]) >= 2 or having
+        or ratio_measure or (dims and (measures or count_entity
+                                       or entity_tables))
+        or (time_dim and (entity_tables or measures))
+        or (filter_shape and (entity_tables or measures or dims))
+        or (entity_tables and filters and re.search(
+            r"\b(list|show)\b", text))
+        or (chart and dims))
+    if composed:
+        base = base_table()
+        if base and dims and dims[0].get("table") and _join_path(
+                vocab.catalog, base, dims[0]["table"]) is None:
+            base = dims[0]["table"]
+            for measure in measures:
+                if measure["agg"] == "count":
+                    measure["table"] = base
+        if not base:
+            return clarify("Which table should I use? Tables: "
+                           + ", ".join(vocab.tables) + ".")
+        spec_measures = list(measures)
+        wants_list = bool(re.search(r"\b(list|show)\b", text)) \
+            and not dims and not measures and not count_entity
+        if wants_list and (filter_shape or filters):
+            limit, sort = order_limit()
+            table = vocab.table(base)
+            columns = [{"table": base, "column": c.name}
+                       for c in table.columns[:8]]
+            spec = {"kind": "analytic", "base": base, "dims": [],
+                    "measures": [], "filters": filters,
+                    "date_filter": date_filter, "list_rows": True,
+                    "columns": columns, "order": [],
+                    "limit": limit, "chart": chart, "sort": sort}
+            return finish(spec, base=base, filters=filters,
+                          limit=limit, chart=chart)
+        if not spec_measures:
+            if revenue_word:
+                found = _default_measure_for(vocab, base)
+                if found:
+                    spec_measures = [{
+                        "agg": "sum", "table": found["table"],
+                        "column": found["column"],
+                        "alias": _alias("sum", found["column"])}]
+            if not spec_measures:
+                spec_measures = [{"agg": "count", "table": base,
+                                  "column": "", "alias": "count"}]
+        elif dims and not any(m["agg"] == "count"
+                              for m in spec_measures) and (
+                explicit_count_cue
+                or (time_dim and entity_tables and all(
+                    m["agg"] in ("avg", "min", "max")
+                    for m in spec_measures))):
+            spec_measures.insert(0, {"agg": "count", "table": base,
+                                     "column": "", "alias": "count"})
+        limit, sort = order_limit()
+        order = []
+        sorted_by = re.search(r"\bsorted by\s+(.+)$", text)
+        if sorted_by:
+            # multi-key: "sorted city then count desc", "sorted by
+            # segment ascending, total descending"
+            parts = re.split(r"\bthen\b|,|\band then\b",
+                             sorted_by.group(1).strip())
+            keys = [(d["alias"], d["column"].replace("_", " "))
+                    for d in dims if d.get("column")] + [
+                    (m["alias"], (m.get("column") or m["alias"]).replace(
+                        "_", " ")) for m in spec_measures] + [
+                    (m["alias"], m["alias"]) for m in spec_measures]
+            for part in parts:
+                part = part.strip()
+                if not part:
+                    continue
+                direction = "desc" if re.search(
+                    r"\b(desc|descending)\b", part) else "asc"
+                for alias, phrase in keys:
+                    if phrase and (phrase in part or alias in part.split()):
+                        if not any(o["key"] == alias for o in order):
+                            order.append({"key": alias, "dir": direction})
+                        break
+        if not order and dims:
+            if dims[0].get("expr") in ("day", "week", "month",
+                                       "quarter", "year", "hour",
+                                       "dow"):
+                order = [{"key": dims[0]["alias"], "dir": "asc"}]
+                if len(dims) > 1 and sort:
+                    order.append({"key": spec_measures[0]["alias"],
+                                  "dir": sort})
+            elif sort or limit:
+                order = [{"key": spec_measures[0]["alias"],
+                          "dir": sort or "desc"}]
+            elif dims[0].get("column") and _col_kind(
+                    vocab.column(dims[0]["table"],
+                                 dims[0]["column"]), cfg) == "label":
+                order = [{"key": dims[0]["alias"], "dir": "asc"}]
+            else:
+                order = [{"key": spec_measures[0]["alias"],
+                          "dir": "desc"}]
+        extra = {"having": having} if having else None
+        return spec_finish(dims, spec_measures, base=base,
+                           limit=limit, order=order, extra=extra)
+
+    # ---- clarify guards: recognised marker, ungrounded slot -------------
+    if ambiguous_only:
+        return clarify(f"Only {ambiguous_only} — which column is "
+                       f"that a value of?")
+    if unknown_dim and (measures or entity_tables or re.search(
+            r"\b(revenue|sales|total|average|sum|count|amount)\b",
+            text)):
+        return clarify(f"I don't have a '{unknown_dim}' column. "
+                       f"Tables: {', '.join(vocab.tables)}.")
+    if re.search(r"\b(average|avg|mean|sum|total)\b", text) \
+            and not measures and not dims and not count_entity \
+            and not entity_tables and "distinct" not in tokens:
+        for mention in mentions:
+            resolved = _resolve(mention, vocab, "dimension",
+                                prefer=entity_tables)
+            entity_res = _resolve(mention, vocab, "entity")
+            if resolved and resolved["score"] >= 68 and not (
+                    entity_res
+                    and entity_res["score"] >= resolved["score"]):
+                return clarify(
+                    f"Average/total of which measure? "
+                    f"{mention['phrase']} is a grouping column, "
+                    f"not a measure — try 'average <measure> by "
+                    f"{mention['phrase']}'.")
+    if pct_word:
+        return clarify("Percentage of what, grouped by what? "
+                       "E.g. '<measure> as percentage of <measure> "
+                       "by <dimension>'.")
+    if re.search(
+            r"\b(median|bucket|moving average|growth|weekday|"
+            r"weekend|peak hour|having)\b", text):
+        if entity_tables or measures or dims:
+            return clarify("I could not ground every part of that "
+                           "question in the schema — name the table, "
+                           "measure and grouping explicitly.")
+    return None
+
+
+def _followup_transform(question: str) -> str | None:
+    """Planner-resolved follow-up '{prev} — follow-up: {override}'
+    -> a self-contained question with the override applied to the
+    slots it names (filter/sort/limit/chart/granularity/agg/add
+    measure/remove filter).  Generic slot editing, no schema names."""
+    match = re.split(r"\s*[—–-]\s*follow-up:\s*", question or "",
+                     flags=re.IGNORECASE)
+    if len(match) != 2:
+        return None
+    base, override = match[0].strip(), match[1].strip().strip(" ?.")
+    low = override.lower()
+    if re.search(r"\b(pie|bar|line|donut|doughnut)\b", low) \
+            or "chart" in low or "graph" in low:
+        chart_type = next((t for t in ("pie", "bar", "line")
+                           if t in low), "")
+        return f"{base} give as {chart_type} chart".replace(
+            "  ", " ")
+    if re.fullmatch(r"sort(ing)? (ascending|descending|asc|desc)",
+                    low) or low in ("ascending", "descending"):
+        direction = "ascending" if "asc" in low else "descending"
+        return f"{base} sorted {direction}"
+    top = re.search(r"\b(top|bottom|limit)\s+(\d+|[a-z]+)\b", low)
+    if top and len(low.split()) <= 4:
+        return f"{base} top {top.group(2)}"
+    gran = re.search(r"\b(daily|weekly|monthly|yearly|hourly|"
+                     r"quarterly)\b", low)
+    if gran and "instead" in low:
+        replaced = re.sub(r"\b(daily|weekly|monthly|yearly|hourly|"
+                          r"quarterly)\b", gran.group(1), base,
+                          flags=re.IGNORECASE)
+        return replaced if replaced != base else \
+            f"{base} {gran.group(1)}"
+    if "instead" in low and re.search(r"\b(total|sum)\b", low):
+        return re.sub(r"\b(average|avg|mean)\b", "total", base,
+                      flags=re.IGNORECASE)
+    if "instead" in low and re.search(r"\b(average|avg|mean)\b", low):
+        return re.sub(r"\b(total|sum)\b", "average", base,
+                      flags=re.IGNORECASE)
+    remove = re.search(r"\bremove\s+(?:the\s+)?(\w+)\s+filter\b", low)
+    if remove:
+        dim = remove.group(1)
+        cleaned = re.sub(r"\bonly\s+\w+\s+" + re.escape(dim) + r"\b",
+                         "", base, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\b" + re.escape(dim) +
+                         r"\s*(=|is)\s*\w+", "", cleaned,
+                         flags=re.IGNORECASE)
+        if cleaned == base:
+            # value-only filter in the base ('only retail') was the
+            # filter being removed
+            cleaned = re.sub(r"\bonly\s+\w+\s*$", "", base,
+                             flags=re.IGNORECASE)
+        return re.sub(r"\s+", " ", cleaned).strip()
+    if re.match(r"add\s+", low):
+        return f"{base} and {override[4:].strip()}"
+    # constraint override (only X / exclude X / only January ...):
+    # append so slot extraction sees base + constraint together
+    return f"{base} {override}"
+
+
 def understand(question: str, catalog, glossary=None, metrics=None,
                config=None, tenant_id: str = "") -> Understanding:
+    transformed = _followup_transform(question or "")
+    if transformed and transformed != question:
+        result = understand(transformed, catalog, glossary, metrics,
+                            config=config, tenant_id=tenant_id)
+        result.question = question
+        result.signals.append("followup:override-applied")
+        return result
     cfg = _cfg(config, tenant_id)
     agg_words, granularity_words = cfg.agg(), cfg.granularity()
     histogram_words = cfg.vocab("histogram_words") or histogram_words
@@ -2216,7 +4777,7 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     stop_words = set(cfg.vocab("stop_words")) or STOP
     normalised, _lang = entity_link.normalise_question(
         question or "", tenant_id)
-    vocab = _Vocab(catalog, glossary, metrics)
+    vocab = _Vocab(catalog, glossary, metrics, cfg=cfg)
     _voice = normalised.lower()
     _voice = re.sub(r"\bsome of\b", "sum of", _voice)
     _voice = re.sub(r"\bbuy\b(?=\s+\w+\s+(excluding|top|by)\b)",
@@ -2225,6 +4786,29 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     text, typo_notes = _correct_typos(_voice, vocab, cfg)
     text = re.sub(r"[,;:()?!]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
+    text = _slot_normalise(text, vocab)
+    # big/composed/filter-shaped questions: slot parser first; a
+    # recognised shape with ungrounded slots clarifies there instead
+    # of falling through to a single aggregate that drops a slot
+    analytic = _analytic_parse(text, question, vocab, cfg)
+    if analytic is not None:
+        analytic.signals = list(typo_notes) + analytic.signals
+        return analytic
+    if re.search(r"\baverage\b", text) and " per " in f" {text} " \
+            and " by " in f" {text} ":
+        # nested average per entity grouped by a dimension: the
+        # specialised composer owns it; do not claim a flat AVG slot
+        per_index = text.split().index("per")
+        mentions = _mentions(text, vocab)
+        following = next((m for m in mentions
+                          if m["start"] == per_index + 1), None)
+        if following is not None and _resolve(
+                following, vocab, "entity"):
+            u = Understanding(question=question, operation="complex",
+                              scope="in_scope", confidence=0.9,
+                              config=cfg, signals=list(typo_notes))
+            u.signals.append("operation:complex:nested-average")
+            return u
     u = Understanding(question=question, signals=list(typo_notes),
                       config=cfg)
     padded = f" {text} "
@@ -2247,7 +4831,16 @@ def understand(question: str, catalog, glossary=None, metrics=None,
                    _understand_fanout_and_list, _understand_scope_confidence):
         _result = _stage(ctx)
         if _result is not _CONTINUE:
+            if _result.operation == "count" \
+                    and _result.measure_column \
+                    and not _result.dimension_column:
+                _result.measure_table = _result.measure_column = ""
             return _result
+    if ctx.u.operation == "count" and ctx.u.measure_column \
+            and not ctx.u.dimension_column:
+        # measure named only as a comparison filter is not the
+        # counted measure (how many patients with bill amount > X)
+        ctx.u.measure_table = ctx.u.measure_column = ""
     return ctx.u
 
 
@@ -2260,7 +4853,7 @@ def _default_measure(vocab: _Vocab, prefer_table: str = ""):
         for hint in hints:
             for col in table.columns:
                 if (col.name == hint or hint in col.name) \
-                        and _is_numeric(col) and not col.name.endswith("_id"):
+                        and _is_measure_col(col, vocab.cfg):
                     return table.name, col.name
     # 2) global revenue measure, hint order first; item/detail tables
     #    only when explicitly preferred (revenue = orders.total_amount,
@@ -2270,13 +4863,13 @@ def _default_measure(vocab: _Vocab, prefer_table: str = ""):
             if "item" in table.name and "item" not in prefer_table:
                 continue
             for col in table.columns:
-                if col.name == hint and _is_numeric(col):
+                if col.name == hint and _is_measure_col(col, vocab.cfg):
                     return table.name, col.name
     for table in vocab.tables.values():
         if "item" in table.name and "item" not in prefer_table:
             continue
         for col in table.columns:
-            if _is_numeric(col) and not col.name.endswith("_id"):
+            if _is_measure_col(col, vocab.cfg):
                 return table.name, col.name
     return None
 
@@ -2734,6 +5327,8 @@ def _compose_sql_aggregate_head(ctx: _ComposeSqlCtx):
             return None
     else:
         agg = f"{func}({q(u.measure_table, u.measure_column)})"
+        if u.operation == "sum":
+            agg = f"COALESCE({agg}, 0)"
         alias = {"sum": "total", "avg": "average", "min": "minimum",
                  "max": "maximum"}[u.operation]
     group_expr, group_label = "", ""
@@ -2819,6 +5414,461 @@ def _compose_sql_aggregate_final(ctx: _ComposeSqlCtx):
     return sql, None, f"{alias} from {base_name}."
 
 
+
+
+# ------------------------------------------------------- analytic SQL
+def _dialect_date_expr(expr, kind, dialect):
+    """Date-part expression per dialect (sqlite/mysql/ansi-ish)."""
+    if dialect == "mysql":
+        return {"day": f"DATE_FORMAT({expr}, '%Y-%m-%d')",
+                "week": f"DATE_FORMAT(DATE_SUB({expr}, INTERVAL "
+                        f"WEEKDAY({expr}) DAY), '%Y-%m-%d')",
+                "month": f"DATE_FORMAT({expr}, '%Y-%m')",
+                "month_of_year": f"DATE_FORMAT({expr}, '%m')",
+                "quarter": f"CONCAT(YEAR({expr}), '-Q', "
+                           f"QUARTER({expr}))",
+                "year": f"CAST(YEAR({expr}) AS CHAR)",
+                "hour": f"HOUR({expr})",
+                "dow": f"DAYOFWEEK({expr}) - 1",
+                "day_type": f"CASE WHEN DAYOFWEEK({expr}) IN (1, 7) "
+                            f"THEN 'weekend' ELSE 'weekday' END",
+                "year_part": f"YEAR({expr})",
+                "month_part": f"MONTH({expr})"}[kind]
+    if dialect in ("sqlite", "duckdb", "ansi", ""):
+        text = f"CAST({expr} AS TEXT)"
+        return {"day": f"substr({text}, 1, 10)",
+                "week": f"date({expr}, 'weekday 0', '-6 days')",
+                "month": f"substr({text}, 1, 7)",
+                "month_of_year": f"substr({text}, 6, 2)",
+                "quarter": f"substr({text}, 1, 4) || '-Q' || "
+                           f"CAST((CAST(substr({text}, 6, 2) AS "
+                           f"INTEGER) - 1) / 3 + 1 AS TEXT)",
+                "year": f"substr({text}, 1, 4)",
+                "hour": f"CAST(substr({text}, 12, 2) AS INTEGER)",
+                "dow": f"CAST(strftime('%w', {expr}) AS INTEGER)",
+                "day_type": f"CASE WHEN CAST(strftime('%w', {expr}) "
+                            f"AS INTEGER) IN (0, 6) THEN 'weekend' "
+                            f"ELSE 'weekday' END",
+                "year_part": f"CAST(substr({text}, 1, 4) AS INTEGER)",
+                "month_part": f"CAST(substr({text}, 6, 2) AS INTEGER)"
+                }[kind]
+    return {"day": f"CAST({expr} AS DATE)",
+            "week": f"CAST({expr} AS DATE)",
+            "month": f"CAST({expr} AS DATE)",
+            "month_of_year": f"EXTRACT(MONTH FROM {expr})",
+            "quarter": f"EXTRACT(QUARTER FROM {expr})",
+            "year": f"EXTRACT(YEAR FROM {expr})",
+            "hour": f"EXTRACT(HOUR FROM {expr})",
+            "dow": f"EXTRACT(DOW FROM {expr})",
+            "day_type": f"CASE WHEN EXTRACT(DOW FROM {expr}) IN (0, 6) "
+                        f"THEN 'weekend' ELSE 'weekday' END",
+            "year_part": f"EXTRACT(YEAR FROM {expr})",
+            "month_part": f"EXTRACT(MONTH FROM {expr})"}[kind]
+
+
+def _compose_analytic(u, vocab, dialect):
+    spec = u.detail or {}
+    if spec.get("empty_tables"):
+        parts = []
+        for name in vocab.tables:
+            parts.append(
+                f"SELECT '{name}' AS table_name, COUNT(*) AS row_count "
+                f"FROM {name} HAVING COUNT(*) = 0")
+        return (" UNION ALL ".join(parts), None,
+                "Tables with no rows (empty = none are empty).")
+    base = spec.get("base") or u.entity_table
+    if base not in vocab.tables:
+        return None
+    dims = spec.get("dims") or []
+    measures = spec.get("measures") or []
+    filters = list(spec.get("filters") or [])
+    needed = {base}
+    for dim in dims:
+        if dim.get("table"):
+            needed.add(dim["table"])
+    for measure in measures:
+        if measure.get("table"):
+            needed.add(measure["table"])
+        for key in ("num", "den", "cond"):
+            if isinstance(measure.get(key), dict) \
+                    and measure[key].get("table"):
+                needed.add(measure[key]["table"])
+    for entry in filters:
+        needed.add(entry["table"])
+    if (spec.get("date_filter") or {}).get("table"):
+        needed.add(spec["date_filter"]["table"])
+    for column in spec.get("columns") or []:
+        needed.add(column["table"])
+    if spec.get("order_measure"):
+        needed.add(spec["order_measure"]["table"])
+    dim_table = next((d["table"] for d in dims if d.get("table")), "")
+    from_sql, aliases = _from_clause(vocab.catalog, base, needed,
+                                     dim=dim_table)
+    if from_sql is None:
+        return None
+
+    def q(table, column):
+        alias = aliases.get(table, table)
+        return column if alias == table else f"{alias}.{column}"
+
+    def lit(value):
+        return (f"'{str(value).replace(chr(39), chr(39) * 2)}'"
+                if isinstance(value, str) else str(value))
+
+    def render_filter(entry):
+        expr = q(entry["table"], entry["column"])
+        value = entry.get("value")
+        op = str(entry.get("op") or "=").lower()
+        if isinstance(value, (list, tuple)):
+            vals = ", ".join(lit(v) for v in value)
+            return f"{expr} {'NOT IN' if 'not' in op else 'IN'} ({vals})"
+        if entry.get("ci") and isinstance(value, str):
+            return f"LOWER({expr}) = LOWER({lit(value)})"
+        return f"{expr} {entry.get('op') or '='} {lit(value)}"
+
+    date_col = _date_column(vocab, base, spec.get("date_hint", ""))
+    clauses = []
+    dq_groups = spec.get("dq_groups") or []
+    if dq_groups:
+        rendered_groups = []
+        for group in dq_groups:
+            conditions = []
+            for part in group:
+                if part["kind"] == "dq":
+                    cond = part["item"]
+                    conditions.append(
+                        f"{q(cond['left']['table'], cond['left']['column'])} "
+                        f"{cond['op']} "
+                        f"{q(cond['right']['table'], cond['right']['column'])}")
+                else:
+                    conditions.append(render_filter(part["item"]))
+            rendered_groups.append(
+                "(" + " AND ".join(conditions) + ")"
+                if len(conditions) > 1 else conditions[0])
+        clauses.append("(" + " OR ".join(rendered_groups) + ")")
+    elif spec.get("or_filters") and filters:
+        clauses.append("(" + " OR ".join(
+            render_filter(f) for f in filters) + ")")
+    else:
+        clauses.extend(render_filter(f) for f in filters)
+    date_filter = spec.get("date_filter") or {}
+    if date_filter and (date_col or date_filter.get("column")):
+        expr = q(date_filter.get("table") or base,
+                 date_filter.get("column") or date_col)
+        if date_filter["kind"] == "year":
+            clauses.append(
+                f"{_dialect_date_expr(expr, 'year_part', dialect)} "
+                f"= {int(date_filter['year'])}")
+        elif date_filter["kind"] == "month":
+            clauses.append(
+                f"{_dialect_date_expr(expr, 'month_part', dialect)} "
+                f"= {int(date_filter['month'])}")
+        elif date_filter["kind"] == "year_month":
+            clauses.append(
+                f"{_dialect_date_expr(expr, 'year_part', dialect)} "
+                f"= {int(date_filter['year'])} AND "
+                f"{_dialect_date_expr(expr, 'month_part', dialect)} "
+                f"= {int(date_filter['month'])}")
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+
+    # distinct values list
+    if spec.get("distinct_list"):
+        target = spec["distinct_list"]
+        column = target["column"]
+        sql = (f"SELECT DISTINCT {column} AS {column} "
+               f"FROM {target['table']}{where} "
+               f"ORDER BY {column}")
+        return sql, None, f"Distinct {column} values in {target['table']}."
+
+    # join exists / not exists
+    if spec.get("exists"):
+        exists = spec["exists"]
+        path = _join_path(vocab.catalog, exists["from"], exists["to"])
+        if path is None:
+            return None
+        # subquery joins along the path, correlated to base alias m
+        sub_aliases = {exists["from"]: "m"}
+        sub_from = ""
+        conditions = []
+        for frm, fcol, to, tcol in path:
+            alias = f"x{len(sub_aliases)}"
+            sub_aliases[to] = alias
+            if not sub_from:
+                sub_from = f"{to} {alias}"
+                conditions.append(
+                    f"{alias}.{tcol} = m.{fcol}")
+            else:
+                sub_from += (f" JOIN {to} {alias} ON "
+                             f"{sub_aliases[frm]}.{fcol} = "
+                             f"{alias}.{tcol}")
+        for entry in exists.get("filters") or []:
+            alias = sub_aliases.get(entry["table"], entry["table"])
+            value = entry.get("value")
+            if isinstance(value, (list, tuple)):
+                vals = ", ".join(lit(v) for v in value)
+                conditions.append(f"{alias}.{entry['column']} IN ({vals})")
+            elif entry.get("ci"):
+                conditions.append(
+                    f"LOWER({alias}.{entry['column']}) = "
+                    f"LOWER({lit(value)})")
+            else:
+                conditions.append(
+                    f"{alias}.{entry['column']} "
+                    f"{entry.get('op') or '='} {lit(value)}")
+        keyword = "NOT EXISTS" if exists.get("negate") else "EXISTS"
+        exists_clause = (f"{keyword} (SELECT 1 FROM {sub_from} WHERE "
+                         + " AND ".join(conditions) + ")")
+        all_clauses = clauses + [exists_clause]
+        where_sql = " WHERE " + " AND ".join(all_clauses)
+        if spec.get("list_rows"):
+            table = vocab.table(base)
+            label = next((c.name for c in table.columns
+                          if _col_kind(c, vocab.cfg) == "label"),
+                         table.columns[0].name)
+            sql = (f"SELECT m.{label} AS {label} FROM {base} m"
+                   f"{where_sql} ORDER BY m.{label}")
+            return sql, None, f"{base} with related {exists['to']}."
+        sql = f"SELECT COUNT(*) AS count FROM {base} m{where_sql}"
+        return sql, None, (f"Count of {base} "
+                           f"{'without' if exists.get('negate') else 'with'} "
+                           f"related {exists['to']} rows.")
+
+    # row listing
+    if spec.get("list_rows"):
+        columns = spec.get("columns") or [
+            {"table": base, "column": c.name}
+            for c in vocab.table(base).columns[:8]]
+        select = ", ".join(
+            f"{q(c['table'], c['column'])} AS {c['column']}"
+            for c in columns)
+        order = ""
+        if spec.get("order_measure"):
+            measure = spec["order_measure"]
+            order = (f" ORDER BY {q(measure['table'], measure['column'])} "
+                     f"{'ASC' if spec.get('sort') == 'asc' else 'DESC'}")
+        limit = f" LIMIT {int(spec['limit'])}" if spec.get("limit") \
+            else ""
+        sql = f"SELECT {select} FROM {from_sql}{where}{order}{limit}"
+        return sql, None, f"Rows from {base}."
+
+    def dim_expr(dim):
+        if dim.get("expr") == "custom_bucket":
+            expr = q(dim["table"], dim["column"])
+            lo, mid_lo, mid_hi, hi = dim["ranges"]
+            return (f"CASE WHEN {expr} < {lo} THEN 'under {lo}' "
+                    f"WHEN {expr} <= {mid_hi} "
+                    f"THEN '{mid_lo} to {mid_hi}' "
+                    f"ELSE 'above {hi}' END")
+        if dim.get("expr") == "bucket":
+            expr = q(dim["table"], dim["column"])
+            width = dim["width"]
+            width_sql = str(int(width)) if float(width).is_integer() \
+                else str(width)
+            return f"FLOOR({expr} / {width_sql}) * {width_sql}"
+        if dim.get("expr"):
+            return _dialect_date_expr(q(base, date_col), dim["expr"],
+                                      dialect)
+        return q(dim["table"], dim["column"])
+
+    def measure_expr(measure):
+        agg = measure["agg"]
+        if measure.get("share"):
+            inner = measure_expr({"agg": measure["of_agg"],
+                                  "table": measure["table"],
+                                  "column": measure["column"]})
+            return f"ROUND(100.0 * {inner} / SUM({inner}) OVER (), 2)"
+        if agg == "count":
+            return "COUNT(*)"
+        if agg == "distinct_count":
+            return (f"COUNT(DISTINCT "
+                    f"{q(measure['table'], measure['column'])})")
+        if agg in ("sum", "avg", "min", "max"):
+            func = agg.upper()
+            expr = f"{func}({q(measure['table'], measure['column'])})"
+            return f"COALESCE({expr}, 0)" if agg == "sum" else expr
+        if agg == "ratio_pct":
+            num, den = measure["num"], measure["den"]
+            return (f"100.0 * SUM({q(num['table'], num['column'])}) / "
+                    f"NULLIF(SUM({q(den['table'], den['column'])}), 0)")
+        if agg == "ratio":
+            num, den = measure["num"], measure["den"]
+            num_expr = f"SUM({q(num['table'], num['column'])})"
+            den_expr = f"NULLIF(SUM({q(den['table'], den['column'])}), 0)"
+            if dialect == "mysql":
+                return f"{num_expr} / {den_expr}"
+            return f"CAST({num_expr} AS REAL) / {den_expr}"
+        if agg == "pct_condition":
+            cond = measure["cond"]
+            return (f"100.0 * SUM(CASE WHEN {render_filter(cond)} "
+                    f"THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0)")
+        if agg in ("avg_when", "avg_when_not"):
+            cond = measure["cond"]
+            condition = render_filter(cond)
+            if agg == "avg_when_not":
+                condition = f"NOT ({condition})"
+            return (f"AVG(CASE WHEN {condition} THEN "
+                    f"{q(measure['table'], measure['column'])} END)")
+        raise ValueError(f"unknown analytic agg {agg}")
+
+    # median (window row_number: sqlite + MySQL 8, no LIMIT subquery)
+    if measures and measures[0]["agg"] == "median":
+        measure = measures[0]
+        column = q(measure["table"], measure["column"])
+        partition = ""
+        dim_select = ""
+        if dims:
+            partition = f"PARTITION BY {dim_expr(dims[0])} "
+            dim_select = f"{dim_expr(dims[0])} AS {dims[0]['alias']}, "
+        inner_where = where + (" AND " if where else " WHERE ") + \
+            f"{column} IS NOT NULL"
+        sql = (f"SELECT {dim_select}median FROM ("
+               f"SELECT {dim_select}{column} AS median, "
+               f"ROW_NUMBER() OVER ({partition}ORDER BY {column}) AS rn, "
+               f"COUNT(*) OVER ({partition.strip()}) AS cnt "
+               f"FROM {from_sql}{inner_where}) ranked "
+               f"WHERE rn = FLOOR(cnt / 2) + 1")
+        return sql, None, f"Median {measure['column']} in {base}."
+
+    # growth: conditional aggregates per year + growth percent
+    if measures and measures[0]["agg"] == "growth":
+        measure = measures[0]
+        year1, year2 = measure["years"]
+        date_expr = q(base, date_col)
+        year_part = _dialect_date_expr(date_expr, "year_part", dialect)
+        if measure.get("column"):
+            func = measure["measure_agg"].upper()
+            value = q(measure["table"], measure["column"])
+            agg1 = (f"COALESCE({func}(CASE WHEN {year_part} = {year1} "
+                    f"THEN {value} END), 0)")
+            agg2 = (f"COALESCE({func}(CASE WHEN {year_part} = {year2} "
+                    f"THEN {value} END), 0)")
+        else:
+            agg1 = (f"SUM(CASE WHEN {year_part} = {year1} "
+                    f"THEN 1 ELSE 0 END)")
+            agg2 = (f"SUM(CASE WHEN {year_part} = {year2} "
+                    f"THEN 1 ELSE 0 END)")
+        dim_select = [f"{dim_expr(d)} AS {d['alias']}" for d in dims]
+        select = dim_select + [
+            f"{agg1} AS count_{year1}", f"{agg2} AS count_{year2}",
+            f"100.0 * ({agg2} - {agg1}) / NULLIF({agg1}, 0) "
+            f"AS growth_pct"]
+        group = (" GROUP BY " + ", ".join(dim_expr(d) for d in dims)) \
+            if dims else ""
+        growth_where = where + (" AND " if where else " WHERE ") + \
+            f"{year_part} IN ({year1}, {year2})"
+        order = ""
+        if spec.get("order"):
+            order = " ORDER BY " + ", ".join(
+                f"{o['key']} {o['dir'].upper()}"
+                for o in spec["order"])
+        limit = f" LIMIT {int(spec['limit'])}" if spec.get("limit") \
+            else ""
+        sql = (f"SELECT {', '.join(select)} FROM {from_sql}"
+               f"{growth_where}{group}{order}{limit}")
+        return sql, None, f"Growth {year1} to {year2} in {base}."
+
+    if spec.get("spending_tier"):
+        lo, mid_lo, mid_hi, hi = spec["spending_tier"]
+        measure = measures[0]
+        fact = measure["table"]
+        path = _join_path(vocab.catalog, fact, base)
+        if not path:
+            return None
+        fk = path[0][1]
+        sql = (
+            f"SELECT CASE WHEN total < {lo} THEN 'under {lo}' "
+            f"WHEN total <= {mid_hi} THEN '{mid_lo} to {mid_hi}' "
+            f"ELSE 'above {hi}' END AS tier, COUNT(*) AS count "
+            f"FROM (SELECT {fk}, SUM({measure['column']}) AS total "
+            f"FROM {fact} GROUP BY {fk}) per_entity "
+            f"GROUP BY tier ORDER BY MIN(total)")
+        return sql, None, f"Spending tiers in {base}."
+
+    # moving average / running total over a grouped period
+    if any(m.get("window_kind") in ("moving", "running")
+           for m in measures):
+        daily = measures[0]
+        window_measure = measures[1]
+        period = dim_expr(dims[0])
+        inner = (f"SELECT {period} AS period, "
+                 f"{measure_expr(daily)} AS {daily['alias']} "
+                 f"FROM {from_sql}{where} GROUP BY {period}")
+        if window_measure.get("window_kind") == "running":
+            window_expr = (f"SUM({daily['alias']}) OVER "
+                           f"(ORDER BY period)")
+        else:
+            window = int(window_measure.get("window") or 7)
+            window_expr = (f"AVG({daily['alias']}) OVER (ORDER BY period "
+                           f"ROWS BETWEEN {window - 1} PRECEDING AND "
+                           f"CURRENT ROW)")
+        sql = (f"SELECT period, {daily['alias']}, {window_expr} AS "
+               f"{window_measure['alias']} FROM ({inner}) daily "
+               f"ORDER BY period")
+        chart = (spec.get("chart") or "line", "period",
+                 window_measure["alias"])
+        return sql, chart, f"{window_measure['alias']} by period in {base}."
+
+    dim_select = [f"{dim_expr(d)} AS {d['alias']}" for d in dims]
+    measure_select = [f"{measure_expr(m)} AS {m['alias']}"
+                      for m in measures]
+    group = (" GROUP BY " + ", ".join(dim_expr(d) for d in dims)) \
+        if dims else ""
+    having_clauses = []
+    for entry in spec.get("having") or []:
+        if entry.get("above_avg"):
+            column = q(entry["table"], entry["column"])
+            sub_where = where
+            having_clauses.append(
+                f"AVG({column}) {entry['op']} (SELECT AVG({column}) "
+                f"FROM {from_sql}{sub_where})")
+        elif entry["agg"] == "count":
+            having_clauses.append(
+                f"COUNT(*) {entry['op']} {entry['value']:g}")
+        else:
+            func = entry["agg"].upper()
+            having_clauses.append(
+                f"{func}({q(entry['table'], entry['column'])}) "
+                f"{entry['op']} {entry['value']:g}")
+    having = (" HAVING " + " AND ".join(having_clauses)) \
+        if having_clauses else ""
+    order = ""
+    if spec.get("order"):
+        order = " ORDER BY " + ", ".join(
+            f"{o['key']} {o['dir'].upper()}" for o in spec["order"])
+    limit = f" LIMIT {int(spec['limit'])}" if spec.get("limit") else ""
+
+    if spec.get("window_top"):
+        window = spec["window_top"]
+        order_measure = next((m for m in measures
+                              if m["alias"] == window["order"]), None)
+        order_expr = measure_expr(order_measure) if order_measure \
+            else window["order"]
+        partition_dim = next((d for d in dims
+                              if d["alias"] == window["partition"]),
+                             None)
+        partition_expr = dim_expr(partition_dim) if partition_dim \
+            else window["partition"]
+        inner = (f"SELECT {', '.join(dim_select + measure_select)}, "
+                 f"ROW_NUMBER() OVER (PARTITION BY {partition_expr} "
+                 f"ORDER BY {order_expr} DESC) AS rn "
+                 f"FROM {from_sql}{where}{group}{having}")
+        quote = "`" if dialect == "mysql" else '"'
+        outer_select = ", ".join(
+            [f"{quote}{d['alias']}{quote}" for d in dims]
+            + [f"{quote}{m['alias']}{quote}" for m in measures])
+        outer_order = order.replace(
+            "count", f"{quote}count{quote}") if order else ""
+        sql = (f"SELECT {outer_select} FROM ({inner}) ranked "
+               f"WHERE rn <= {int(window['n'])}{outer_order}")
+        return sql, None, f"Top {window['n']} per {window['partition']}."
+    sql = (f"SELECT {', '.join(dim_select + measure_select)} "
+           f"FROM {from_sql}{where}{group}{having}{order}{limit}")
+    chart = None
+    if spec.get("chart") and dims and measures:
+        chart = (spec["chart"], dims[0]["alias"], measures[0]["alias"])
+    return sql, chart, f"Analytic answer from {base}."
+
+
 def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
     """Compose SQL from a validated understanding. Returns (sql, chart,
     explanation) or None when the shape is not composable here (complex /
@@ -2827,7 +5877,9 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
                                           "clarify_ambiguous") \
             or u.scope != "in_scope":
         return None
-    vocab = _Vocab(catalog)
+    vocab = _Vocab(catalog, cfg=getattr(u, "config", None))
+    if u.operation == "analytic":
+        return _compose_analytic(u, vocab, dialect)
     if u.operation == "distinct_values":
         return _compose_distinct(u, vocab, dialect)
     if u.operation in ("summary", "duplicate", "null_check", "recency",
@@ -2835,8 +5887,20 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
                        "today_count"):
         return _compose_trap(u, vocab, dialect)
     if u.dimension_column.endswith("_id"):
+        # FK dimension with a label table (customer_id -> customers):
+        # the specialised composer groups by the label.  A bare id
+        # dimension with no label table (vendor_id, pu_location_id)
+        # groups by the id itself right here.
         dim_col = vocab.column(u.dimension_table, u.dimension_column)
-        if not (dim_col is not None and dim_col.is_primary_key
+        label_table = next(
+            (t for t in vocab.tables.values()
+             if t.name != u.dimension_table
+             and t.column(u.dimension_column) is not None
+             and t.column(u.dimension_column).is_primary_key
+             and any("name" in c.name or "title" in c.name
+                     for c in t.columns)), None)
+        if label_table is not None and not (
+                dim_col is not None and dim_col.is_primary_key
                 and u.dimension_table not in
                 (u.entity_table, u.measure_table)):
             return None  # FK-label grouping: specialised composer

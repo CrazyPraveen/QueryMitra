@@ -84,8 +84,9 @@ def route_category(question: str, tenant_id: str = "",
                 "in_scope": False}
     for entry in rules.get("out_of_scope", []) or []:
         if entry.get("label") in ("admin ops", "backup/HA",
-                                  "external actions",
-                                  "general topics") and re.search(
+                                  "external actions", "general topics",
+                                  "translation", "stock price",
+                                  "security") and re.search(
                 entry.get("pattern_regex", r"^$"), text, re.I):
             return {"category": entry["label"].replace(" ", "_")
                     .replace("/", "_").lower(),
@@ -102,7 +103,7 @@ def route_category(question: str, tenant_id: str = "",
             "in_scope": False}
 
 
-def _classify_precheck(text, caps, rules, tenant_id):
+def _classify_precheck(text, caps, rules, tenant_id, catalog=None):
     """Greeting / hard-out / metadata / routed-guidance verdicts, or
     None to continue with understanding + relevance."""
     if re.search(rules.get("greeting_regex", r"^$"), text, re.I):
@@ -110,18 +111,36 @@ def _classify_precheck(text, caps, rules, tenant_id):
                 "answer": f"Hello! I answer questions about your connected data "
                           f"({caps}). Try: \"how many rows\", \"total by status\", "
                           f"or \"chart by month\"."}
-    # Universal guard hard-outs: admin / backup-HA / external actions
-    # are out however data-like the wording (mutation handled below).
+    # "Add <measure>" is a read-only analytics request (add a column to
+    # the result), never a mutation — unless it names a schema object.
+    if re.match(r"(add|include|also show|show also|also add)\b",
+                text, re.I) and not re.search(
+            r"\b(column|table|row|user|record|index|constraint|"
+            r"database)\b", text, re.I):
+        from ocientai.services import planner as _planner
+        if _planner._resolve_add_measure(text, {}, catalog):
+            return {"scope": "in_scope", "score": 1.0,
+                    "reason": "add measure (read-only)", "answer": ""}
+    # Universal guard hard-outs: admin / backup-HA / external actions,
+    # translation, market prices and credential requests are out
+    # however data-like the wording (mutation handled below).
     for entry in rules.get("out_of_scope", []) or []:
         if entry.get("label") in ("admin ops", "backup/HA",
-                                  "external actions") and re.search(
+                                  "external actions", "translation",
+                                  "stock price", "security") and re.search(
                 entry.get("pattern_regex", r"^$"), text, re.I):
+            if entry["label"] == "security":
+                answer = ("I can't share passwords, credentials or "
+                          "keys — and I never read them from your "
+                          "database. Ask me a read-only question about "
+                          f"your data instead ({caps}).")
+            else:
+                answer = ("That's outside what I can do — I only "
+                          "answer read-only questions about your "
+                          f"connected database ({caps}). I didn't "
+                          "run or change anything.")
             return {"scope": "out_of_scope", "score": 0.0,
-                    "reason": entry["label"],
-                    "answer": "That's outside what I can do — I only "
-                              "answer read-only questions about your "
-                              f"connected database ({caps}). I didn't "
-                              "run or change anything."}
+                    "reason": entry["label"], "answer": answer}
     if re.search(rules.get("metadata_regex", r"^$"), text, re.I):
         return {"scope": "in_scope", "score": 1.0, "reason": "metadata question",
                 "answer": ""}
@@ -140,7 +159,8 @@ def _classify_precheck(text, caps, rules, tenant_id):
     return None
 
 
-def _understanding_result(text, catalog, glossary, metrics, tenant_id):
+def _understanding_result(text, catalog, glossary, metrics, tenant_id,
+                          rules=None):
     # General understanding first: a parsed operation grounded in the
     # catalog (entity/measure/dimension/value/time) is in-scope however
     # it is worded; no catalog link at all is not.
@@ -161,6 +181,19 @@ def _understanding_result(text, catalog, glossary, metrics, tenant_id):
                 "answer": (parsed.ambiguities[0] if parsed.ambiguities
                            else "Could you be more specific?"),
                 "understanding": parsed.to_dict()}
+    if any(str(sig).startswith("typo:") for sig in parsed.signals):
+        # a typo-guessed catalog link ("prime" -> "price") must not
+        # pull an explicitly out-of-scope topic into the database
+        for entry in (rules or {}).get("out_of_scope", []) or []:
+            if re.search(entry.get("pattern_regex", r"^$"), text, re.I):
+                return {"scope": "out_of_scope", "score": 0.0,
+                        "reason": entry.get("label", "out of scope"),
+                        "answer": "That's outside what I can answer — "
+                                  "I only query your connected "
+                                  "database, so I didn't run any "
+                                  "query. Ask me about your data "
+                                  "instead.",
+                        "understanding": parsed.to_dict()}
     if parsed.scope == "in_scope" and parsed.operation not in ("",):
         return {"scope": "in_scope",
                 "score": round(max(parsed.confidence, tune("scope", "in_scope_min_score", 0.5)), 3),
@@ -216,11 +249,11 @@ def _classify_inner(question: str, catalog, glossary=None, metrics=None,
     text = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", question or "")).strip()
     caps = _capabilities(catalog, metrics)
     rules = _rules(tenant_id)
-    precheck = _classify_precheck(text, caps, rules, tenant_id)
+    precheck = _classify_precheck(text, caps, rules, tenant_id, catalog)
     if precheck is not None:
         return precheck
     understood = _understanding_result(text, catalog, glossary, metrics,
-                                       tenant_id)
+                                       tenant_id, rules)
     if understood is not None:
         return understood
     return _relevance_result(text, catalog, glossary, metrics, threshold,

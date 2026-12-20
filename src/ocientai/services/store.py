@@ -7,6 +7,7 @@ every write. All SQL is parameterised; sqlite3 caches prepared
 statements internally, so repeated queries skip re-parsing.
 """
 import copy
+import functools
 import json
 import sqlite3
 import threading
@@ -51,6 +52,22 @@ CREATE INDEX IF NOT EXISTS idx_audit_created ON audit(created_at);
 """
 
 
+def _locked(fn):
+    """Serialise store writes and cache fills on the store RLock.
+
+    Without this, concurrent handler threads race the in-memory caches:
+    a reader can fetch the old/empty value, a writer saves + invalidates,
+    then the reader caches its stale value (unprofiled catalog, or
+    examples=[]) indefinitely. Multi-statement writes (catalog + version
+    + cache clear) also interleave, and the shared :memory: connection
+    commits other threads' partial work. RLock: nested calls are fine."""
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return fn(self, *args, **kwargs)
+    return wrapper
+
+
 class Store:
     def __init__(self, path: str, tenant_id: str = "default"):
         # Tenant isolation: non-default tenants get their own store file,
@@ -64,6 +81,7 @@ class Store:
         self._lock = threading.RLock()
         self._cache: dict = {}
         self._local = threading.local()
+        self._conns: dict[int, sqlite3.Connection] = {}
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._main_conn = self._connect()
@@ -110,6 +128,16 @@ class Store:
         if conn is None:
             conn = self._connect()
             self._local.conn = conn
+            with self._lock:
+                alive = {t.ident for t in threading.enumerate()}
+                for ident, stale in list(self._conns.items()):
+                    if ident not in alive:
+                        try:
+                            stale.close()
+                        except Exception:
+                            pass
+                        del self._conns[ident]
+                self._conns[threading.get_ident()] = conn
         return conn
 
     @conn.setter
@@ -121,11 +149,13 @@ class Store:
             self._cache.pop(key, None)
 
     # --- catalog ---
+    @_locked
     def catalog_version(self) -> int:
         row = self.conn.execute(
             "SELECT value FROM meta WHERE key='catalog_version'").fetchone()
         return int(row[0]) if row else 0
 
+    @_locked
     def save_catalog(self, catalog: Catalog) -> None:
         self.conn.execute("INSERT OR REPLACE INTO catalog (id, payload) VALUES (1, ?)",
                           (json.dumps(asdict(catalog), default=str),))
@@ -139,23 +169,34 @@ class Store:
         self._cache["catalog"] = copy.deepcopy(catalog)
 
     def load_catalog(self) -> Catalog | None:
-        cached = self._cache.get("catalog")
+        with self._lock:
+            cached = self._cache.get("catalog")
         if cached is not None:
-            return copy.deepcopy(cached)  # callers mutate; cache stays clean
-        row = self.conn.execute("SELECT payload FROM catalog WHERE id=1").fetchone()
-        if not row:
-            return None
-        raw = json.loads(row[0])
-        tables = []
-        for t in raw["tables"]:
-            cols = [Column(**c) for c in t.pop("columns")]
-            tables.append(Table(columns=cols, **t))
-        catalog = Catalog(database=raw["database"], adapter=raw["adapter"],
-                          tables=tables, joins=[Join(**j) for j in raw["joins"]])
-        self._cache["catalog"] = copy.deepcopy(catalog)
-        return catalog
+            # Safe outside the lock: save_catalog replaces the cache entry
+            # with a fresh object, it never mutates the cached one, and
+            # callers only ever receive deep copies.
+            return copy.deepcopy(cached)
+        with self._lock:
+            cached = self._cache.get("catalog")  # filled while we copied
+            if cached is not None:
+                return copy.deepcopy(cached)
+            row = self.conn.execute(
+                "SELECT payload FROM catalog WHERE id=1").fetchone()
+            if not row:
+                return None
+            raw = json.loads(row[0])
+            tables = []
+            for t in raw["tables"]:
+                cols = [Column(**c) for c in t.pop("columns")]
+                tables.append(Table(columns=cols, **t))
+            catalog = Catalog(database=raw["database"],
+                              adapter=raw["adapter"], tables=tables,
+                              joins=[Join(**j) for j in raw["joins"]])
+            self._cache["catalog"] = copy.deepcopy(catalog)
+            return catalog
 
     # --- glossary (human edits win over auto regeneration) ---
+    @_locked
     def save_glossary(self, terms: list[GlossaryTerm]) -> None:
         for term in terms:
             existing = self.conn.execute("SELECT payload FROM glossary WHERE term=?",
@@ -168,6 +209,7 @@ class Store:
         self.conn.commit()
         self._invalidate("glossary")
 
+    @_locked
     def load_glossary(self) -> list[GlossaryTerm]:
         if "glossary" not in self._cache:
             rows = self.conn.execute(
@@ -176,6 +218,7 @@ class Store:
                                        for r in rows]
         return copy.deepcopy(self._cache["glossary"])
 
+    @_locked
     def upsert_term(self, term: GlossaryTerm) -> GlossaryTerm:
         existing = self.conn.execute("SELECT version FROM glossary WHERE term=?",
                                      (term.term.lower(),)).fetchone()
@@ -198,6 +241,7 @@ class Store:
         return [{"term": t, "version": v, "payload": json.loads(p), "created_at": c}
                 for t, v, p, c in rows]
 
+    @_locked
     def propose_synonym(self, word: str, canonical: str) -> dict:
         from ocientai.services.improvements import synonym_proposal
         proposal = synonym_proposal(word, canonical, self.load_glossary())
@@ -214,6 +258,7 @@ class Store:
                     "SELECT id, word, canonical, status, conflicts, created_at "
                     "FROM synonym_proposals WHERE status=? ORDER BY id", (status,))]
 
+    @_locked
     def decide_synonym_proposal(self, proposal_id: int, approve: bool) -> dict:
         row = self.conn.execute(
             "SELECT word, canonical FROM synonym_proposals WHERE id=?",
@@ -226,6 +271,7 @@ class Store:
         learned = self.learn_synonym(row[0], row[1]) if approve else None
         return {"id": proposal_id, "status": status, "learned": learned}
 
+    @_locked
     def add_document(self, title: str, text: str) -> dict:
         cur = self.conn.execute("INSERT INTO documents (title, text) VALUES (?,?)",
                                 (str(title)[:300], str(text)[:200000]))
@@ -235,6 +281,7 @@ class Store:
         return [{"id": i, "title": t, "text": x} for i, t, x in
                 self.conn.execute("SELECT id, title, text FROM documents ORDER BY id")]
 
+    @_locked
     def schedule_answer(self, name, question, cron, channel="webhook", destination="") -> dict:
         from ocientai.services.automation import cron_matches
         from datetime import datetime
@@ -261,6 +308,7 @@ class Store:
                     (limit,))]
 
     # --- examples / history / feedback / runs ---
+    @_locked
     def add_example(self, question: str, sql: str, source: str = "approved",
                     table: str = "") -> None:
         if not self.conn.execute(
@@ -272,6 +320,7 @@ class Store:
             self.conn.commit()
             self._invalidate("examples")
 
+    @_locked
     def examples(self) -> list[dict]:
         if "examples" not in self._cache:
             self._cache["examples"] = [
@@ -282,11 +331,21 @@ class Store:
                     "WHERE approved=1")]
         return copy.deepcopy(self._cache["examples"])
 
+    def examples_count(self) -> int:
+        return int(self.conn.execute(
+            "SELECT COUNT(*) FROM examples WHERE approved=1").fetchone()[0])
+
+    def glossary_count(self) -> int:
+        return int(self.conn.execute(
+            "SELECT COUNT(*) FROM glossary").fetchone()[0])
+
+    @_locked
     def examples_by_table(self) -> dict:
         return {tbl: n for tbl, n in self.conn.execute(
             "SELECT table_name, COUNT(*) FROM examples WHERE approved=1 "
             "AND table_name != '' GROUP BY table_name")}
 
+    @_locked
     def delete_seed_examples(self, table: str) -> int:
         cur = self.conn.execute(
             "DELETE FROM examples WHERE source='seed_table' AND table_name=?", (table,))
@@ -294,6 +353,7 @@ class Store:
         self._invalidate("examples")
         return cur.rowcount
 
+    @_locked
     def delete_glossary_for_table(self, table: str) -> int:
         """Drop auto glossary terms mapped to a table/its columns (human terms win)."""
         removed = 0
@@ -309,6 +369,7 @@ class Store:
         self._invalidate("glossary")
         return removed
 
+    @_locked
     def add_history(self, question: str, intent: str, sql: str | None, answer: str,
                     scope: str = "", outcome: str = "", latency_ms: int | None = None,
                     session_id: str = "", catalog_version: int = 0) -> int:
@@ -371,6 +432,7 @@ class Store:
                 "ORDER BY id DESC LIMIT 20")],
         }
 
+    @_locked
     def add_feedback(self, question: str, sql: str, rating: int) -> None:
         self.conn.execute("INSERT INTO feedback (question, sql, rating) VALUES (?,?,?)",
                           (question, sql, rating))
@@ -381,12 +443,14 @@ class Store:
             self.add_example(question, sql, source="feedback")
         self.conn.commit()
 
+    @_locked
     def log_run(self, kind: str, status: str, detail: str = "") -> None:
         self.conn.execute("INSERT INTO runs (kind, status, detail) VALUES (?,?,?)",
                           (kind, status, detail))
         self.conn.commit()
 
     # --- audit log / preference data ---
+    @_locked
     def add_audit(self, actor: str, action: str, status: int, detail: str = "") -> None:
         self.conn.execute("INSERT INTO audit (actor, action, status, detail) VALUES (?,?,?,?)",
                           (actor, action, status, detail[:500]))
@@ -405,6 +469,7 @@ class Store:
 
 
     # --- layer 3: semantic metrics (human definitions win) ---
+    @_locked
     def save_metrics(self, metrics: list[dict]) -> None:
         for m in metrics:
             existing = self.conn.execute(
@@ -417,6 +482,7 @@ class Store:
         self.conn.commit()
         self._invalidate("metrics")
 
+    @_locked
     def load_metrics(self) -> list[dict]:
         if "metrics" not in self._cache:
             self._cache["metrics"] = [json.loads(r[0]) for r in self.conn.execute(
@@ -429,6 +495,7 @@ class Store:
         return metric
 
     # --- layer 7: conversation memory + preferences ---
+    @_locked
     def add_turn(self, session_id: str, question: str, sql, answer: str) -> None:
         if not session_id:
             return
@@ -443,15 +510,18 @@ class Store:
             "SELECT question, sql, answer, created_at FROM conversations "
             "WHERE session_id=? ORDER BY id DESC LIMIT ?", (session_id, limit))]
 
+    @_locked
     def set_preference(self, key: str, value: str) -> None:
         self.conn.execute("INSERT OR REPLACE INTO preferences VALUES (?,?)", (key, value))
         self.conn.commit()
 
+    @_locked
     def get_preference(self, key: str, default=None):
         row = self.conn.execute("SELECT value FROM preferences WHERE key=?", (key,)).fetchone()
         return row[0] if row else default
 
     # --- layer 8: active learning queue ---
+    @_locked
     def queue_active_learning(self, question: str, sql, confidence: float, reason: str) -> int:
         cur = self.conn.execute(
             "INSERT INTO active_learning (question, sql, confidence, reason) VALUES (?,?,?,?)",
@@ -465,6 +535,7 @@ class Store:
             "SELECT id, question, sql, confidence, reason, status, label_sql "
             "FROM active_learning WHERE status=? ORDER BY id", (status,))]
 
+    @_locked
     def label_active_learning(self, item_id: int, label_sql: str) -> dict:
         row = self.conn.execute("SELECT question FROM active_learning WHERE id=?",
                                 (item_id,)).fetchone()
@@ -479,6 +550,7 @@ class Store:
                 "status": "labelled"}
 
     # --- layer 10: semantic cache ---
+    @_locked
     def cache_get(self, key: str, ttl_seconds: int):
         import time as _time
         row = self.conn.execute(
@@ -487,6 +559,7 @@ class Store:
             return None
         return json.loads(row[0])
 
+    @_locked
     def cache_put(self, key: str, question: str, payload: dict) -> None:
         import time as _time
         self.conn.execute(
@@ -495,6 +568,7 @@ class Store:
         self.conn.commit()
 
     # --- layer 14: eval runs / regression history ---
+    @_locked
     def record_eval(self, model: str, report: dict) -> None:
         self.conn.execute(
             "INSERT INTO eval_runs (model, accuracy, passed, total, detail) VALUES (?,?,?,?,?)",
@@ -510,6 +584,7 @@ class Store:
 
 
     # --- history mining approval queue ---
+    @_locked
     def queue_history_candidate(self, question, sql, structure_key, tables,
                                 frequency, score) -> int | None:
         cur = self.conn.execute(
@@ -528,6 +603,7 @@ class Store:
             row["tables"] = json.loads(row["tables"] or "[]")
         return rows
 
+    @_locked
     def decide_history_candidate(self, candidate_id: int, approve: bool) -> dict:
         row = self.conn.execute(
             "SELECT question, sql, tables, status FROM history_candidates WHERE id=?",
@@ -547,6 +623,7 @@ class Store:
 
 
     # --- proactive anomaly alerts (FUTURE.md) ---
+    @_locked
     def add_alert(self, alert: dict) -> int:
         cur = self.conn.execute(
             "INSERT INTO alerts (metric, current, baseline, change_pct, severity, message)"
@@ -565,6 +642,7 @@ class Store:
 
 
     # --- saved questions (AUDIT.md product) ---
+    @_locked
     def save_question(self, name: str, question: str, sql: str = "") -> dict:
         cur = self.conn.execute(
             "INSERT INTO saved_questions (name, question, sql) VALUES (?,?,?)",
@@ -581,6 +659,7 @@ class Store:
 
     # --- backup / restore / prewarm (v1.4 automations) ---
     # --- golden questions + accuracy (per tenant: own store file) ---
+    @_locked
     def add_golden(self, question: str, gold_sql: str | None = None,
                    expect: str = "rows") -> dict:
         self.conn.execute(
@@ -594,6 +673,7 @@ class Store:
         return [dict(zip(cols, r)) for r in self.conn.execute(
             "SELECT id, question, gold_sql, expect FROM golden_questions ORDER BY id")]
 
+    @_locked
     def record_accuracy(self, report: dict) -> None:
         self.conn.execute(
             "INSERT INTO accuracy_runs (tenant_id, accuracy,"
@@ -614,6 +694,7 @@ class Store:
             " clarify_rate, passed, total, created_at FROM accuracy_runs"
             " ORDER BY id DESC LIMIT ?", (limit,))]
 
+    @_locked
     def learn_synonym(self, word: str, canonical: str) -> dict:
         """Learn a customer's own wording: add `word` as a synonym of the
         glossary term / table / column named `canonical` (tenant-local)."""
@@ -659,6 +740,7 @@ class Store:
         return {"restored_from": source,
                 "catalog_version": self.catalog_version()}
 
+    @_locked
     def prewarm(self) -> dict:
         """Load hot data into the in-memory caches at startup."""
         catalog = self.load_catalog()

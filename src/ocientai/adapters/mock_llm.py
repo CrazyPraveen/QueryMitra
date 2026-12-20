@@ -31,7 +31,124 @@ _DATE_HINTS = tuple(tune_list("mock", "date_hints",
 def _singular(word: str) -> str:
     if word.endswith("ies") and len(word) > 4:
         return word[:-3] + "y"
-    return word[:-1] if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3 else word
+    if word.endswith(("sses", "xes", "zes", "ches", "shes")):
+        return word[:-2]
+    if word.endswith("uses") and len(word) > 4:
+        return word[:-2]
+    if word.endswith("ses") and len(word) > 4:
+        return word[:-1]
+    return word[:-1] if word.endswith("s") and not word.endswith(
+        ("ss", "us", "is")) and len(word) > 3 else word
+
+
+def _plural(word: str) -> str:
+    if word.endswith("y") and len(word) > 2 and word[-2] not in "aeiou":
+        return word[:-1] + "ies"
+    if word.endswith(("s", "x", "z", "ch", "sh")):
+        return word + "es"
+    return word + "s"
+
+
+# Column-name morphology (same generic suffix language as the
+# understanding layer; config/tuning.toml [mock] may extend these):
+# vendor_id / payment_type = dimension, fare_amount = measure,
+# signup_date = date, customer_name = label.  The base is the noun
+# customers say: vendors, fare, signups, trips.
+_ID_SUFFIX = set(tune_list("mock", "id_suffixes",
+    ["id", "code", "key", "identifier", "no", "number"]))
+_DIM_SUFFIX = set(tune_list("mock", "dimension_suffixes",
+    ["type", "status", "category", "segment", "channel", "device",
+     "state", "kind", "mode", "level", "class", "group", "flag",
+     "tier", "grade", "priority", "region", "country", "city",
+     "town", "location", "source", "method"]))
+_MEASURE_SUFFIX = set(tune_list("mock", "measure_suffixes",
+    ["amount", "price", "cost", "fee", "charge", "surcharge", "tax",
+     "total", "value", "revenue", "sales", "quantity", "qty",
+     "units", "count", "distance", "duration", "score", "rate",
+     "weight", "length", "age", "salary", "income", "profit",
+     "discount", "balance", "fare", "km", "mile", "miles",
+     "minute", "second", "hour", "hours", "day", "days", "week",
+     "weeks", "month", "months", "year", "years", "level",
+     "strength", "capacity"]))
+_DATE_SUFFIX = {"date", "time", "datetime", "timestamp", "ts", "at"}
+_LABEL_SUFFIX = {"name", "title", "email", "phone", "address",
+                 "description", "label", "url"}
+_NUMBER_WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+                 "five": 5, "six": 6, "seven": 7, "eight": 8,
+                 "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+                 "thirteen": 13, "fourteen": 14, "fifteen": 15,
+                 "sixteen": 16, "seventeen": 17, "eighteen": 18,
+                 "nineteen": 19, "twenty": 20, "thirty": 30,
+                 "forty": 40, "fifty": 50, "sixty": 60,
+                 "seventy": 70, "eighty": 80, "ninety": 90}
+_MONTHS = {name: i + 1 for i, name in enumerate(
+    ("january", "february", "march", "april", "may", "june", "july",
+     "august", "september", "october", "november", "december"))}
+
+
+def _col_parts(col: str) -> list[str]:
+    return [_singular(p) for p in col.lower().split("_") if p]
+
+
+def _col_kind(table, col: str) -> str:
+    parts = _col_parts(col)
+    if not parts:
+        return "dimension"
+    last = parts[-1]
+    if col in table.pk or last in _ID_SUFFIX:
+        return "id"
+    if last in _DATE_SUFFIX or table.is_date(col):
+        return "date"
+    if last in _LABEL_SUFFIX or "email" in parts:
+        return "label"
+    if last in ("year", "month", "hour", "week", "day"):
+        # numeric *_hours / *_years are measures, bare periods group
+        return "measure" if table.is_numeric(col) and len(parts) > 1 \
+            else "dimension"
+    if last in _DIM_SUFFIX and not (
+            table.is_numeric(col) and last in _MEASURE_SUFFIX):
+        # numeric *_level is a measure; text *_level groups rows
+        return "dimension"
+    if table.is_numeric(col) or last in _MEASURE_SUFFIX:
+        return "measure"
+    return "dimension"
+
+
+def _col_base(table, col: str) -> list[str]:
+    parts = _col_parts(col)
+    if len(parts) <= 1:
+        return parts
+    if _col_kind(table, col) == "date":
+        return parts[:-1]
+    if parts[-1] in (_ID_SUFFIX | _DATE_SUFFIX | _LABEL_SUFFIX
+                     | _MEASURE_SUFFIX):
+        return parts[:-1]
+    if parts[-1] in _DIM_SUFFIX and len(parts) > 2:
+        return parts[:-1]
+    return parts
+
+
+def _is_measure(table, col: str) -> bool:
+    """SUM/AVG-eligible: never an id/type/dimension/label column."""
+    return _col_kind(table, col) == "measure" and (
+        table.is_numeric(col) or _col_parts(col)[-1] in _MEASURE_SUFFIX)
+
+
+def _is_dimension(table, col: str) -> bool:
+    return _col_kind(table, col) in ("dimension", "id", "label")
+
+
+def _exact_numeric_measure(table, col: str, q: str) -> bool:
+    """Numeric column named by its exact full phrase in ``q`` is a
+    measure regardless of suffix (*_level, *_hours, *_strength)."""
+    parts = _col_parts(col)
+    if not parts or col in table.pk or parts[-1] in _ID_SUFFIX \
+            or parts[-1] in (_DIM_SUFFIX - {"level"}):
+        return False
+    if not table.is_numeric(col):
+        return False
+    phrase = " ".join(parts)
+    return f" {phrase} " in q or f" {phrase}s " in q
 
 
 _NUMERIC_TYPES = tuple(tune_list("mock", "numeric_types",
@@ -66,7 +183,8 @@ class _Table:
         return any(t in self.types.get(col, "") for t in _NUMERIC_TYPES)
 
     def is_date(self, col: str) -> bool:
-        return any(h in col for h in _DATE_HINTS) or any(
+        # token-based, never substring: uptime_hours is a measure
+        return bool(set(_col_parts(col)) & _DATE_SUFFIX) or any(
             t in self.types.get(col, "") for t in ("date", "time", "timestamp"))
 
     def col(self, *hints: str) -> str | None:
@@ -77,10 +195,34 @@ class _Table:
         return None
 
     def measure_col(self) -> str | None:
-        return self.col(*_MEASURE_HINTS)
+        # revenue measure preference: grand/total amount first, then
+        # amount-like measures; never id/type/dimension columns
+        eligible = [c for c in self.columns if _is_measure(self, c)]
+        for hint in ("total_amount", "grand_total", "amount_total",
+                     "total", "amount", "revenue", "line_amount",
+                     "line_charge", "charge_amount", "price", "value",
+                     "cost", "charge", "fee", "fare"):
+            for col in eligible:
+                if col == hint or hint in col:
+                    return col
+        return eligible[0] if eligible else None
 
     def date_col(self) -> str | None:
-        return self.col(*_DATE_HINTS)
+        dates = [c for c in self.columns
+                 if _col_kind(self, c) == "date"]
+        if not dates:
+            return self.col(*_DATE_HINTS)
+        def score(col):
+            parts = _col_parts(col)
+            value = 0
+            if "datetime" in parts or "timestamp" in parts:
+                value += 3
+            elif "ts" in parts or "time" in parts:
+                value += 2
+            if set(parts) & {"dropoff", "end", "finish", "complete"}:
+                value -= 5
+            return value
+        return max(dates, key=score)
 
     def label_col(self) -> str | None:
         return self.col("name", "title") or (self.columns[0] if self.columns else None)
@@ -118,6 +260,10 @@ class MockLlmProvider:
         joins = re.findall(r"JOIN (\w+)\.(\w+) = (\w+)\.(\w+)", user_prompt)
         grounded = [(t, c, v) for t, c, v in re.findall(
             r"(\w+)\.(\w+) = '([^']+)'", user_prompt.split("QUESTION:")[0])]
+        q = self._normalise_q(q, tables)
+        dialect_match = re.search(r"DIALECT:\s*(\w+)", user_prompt)
+        dialect = dialect_match.group(1).lower() if dialect_match \
+            else "sqlite"
 
         intent = Intent.ANSWER
         if re.search(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", q):
@@ -128,15 +274,47 @@ class MockLlmProvider:
         elif any(w in q for w in ("list", "show", "top ")):
             intent = Intent.TABLE
 
-        result = (self._distinct_values(q, tables, intent)
-                  or self._histogram(q, tables, grounded, intent)
-                  or self._complex(q, tables, joins, grounded, intent)
-                  or self._compare(q, tables, intent)
-                  or self._top_n(q, tables, joins, intent)
-                  or self._grouped(q, tables, joins, grounded, intent)
-                  or self._aggregate(q, tables, grounded, intent)
-                  or self._count(q, tables, grounded, intent)
-                  or self._listing(q, tables, grounded, intent))
+        # Composed shapes come from the understanding slot parser
+        # (same engine, same order as the chat path: compose first,
+        # mock heuristics for what it does not compose); a
+        # recognised shape with ungrounded slots clarifies there
+        # instead of degrading to a single aggregate here.
+        complex_shape = bool(re.search(
+            r"\b(cohort|retention|churn|pairs?|repeat|rank|"
+            r"month-over-month|distinct active|share the same|"
+            r"in their|spent above|spending above|priced above|"
+            r"with their)\b", q)
+            or re.search(r"\btop\b[^.]*\bin each\b", q)
+            or re.search(r"\b\w+ rate\b[^.]*\bby\b", q)
+            or re.search(r"\brevenue as a percentage of\b", q)
+            or re.search(r"\b(bucket|tier)\s*:", q)
+            or re.search(r"\bwith\b[^.]*\b(above|below|over|under)"
+                         r"\s+\d", q)
+            or (re.search(r"\baverage\b[^.]*\bper\s+(\w+)\b[^.]*"
+                          r"\bby\b", q) and re.search(
+                r"\baverage\b[^.]*\bper\s+(\w+)\b[^.]*\bby\b",
+                q).group(1) in {
+                    _singular(part) for table in tables
+                    for part in table.name.split("_")}))
+        result = None if complex_shape else self._understanding_result(
+            question, tables, joins, grounded, intent, dialect,
+            only_analytic=False)
+        if result is None:
+            result = (self._distinct_values(q, tables, intent)
+                      or self._histogram(q, tables, grounded, intent)
+                      or self._complex(q, tables, joins, grounded,
+                                       intent)
+                      or self._compare(q, tables, intent)
+                      or self._top_n(q, tables, joins, intent)
+                      or self._grouped(q, tables, joins, grounded,
+                                       intent)
+                      or self._aggregate(q, tables, grounded, intent)
+                      or self._count(q, tables, grounded, intent)
+                      or self._listing(q, tables, grounded, intent))
+        if result is None and not complex_shape:
+            result = self._understanding_result(
+                question, tables, joins, grounded, intent, dialect,
+                only_analytic=False)
         if result is None:
             example = tables[0].name
             return self._clarify(
@@ -144,8 +322,133 @@ class MockLlmProvider:
                 f"question to the schema. Try e.g. 'how many {example}', "
                 f"'top 5 {example}', or connect a real model for "
                 "free-form questions.")
+        if result.intent is Intent.CHART and result.chart is None:
+            from dataclasses import replace as _replace
+            result = _replace(result, intent=Intent.ANSWER)
         result.validate()
         return result
+
+    @staticmethod
+    def _normalise_q(q: str, tables) -> str:
+        """Spelled numbers, plural catalog nouns and wise/separate
+        grouping cues -> canonical slot wording, schema-derived."""
+        schema_tokens = set()
+        phrases = set()
+        for table in tables:
+            schema_tokens.update(_singular(p)
+                                 for p in table.name.split("_"))
+            phrases.add(table.name.replace("_", " "))
+            for col in table.columns:
+                schema_tokens.update(_col_parts(col))
+                schema_tokens.update(_col_base(table, col))
+                phrases.add(" ".join(_col_parts(col)))
+                phrases.add(" ".join(_col_base(table, col)))
+        tokens = q.split()
+        out, i = [], 0
+        while i < len(tokens):
+            token = tokens[i]
+            if token in _NUMBER_WORDS:
+                value = _NUMBER_WORDS[token]
+                if value >= 20 and i + 1 < len(tokens) and \
+                        _NUMBER_WORDS.get(tokens[i + 1], 99) < 10:
+                    value += _NUMBER_WORDS[tokens[i + 1]]
+                    i += 1
+                out.append(str(value))
+            elif _singular(token) != token \
+                    and _singular(token) in schema_tokens \
+                    and token not in ("sales", "status", "business"):
+                out.append(_singular(token))
+            elif token.endswith("wise") and len(token) > 4 \
+                    and token[:-4] in schema_tokens:
+                out.extend(["by", token[:-4]])
+            elif token in ("wise", "separate", "separately") and out:
+                placed = False
+                for width in (3, 2, 1):
+                    if len(out) >= width and \
+                            " ".join(out[-width:]) in phrases:
+                        out[-width:-width] = ["by"]
+                        placed = True
+                        break
+                if not placed and token == "wise":
+                    out.append(token)
+            else:
+                out.append(token)
+            i += 1
+        return " " + " ".join(out) + " "
+
+    def _understanding_result(self, question, tables, joins, grounded,
+                              intent, dialect, only_analytic):
+        """Compose via the understanding slot parser over a catalog
+        rebuilt from the schema prompt (tables/columns/PK/profiled
+        values/JOIN lines/grounded values)."""
+        try:
+            from ocientai.domain.catalog import (Catalog, Column,
+                                                 Join, Table)
+            from ocientai.services import understanding as svc
+            catalog_tables = []
+            for table in tables:
+                columns = []
+                for col in table.columns:
+                    values = list(table.values.get(col, []))
+                    columns.append(Column(
+                        name=col,
+                        data_type=table.types.get(col, "TEXT"),
+                        is_primary_key=col in table.pk,
+                        distinct_values=values))
+                catalog_tables.append(Table(name=table.name,
+                                            columns=columns))
+            for tname, cname, value in grounded:
+                for table in catalog_tables:
+                    if table.name == tname:
+                        column = table.column(cname)
+                        if column is not None and value not in \
+                                column.distinct_values:
+                            column.distinct_values.append(value)
+            catalog = Catalog(
+                tables=catalog_tables,
+                joins=[Join(lt, lc, rt, rc)
+                       for lt, lc, rt, rc in joins])
+            parsed = svc.understand(question, catalog, [], [])
+            if parsed.operation == "clarify_ambiguous":
+                return self._clarify(
+                    (parsed.ambiguities or
+                     ["Could you be more specific?"])[0])
+            if only_analytic and parsed.operation != "analytic":
+                return None
+            if parsed.scope != "in_scope":
+                return None
+            composed = svc.compose_sql(parsed, catalog, dialect)
+            if not composed:
+                return None
+            sql, chart, explanation = composed
+            result_intent = {
+                "chart": Intent.CHART, "table": Intent.TABLE,
+                "sql_only": Intent.SQL_ONLY}.get(parsed.intent,
+                                                 Intent.ANSWER)
+            if intent is Intent.SQL_ONLY:
+                result_intent = Intent.SQL_ONLY
+            chart_spec = ChartSpec(chart[0], chart[1], chart[2],
+                                   explanation) if chart else None
+            if intent is Intent.CHART and chart_spec is None:
+                dims = (parsed.detail or {}).get("dims") or []
+                measures = (parsed.detail or {}).get("measures") or []
+                if dims and measures:
+                    chart_type = next(
+                        (t for t in ("pie", "bar", "line")
+                         if re.search(rf"\b{t}\b",
+                                      question.lower())), "bar")
+                    chart_spec = ChartSpec(
+                        chart_type, dims[0].get("alias", "dimension"),
+                        measures[0].get("alias", "value"),
+                        explanation)
+                    result_intent = Intent.CHART
+            if result_intent is Intent.CHART and chart_spec is None:
+                result_intent = Intent.ANSWER
+            return self._ok(result_intent, sql, explanation,
+                            confidence=max(parsed.confidence, 0.85),
+                            chart=chart_spec)
+        except Exception:
+            return None
 
     # ------------------------------------------------------------- helpers
     @staticmethod
@@ -164,15 +467,33 @@ class MockLlmProvider:
 
     @staticmethod
     def _mentioned(q: str, tables: list[_Table]) -> _Table | None:
+        """Entity table from full/singular name, a table-name token
+        (taxi -> nyc_yellow_taxi) or a row/event noun derived from
+        a date/distance/duration column base (trips via
+        trip_distance, signups via signup_date)."""
         hits = []
         for table in tables:
-            for form in (table.name, _singular(table.name),
-                         _singular(table.name) + "s"):
+            forms = [(table.name, 100),
+                     (_singular(table.name), 100),
+                     (table.name.replace("_", " "), 100),
+                     (_singular(table.name).replace("_", " "), 100)]
+            for token in table.name.split("_"):
+                forms.append((_singular(token), 70))
+            for col in table.columns:
+                parts = _col_parts(col)
+                if _col_kind(table, col) == "date" or parts[-1] in (
+                        "distance", "duration"):
+                    base = " ".join(_col_base(table, col))
+                    if base and len(base) > 2:
+                        forms.append((base, 60))
+                        forms.append((_plural(base.split()[-1])
+                                      if " " not in base else base, 60))
+            for form, score in forms:
                 idx = q.find(f" {form} ")
                 if idx >= 0:
-                    hits.append((idx, -len(table.name), table))
+                    hits.append((-score, idx, -len(table.name), table))
                     break
-        return min(hits)[2] if hits else None
+        return min(hits)[3] if hits else None
 
     @staticmethod
     def _filters(q: str, tables: list[_Table],
@@ -190,9 +511,167 @@ class MockLlmProvider:
         occ = MockLlmProvider._filter_occurrences(q, candidates, alias)
         occ = MockLlmProvider._filter_dedupe(q, occ, alias)
         clauses = MockLlmProvider._filter_clauses(occ, alias)
+        clauses.extend(MockLlmProvider._slot_filter_clauses(
+            q, tables, alias, clauses))
         year_clause = MockLlmProvider._filter_year_clause(q, tables, alias)
         if year_clause is not None:
             clauses.append(year_clause)
+        return clauses
+
+    @staticmethod
+    def _slot_filter_clauses(q, tables, alias, existing):
+        """Unprofiled slot filters derived from column morphology:
+        dimension+number (vendor 2), only <value> <dimension>,
+        <dimension> <value>, from/in <place>, measure comparisons
+        (fare zero / tip is zero / passenger count more than 3),
+        and month names.  Skips columns already filtered."""
+        clauses = []
+        tokens = q.split()
+        filtered_cols = set()
+        for clause in existing:
+            m = re.match(r"(\w+)\.(\w+)", clause)
+            if m:
+                filtered_cols.add(m.group(2))
+        generic = {"the", "a", "an", "by", "per", "for", "in", "from",
+                   "only", "where", "and", "or", "total", "average",
+                   "count", "how", "many", "show", "list", "top",
+                   "chart", "please", "all", "each", "with", "without",
+                   "is", "are", "was", "more", "than", "less", "above",
+                   "below", "over", "under", "at", "least", "most",
+                   "not", "no", "this", "that", "what", "which",
+                   "give", "me", "number", "of", "to", "on", "during",
+                   "january", "february", "march", "april", "may",
+                   "june", "july", "august", "september", "october",
+                   "november", "december", "monthly", "weekly",
+                   "daily", "yearly", "year", "month", "day", "week"}
+        schema_words = set()
+        for table in tables:
+            schema_words.update(_singular(p)
+                                for p in table.name.split("_"))
+            for col in table.columns:
+                schema_words.update(_col_parts(col))
+                schema_words.update(_col_base(table, col))
+
+        def prefix(table):
+            return alias.get(table.name, table.name)
+
+        def usable(table):
+            return not alias or table.name in alias
+
+        # <entity> <number> is a primary-key filter, never a
+        # dimension-base column of that entity (unit 1 = unit_id)
+        entity_id_bases = set()
+        for table in tables:
+            if not usable(table) or not table.pk:
+                continue
+            for form in {table.name.replace("_", " "),
+                         _singular(table.name).replace("_", " ")}:
+                m = re.search(r"\b" + re.escape(form)
+                              + r"\s+(?:id\s+)?(\d+)\b", q)
+                if m and table.pk[0] not in filtered_cols:
+                    clauses.append(
+                        f"{prefix(table)}.{table.pk[0]} = {m.group(1)}")
+                    filtered_cols.add(table.pk[0])
+                    entity_id_bases.add((table.name, form))
+                    break
+
+        # dimension + number / measure comparisons / zero
+        for table in tables:
+            if not usable(table):
+                continue
+            for col in table.columns:
+                if col in filtered_cols:
+                    continue
+                base = " ".join(_col_base(table, col))
+                full = " ".join(_col_parts(col))
+                for phrase in {full, base}:
+                    if not phrase:
+                        continue
+                    m = re.search(
+                        r"\b" + re.escape(phrase) +
+                        r"\s+(?:is\s+)?(\d+(?:\.\d+)?)\b", q)
+                    if m and _col_kind(table, col) in (
+                            "dimension", "id"):
+                        clauses.append(
+                            f"{prefix(table)}.{col} = {m.group(1)}")
+                        filtered_cols.add(col)
+                        break
+                    if _is_measure(table, col):
+                        m = re.search(
+                            r"\b" + re.escape(phrase) +
+                            r"\s+(?:is\s+)?(more than|greater than|"
+                            r"above|over|at least|less than|below|"
+                            r"under|at most)\s+(\d+(?:\.\d+)?)\b", q)
+                        if m:
+                            op = {">": None}
+                            symbol = (">=" if m.group(1) == "at least"
+                                      else "<=" if m.group(1) == "at most"
+                                      else ">" if m.group(1) in (
+                                          "more than", "greater than",
+                                          "above", "over") else "<")
+                            clauses.append(
+                                f"{prefix(table)}.{col} {symbol} "
+                                f"{m.group(2)}")
+                            filtered_cols.add(col)
+                            break
+                        m = re.search(
+                            r"\b" + re.escape(phrase) +
+                            r"\s+(?:is\s+)?(zero|positive|negative)\b",
+                            q)
+                        if m:
+                            symbol = {"zero": "= 0", "positive": "> 0",
+                                      "negative": "< 0"}[m.group(1)]
+                            clauses.append(
+                                f"{prefix(table)}.{col} {symbol}")
+                            filtered_cols.add(col)
+                            break
+        # only <value> <dimension> / <dimension> <value> /
+        # from|in <place> against a place-like dimension column
+        dim_bases = []
+        for table in tables:
+            if not usable(table):
+                continue
+            for col in table.columns:
+                if _col_kind(table, col) == "dimension":
+                    dim_bases.append((table, col,
+                                      " ".join(_col_base(table, col))))
+        for table, col, base in dim_bases:
+            if col in filtered_cols or not base:
+                continue
+            m = re.search(r"\bonly\s+(\w+)\s+" + re.escape(base) +
+                          r"\b", q) or re.search(
+                r"\b" + re.escape(base) + r"\s+(\w+)\b", q)
+            if m and m.group(1) not in generic \
+                    and m.group(1) not in schema_words \
+                    and not m.group(1).isdigit():
+                value = m.group(1).replace("'", "''")
+                clauses.append(
+                    f"LOWER({prefix(table)}.{col}) = LOWER('{value}')")
+                filtered_cols.add(col)
+        place_cols = [(t, c) for t, c, b in dim_bases
+                      if _col_parts(c)[-1] in ("city", "town", "place",
+                                               "location", "region",
+                                               "country", "state")]
+        if len(place_cols) == 1:
+            table, col = place_cols[0]
+            m = re.search(r"\b(?:from|in)\s+(\w+)\b", q)
+            if m and col not in filtered_cols \
+                    and m.group(1) not in generic \
+                    and m.group(1) not in schema_words:
+                value = m.group(1).replace("'", "''")
+                clauses.append(
+                    f"LOWER({prefix(table)}.{col}) = LOWER('{value}')")
+        # month name on the entity/first date column
+        month = next((name for name in _MONTHS
+                      if f" {name} " in q), None)
+        if month:
+            for table in tables:
+                date_col = table.date_col()
+                if date_col and usable(table):
+                    clauses.append(
+                        f"substr(CAST({prefix(table)}.{date_col} "
+                        f"AS TEXT), 6, 2) = '{_MONTHS[month]:02d}'")
+                    break
         return clauses
 
     @staticmethod
@@ -326,19 +805,41 @@ class MockLlmProvider:
 
     @staticmethod
     def _explicit_measure(q: str, tables: list[_Table]):
-        """Column literally named in the question, e.g. 'unit price'."""
+        """Measure column named by full phrase or base noun
+        (fare -> fare_amount, never total_amount; tip, distance,
+        passenger, price, quantity).  Dimension/id/type columns
+        are never measures; generic suffix words (amount/total)
+        only count with entity-table coherence."""
+        mentioned = MockLlmProvider._mentioned(q, tables)
         best = None
         for table in tables:
             for col in table.columns:
-                if not any(h in col for h in
-                           ("amount", "price", "quantity", "total", "value",
-                            "cost", "revenue")):
+                if not (_is_measure(table, col)
+                        or _exact_numeric_measure(table, col, q)):
                     continue
-                phrase = col.replace("_", " ")
-                if f" {phrase} " in q or f" {phrase}s " in q:
-                    if best is None or len(phrase) > len(best[1]):
-                        best = (table, col)
-        return best
+                full = " ".join(_col_parts(col))
+                base = " ".join(_col_base(table, col))
+                score = 0
+                if f" {full} " in q or f" {full}s " in q:
+                    score = 100 + len(full)
+                elif base and base != full and (
+                        f" {base} " in q or f" {base}s " in q):
+                    score = 80 + len(base)
+                elif base and " " not in base and len(base) > 2 and \
+                        f" {base} " in q:
+                    score = 70 + len(base)
+                else:
+                    for part in _col_parts(col):
+                        if part in ("amount", "price", "total", "value",
+                                    "cost", "charge", "fee") and \
+                                f" {part} " in q and \
+                                table is mentioned:
+                            score = max(score, 40 + len(part))
+                if score and table is mentioned:
+                    score += 5
+                if score and (best is None or score > best[0]):
+                    best = (score, table, col)
+        return (best[1], best[2]) if best else None
 
     def _measure_table(self, q: str, tables: list[_Table]) -> _Table | None:
         """Table holding the money/amount column the question implies."""
@@ -921,9 +1422,7 @@ class MockLlmProvider:
 
     @staticmethod
     def _cx_is_dimension(table, col):
-        return (not col.endswith("_id") and not table.is_date(col)
-                and not table.is_numeric(col)
-                and "name" not in col and "email" not in col)
+        return _col_kind(table, col) in ("dimension", "id")
 
     def _cx_dimension(self, ctx, phrase):
         """Resolve a dimension phrase (bare, table-qualified, or
@@ -943,9 +1442,10 @@ class MockLlmProvider:
                     continue
                 parts = col.split("_")
                 exact = col == "_".join(words) \
-                    or col.replace("_", " ") == " ".join(words)
-                tail = _singular(words[-1]) == _singular(parts[-1]) \
-                    and len(parts[-1]) > 2
+                    or " ".join(_col_parts(col)) == " ".join(words) \
+                    or " ".join(_col_base(table, col)) == " ".join(words)
+                tail = _singular(words[-1]) in _col_base(table, col) \
+                    and len(words[-1]) > 2
                 if qualified is not None and table is not qualified:
                     continue
                 if exact or tail:
@@ -975,10 +1475,16 @@ class MockLlmProvider:
             for col in table.columns:
                 if not self._cx_is_dimension(table, col):
                     continue
-                phrase = col.replace("_", " ")
+                phrase = " ".join(_col_parts(col))
+                base = " ".join(_col_base(table, col))
                 tail = _singular(col.split("_")[-1])
                 pos = ctx.q.find(f" {phrase} ")
-                if pos < 0 and tail not in ("type", "value", "date") \
+                if pos < 0 and base and base != phrase:
+                    pos = min((ctx.q.find(f" {form} ") for form in
+                               (base, base + "s")
+                               if f" {form} " in ctx.q), default=-1)
+                if pos < 0 and tail not in ("type", "value", "date",
+                                            "id") \
                         and len(tail) > 2:
                     pos = min((ctx.q.find(f" {form} ") for form in
                                (tail, tail + "s", col.split("_")[-1])
@@ -994,17 +1500,26 @@ class MockLlmProvider:
         best = None
         for table in ctx.tables:
             for col in table.columns:
-                if col.endswith("_id") or table.is_date(col) \
-                        or not (table.is_numeric(col)
-                                or any(h in col for h in _MEASURE_HINTS)):
+                if not (_is_measure(table, col)
+                        or _exact_numeric_measure(table, col, ctx.q)):
                     continue
-                phrase = col.replace("_", " ")
+                phrase = " ".join(_col_parts(col))
+                base = " ".join(_col_base(table, col))
                 score = 0
                 if f" {phrase} " in ctx.q or f" {phrase}s " in ctx.q:
                     score = 100 + len(phrase)
+                elif base and (f" {base} " in ctx.q
+                               or f" {base}s " in ctx.q):
+                    score = 80 + len(base)
                 else:
-                    for part in col.split("_"):
-                        if part in ("total", "value", "id") or len(part) < 3:
+                    for part in _col_parts(col):
+                        if part in ("total", "value", "id", "amount",
+                                    "price", "charge", "fee"):
+                            if table in ctx.mentioned and \
+                                    f" {part} " in ctx.q:
+                                score = max(score, 30 + len(part))
+                            continue
+                        if len(part) < 3:
                             continue
                         if f" {part} " in ctx.q or f" {part}s " in ctx.q \
                                 or f" {_singular(part)} " in ctx.q:
@@ -1269,8 +1784,11 @@ class MockLlmProvider:
         entity = self._cx_entity(ctx)
         if entity is None:
             return None
-        dim = next(((t, c) for _p, t, c in self._cx_dimensions_named(ctx)
-                    if t is entity), None)
+        named = [(t, c) for _p, t, c in
+                 self._cx_dimensions_named(ctx) if t is entity]
+        dim = next(((t, c) for t, c in named
+                    if _col_kind(t, c) == "dimension"), None) \
+            or (named[0] if named else None)
         if dim is None:
             return None
         _table, col = dim
@@ -1952,7 +2470,7 @@ class MockLlmProvider:
         if entity is None:
             return None
         dims = [(t, c) for _p, t, c in self._cx_dimensions_named(ctx)
-                if t is entity]
+                if t is entity and _col_kind(t, c) == "dimension"]
         explicit = self._cx_explicit_measure(ctx)
         # Correlated vs same-dimension average (priced above the
         # average price in their dimension group).
@@ -2195,7 +2713,8 @@ class MockLlmProvider:
 
     @staticmethod
     def _grouped_dim_phrase(q):
-        by = re.search(r"\bby\s+([a-z_]+(?:\s+[a-z_]+)?)", q)
+        by = re.search(r"\b(?:by|per|for each)\s+"
+                       r"([a-z_]+(?:\s+[a-z_]+)?)", q)
         temporal = any(w in q for w in ("by month", "monthly", "over time",
                                         "trend", "by year", "by day",
                                         "signup year", "by signup"))
@@ -2204,6 +2723,12 @@ class MockLlmProvider:
             words = [w for w in dim_phrase.split()
                      if w not in ("in", "of", "for", "chart", "graph", "please")]
             dim_phrase = " ".join(words) or None
+        if not dim_phrase:
+            top_dim = re.search(
+                r"\b(?:top\s+\d+|which)\s+([a-z]+(?:\s+[a-z]+)?)"
+                r"(?:\s+(?:has|have|by|with)\b|$)", q)
+            if top_dim:
+                dim_phrase = top_dim.group(1).strip()
         # "top 5 cities by revenue": dimension is before "by", measure after
         top_dim = re.search(
             r"\btop\s+(\d+)\s+(\w+)\s+(?:values\s+)?(?:in\s+\w+\s+)?by\s+", q)
@@ -2219,21 +2744,28 @@ class MockLlmProvider:
             # prefer exact column phrase, then last word, in mentioned table first
             ordered = ([mentioned] if mentioned else []) + \
                 [t for t in tables if t is not mentioned]
-            for candidate in ("_".join(words), words[-1], _singular(words[-1])):
-                for table in ordered:
-                    if candidate in table.columns:
-                        dim_table, dim_col = table, candidate
-                        break
-                if dim_table:
-                    break
-            if dim_table is None:
-                for table in ordered:
-                    for col in table.columns:
-                        if words[-1] in col.split("_"):
-                            dim_table, dim_col = table, col
-                            break
-                    if dim_table:
-                        break
+            phrase = " ".join(words)
+            scored = []
+            for table in ordered:
+                for col in table.columns:
+                    if not _is_dimension(table, col):
+                        continue
+                    full = " ".join(_col_parts(col))
+                    base = " ".join(_col_base(table, col))
+                    score = 0
+                    if phrase in (full, base):
+                        score = 100 + len(phrase)
+                    elif words[-1] in _col_base(table, col):
+                        score = 60
+                    elif _singular(words[-1]) in _col_parts(col):
+                        score = 40
+                    if score and table is mentioned:
+                        score += 5
+                    if score:
+                        scored.append((score, table, col))
+            if scored:
+                scored.sort(key=lambda item: -item[0])
+                dim_table, dim_col = scored[0][1], scored[0][2]
         return dim_table, dim_col
 
     def _grouped_measure_table(self, q, tables, mentioned, dim_table,
@@ -2304,7 +2836,7 @@ class MockLlmProvider:
         order = dim_label if temporal else alias + " DESC"
         limit_match = re.search(r"\btop\s+(\d+)\b", q)
         limit = f" LIMIT {limit_match.group(1)}" if limit_match else \
-            " LIMIT 5" if any(w in q for w in (" most ", " highest ")) else ""
+            " LIMIT 5" if re.search(r"\b(most|highest|largest|biggest)\b", q) else ""
         sql = (f"SELECT {dim_expr} AS {dim_label}, {agg} AS {alias} FROM {from_sql}"
                f"{self._where(clauses)} GROUP BY {dim_expr} ORDER BY {order}{limit}")
         _explicit = next((t for t in ("pie", "bar", "line")
@@ -2327,6 +2859,10 @@ class MockLlmProvider:
         wants_total = wants_revenue or "total" in q
         if not (wants_total or wants_avg) or " by " in q or " top " in q:
             return None
+        if any(w in q for w in ("how many", "number of")) \
+                and not wants_revenue and not wants_avg \
+                and self._explicit_measure(q, tables) is None:
+            return None  # "how many <entity> total" is a count
         explicit = self._explicit_measure(q, tables)
         if explicit is not None:
             table, col = explicit
@@ -2349,7 +2885,9 @@ class MockLlmProvider:
         func, alias = ("AVG", "average") if wants_avg and not wants_revenue \
             else ("SUM", "total_revenue" if wants_revenue else "total")
         clauses = self._filters(q, [table], grounded, {table.name: table.name})
-        sql = f"SELECT {func}({col}) AS {alias} FROM {table.name}{self._where(clauses)}"
+        expr = f"COALESCE({func}({col}), 0)" if func == "SUM" \
+            else f"{func}({col})"
+        sql = f"SELECT {expr} AS {alias} FROM {table.name}{self._where(clauses)}"
         return self._ok(intent, sql,
                         f"{'Average' if func == 'AVG' else 'Total'} {col} "
                         f"from {table.name}.", confidence=0.92)

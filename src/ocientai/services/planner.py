@@ -309,14 +309,43 @@ def followup_kind(question: str, tenant_id: str = "") -> str:
     if q in (cfg.get("explain_phrases") or []) or \
             re.match(r"(why|how come|explain)\b", q) and len(q.split()) <= 5:
         return "explain"
-    if has(cfg.get("remove_filter_phrases")):
+    if has(cfg.get("remove_filter_phrases")) or re.match(
+            r"(remove|clear|drop|without)\b.*\bfilters?\b", q) or \
+            re.match(r"(remove|clear|drop) (the )?(filter|constraint)s?$", q):
         return "remove_filters"
+    if re.match(r"(sort|order|arrange|rank)\b.*\b(asc|ascending|desc|"
+                r"descending)\b", q) or re.fullmatch(
+                r"(ascending|descending)( order)?", q) or \
+            q in ("reverse order", "reverse the order", "flip the order"):
+        return "sort"
+    if re.search(r"\b(total|sum|average|avg|count)\b.*\binstead\b", q) \
+            or re.match(r"(make it|show|use) (the )?(total|sum|average|"
+                        r"avg|count)\b", q) and "instead" in q:
+        return "aggregate_switch"
+    if re.match(r"(add|include|also show|show also|also add)\b", q) \
+            and not re.search(r"\b(column|table|row|user|record|index|"
+                              r"constraint|database)\b", q):
+        return "add_measure"
+    if re.fullmatch(r"(daily|weekly|monthly|quarterly|yearly|annual|"
+                    r"by (day|week|month|quarter|year)|show (daily|weekly|"
+                    r"monthly|quarterly|yearly)|switch to (daily|weekly|"
+                    r"monthly|quarterly|yearly)|"
+                    r"(daily|weekly|monthly|quarterly|yearly) instead|"
+                    r"instead (daily|weekly|monthly|quarterly|yearly))", q):
+        return "granularity"
+    if re.fullmatch(r"(only |just |filter to |filter for )?(in )?"
+                    r"(january|february|march|april|may|june|july|august|"
+                    r"september|october|november|december|jan|feb|mar|apr|"
+                    r"jun|jul|aug|sep|sept|oct|nov|dec)"
+                    r"( \d{4})?( only)?", q):
+        return "month_filter"
     if has(cfg.get("breakdown_phrases")):
         return "breakdown"
     if re.match(r"(by|split by|group by|what about|how about)\s+\S+", q):
         return "dimension"
     if re.match(r"(top|bottom|first|last|limit)\s+\d+$", q) or \
-            re.match(r"(show\s+)?(top|bottom)\s+\d+\s*(only)?$", q):
+            re.match(r"(show\s+)?(top|bottom)\s+\d+\s*(only)?$", q) or \
+            re.match(r"limit (to )?\d+( only)?$", q):
         return "top_n"
     chart_words = ("pie", "bar", "line", "donut", "doughnut", "chart",
                    "graph", "plot", "visualise", "visualize")
@@ -355,7 +384,8 @@ def _value_only_result(question, prev, prev_q, catalog, cfg, tenant_id,
     or generic constraint handling can misread it. Ungrounded text
     falls through untouched (None)."""
     if kind not in ("explain", "again", "remove_filters", "breakdown",
-                    "top_n", "more", "chart"):
+                    "top_n", "more", "chart", "sort", "aggregate_switch",
+                    "add_measure", "granularity", "month_filter"):
         rewritten = _resolve_value_only(question, prev, prev_q, catalog,
                                         cfg, tenant_id)
         if rewritten:
@@ -381,23 +411,27 @@ def _followup_breakdown(low, prev_q, prev, catalog, cfg):
 
 
 def _followup_top_n(low, prev_q):
+    base, segments, chart = _segments(prev_q)
     m = re.search(r"(top|bottom|first|last)\s+(\d+)", low)
     if m:
         # first/last mean top/bottom of the previous ranking, not
         # "first 3 rows of the table"
         word = {"first": "top", "last": "bottom"}.get(
             m.group(1), m.group(1))
-        if re.search(r"\b(top|bottom|first|last)\s+\d+\b", prev_q,
+        if re.search(r"\b(top|bottom|first|last)\s+\d+\b", base,
                      flags=re.I):
             # replace in place: "top 3 cities ..." -> "top 5 cities"
             # (stripping would orphan the dimension noun)
-            return re.sub(r"\b(top|bottom|first|last)\s+\d+\b",
-                          f"{word} {m.group(2)}", prev_q, count=1,
-                          flags=re.I), True
-        return f"{prev_q} {word} {m.group(2)}", True
-    m = re.search(r"limit\s+(\d+)", low)
+            base = re.sub(r"\b(top|bottom|first|last)\s+\d+\b",
+                          f"{word} {m.group(2)}", base, count=1,
+                          flags=re.I)
+        else:
+            base = f"{base} {word} {m.group(2)}"
+        return _join_segments(base, segments, chart), True
+    m = re.search(r"limit\s+(?:to\s+)?(\d+)", low)
     if m:
-        return f"{_strip_top(prev_q)} top {m.group(1)}", True
+        return _join_segments(f"{_strip_top(base)} top {m.group(1)}",
+                              segments, chart), True
     return None
 
 
@@ -419,8 +453,12 @@ def _followup_chart(low, prev_q, prev, catalog, cfg):
                        if re.search(rf"\b{t}\b", low)), "")
     suffix = f"give as {chart_type} chart" if chart_type else \
         "give as chart"
+    prev_q = re.sub(r"\.?\s*give as (\w+ )?chart$", "", prev_q,
+                    flags=re.I).strip()
     # a bare aggregate has nothing to plot: break it down first
-    if not re.search(r"\bby\s+\w+", prev_q.lower()):
+    # (a grouped/temporal previous SQL already has a dimension)
+    if not re.search(r"\bby\s+\w+", prev_q.lower()) and \
+            "group by" not in (prev.get("sql") or "").lower():
         dim = _generic_dimension(prev, catalog, cfg)
         if dim:
             return f"{prev_q} by {dim}. {suffix}", True
@@ -450,6 +488,10 @@ def resolve_followup(question: str, history: list[dict], catalog=None,
         if not FOLLOWUP.search(question):
             return question, False
         kind = "constraint"
+    canonical = _canonical_followup(question, kind, prev, prev_q,
+                                    catalog, tenant_id)
+    if canonical is not None:
+        return canonical, True
     cleaned = re.sub(r"^\s*(now|and|also)\s+", "", question.strip(),
                      flags=re.I).strip(" ?")
     low = cleaned.lower()
@@ -477,3 +519,942 @@ def resolve_followup(question: str, history: list[dict], catalog=None,
     # constraint: only/exclude/without/same but/and/now/compare...
     cleaned = re.sub(r"^same\s+(but|for)\s+", "", cleaned, flags=re.I)
     return f"{prev_q} — follow-up: {cleaned}", True
+
+
+# ---------------------------------------------------------------------------
+# Follow-up transforms: edit the previous turn's SQL + question slots
+# generically (catalog-grounded), so a chain accumulates instead of each
+# turn re-deriving — and losing — context. Kinds: only-<value> filter
+# add/replace, remove filter, chart type, sort asc/desc, top N,
+# total<->average switch, add <measure>, granularity switch, only-<month>
+# time filter. Nothing is keyed to a table/column/value of any one schema:
+# columns and values resolve against the connected catalog + previous SQL.
+# ---------------------------------------------------------------------------
+_MONTHS = {name: i + 1 for i, name in enumerate(
+    ("january", "february", "march", "april", "may", "june", "july",
+     "august", "september", "october", "november", "december"))}
+_MONTHS.update({name[:3]: num for name, num in list(_MONTHS.items())})
+_MONTHS["sept"] = 9
+_GRAN_WORDS = {"daily": "day", "weekly": "week", "monthly": "month",
+               "quarterly": "quarter", "yearly": "year", "annual": "year",
+               "day": "day", "week": "week", "month": "month",
+               "quarter": "quarter", "year": "year"}
+_AGG_WORDS = {"average": "AVG", "avg": "AVG", "mean": "AVG",
+              "total": "SUM", "sum": "SUM", "count": "COUNT",
+              "maximum": "MAX", "max": "MAX", "minimum": "MIN",
+              "min": "MIN"}
+
+
+def _segments(prev_q: str):
+    """(base question, [follow-up segments], chart suffix)."""
+    chart = ""
+    m = re.search(r"\.?\s*(give as (?:\w+ )?chart)$", prev_q, re.I)
+    if m:
+        chart = ". " + m.group(1)
+        prev_q = prev_q[:m.start()].strip()
+    parts = re.split(r"\s+—\s+follow-up:\s+", prev_q)
+    return parts[0].strip(), [p.strip() for p in parts[1:] if p.strip()], chart
+
+
+def _join_segments(base: str, segments: list, chart: str = "") -> str:
+    out = base
+    for seg in segments:
+        out += f" — follow-up: {seg}"
+    return out + chart
+
+
+def _match_column(phrase: str, tables):
+    """Best catalog column for a spoken phrase, or None if ambiguous.
+    Exact spaced name > column-token prefix ('vendor' -> vendor_id) >
+    last token > token subset. Generic over any catalog."""
+    phrase = re.sub(r"\s+", " ", (phrase or "").lower()).strip(" ?.,")
+    if not phrase or tables is None:
+        return None
+    words = phrase.split()
+    scored = []
+    for table in tables:
+        for col in table.columns:
+            name = col.name.lower()
+            spaced = name.replace("_", " ")
+            tokens = name.split("_")
+            if phrase == spaced or phrase == name:
+                score = 100
+            elif words == tokens[:len(words)]:
+                score = 80
+            elif len(words) == 1 and words[0] == tokens[-1]:
+                score = 70
+            elif set(words) <= set(tokens):
+                score = 60
+            elif set(tokens) <= set(words):
+                score = 50
+            else:
+                continue
+            scored.append((score, table.name, col))
+    if not scored:
+        return None
+    scored.sort(key=lambda item: -item[0])
+    best = scored[0]
+    rivals = [s for s in scored[1:] if s[0] == best[0]
+              and (s[1], s[2].name) != (best[1], best[2].name)]
+    if rivals:
+        return None  # ambiguous: clarify, never guess a column
+    return best[1], best[2]
+
+
+def _literal(value: str, column) -> str:
+    text = str(value).strip()
+    numeric_type = any(t in (column.data_type or "").lower() for t in
+                       ("int", "real", "float", "double", "decimal",
+                        "numeric", "number"))
+    if re.fullmatch(r"-?\d+(\.\d+)?", text) and (
+            numeric_type or column.name.lower().endswith("_id")):
+        return text
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _resolve_value_filter(question: str, prev: dict, catalog,
+                          tenant_id: str = ""):
+    """Resolve 'only <value> [<column>]' / 'only <column> <value>' /
+    grounded bare value to (value, table, column) or None."""
+    if catalog is None:
+        return None
+    original = re.sub(r"\s+", " ", question.strip()).strip(" ?.!," )
+    cleaned = re.sub(r"^(only|just|filter to|filter for|restrict to|"
+                     r"limit to|show only|show just|show me only|show me|"
+                     r"show|give me|give|display)\s+",
+                     "", original, flags=re.I).strip()
+    cleaned = re.sub(r"\s+(only|alone|please)$", "", cleaned,
+                     flags=re.I).strip()
+    if not cleaned or cleaned.lower() in _MONTHS:
+        return None
+    prev_tables = _prev_tables(prev, catalog) or list(catalog.tables)
+    # 1. profiled distinct value (canonical spelling from the data)
+    grounded = _ground_value(cleaned, prev, catalog, tenant_id)
+    if grounded:
+        value, table_name, column_name = grounded
+        table = catalog.table(table_name)
+        column = next((c for c in table.columns
+                       if c.name == column_name), None) if table else None
+        if column is not None:
+            return value, table_name, column
+    words = cleaned.split()
+    if len(words) < 2:
+        return None  # ungrounded bare value: ambiguous, clarify
+    # 2. <value...> <column phrase>  ("retail segment", "1 vendor" no)
+    # 3. <column phrase> <value...>  ("vendor 1", "segment retail")
+    for split in range(1, len(words)):
+        for value_words, col_words in ((words[:split], words[split:]),
+                                       (words[split:], words[:split])):
+            hit = _match_column(" ".join(col_words), prev_tables)
+            if hit and hit[1].name.replace("_", " ") == \
+                    " ".join(col_words).lower() or \
+                    hit and len(col_words) == 1:
+                table_name, column = hit
+                value = " ".join(value_words)
+                if value.lower() in _AGG_WORDS or value.lower() in (
+                        "chart", "table", "filter"):
+                    continue
+                return value, table_name, column
+    return None
+
+
+def _filter_segment_column(segment: str, prev: dict, catalog,
+                           tenant_id: str = ""):
+    """Column an existing follow-up filter segment refers to, if any."""
+    if re.match(r"(only|just|exclude|excluding|without)\b", segment, re.I):
+        hit = _resolve_value_filter(segment, prev, catalog, tenant_id)
+        return hit[2].name if hit else ""
+    return ""
+
+
+def _canonical_followup(question, kind, prev, prev_q, catalog,
+                        tenant_id=""):
+    """Self-contained rewritten question for transform kinds, preserving
+    every prior segment except the slot being replaced. None = not a
+    transform this layer owns (caller falls through)."""
+    base, segments, chart = _segments(prev_q)
+    low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
+    if kind in ("constraint", "value_only"):
+        hit = _resolve_value_filter(question, prev, catalog, tenant_id)
+        if not hit:
+            return None
+        value, _table, column = hit
+        segments = [s for s in segments
+                    if _filter_segment_column(s, prev, catalog,
+                                              tenant_id) != column.name]
+        segments.append(f"only {value} {column.name.replace('_', ' ')}")
+        return _join_segments(base, segments, chart)
+    if kind == "remove_filters":
+        target = _remove_filter_column(question, prev, catalog)
+        if target:
+            segments = [s for s in segments
+                        if _filter_segment_column(s, prev, catalog,
+                                                  tenant_id) != target]
+            base = re.sub(r"\s+only\s+[^—]+$", "", base, flags=re.I) \
+                if target in base.lower() else base
+        else:
+            segments = [s for s in segments if not re.match(
+                r"(only|just|exclude|excluding|without)\b", s, re.I)]
+            base = _strip_filters(base)
+        return _join_segments(base, segments, chart)
+    if kind == "sort":
+        direction = "descending" if re.search(r"\b(desc|descending)\b", low) \
+            else "ascending"
+        if "reverse" in low or "flip" in low:
+            direction = "descending" if any(
+                "sort ascending" in s for s in segments) else "ascending"
+        segments = [s for s in segments
+                    if not s.startswith("sort ")]
+        segments.append(f"sort {direction}")
+        return _join_segments(base, segments, chart)
+    if kind == "aggregate_switch":
+        target = next((w for w in ("total", "sum", "average", "avg",
+                                   "count") if re.search(rf"\b{w}\b", low)),
+                      "")
+        if not target:
+            return None
+        word = "sum" if target in ("total", "sum") else target
+        # replace the main aggregate word, never a column phrase such as
+        # "total amount" when switching away from total
+        new_base, n = re.subn(r"\b(average|avg)\b", word, base, count=1,
+                              flags=re.I) if word == "sum" else (base, 0)
+        if word != "sum":
+            new_base, n = re.subn(
+                r"\b(sum|total)\b(?!\s+(amount|price|value|quantity)\b)",
+                word, base, count=1, flags=re.I)
+        if n:
+            return _join_segments(new_base, segments, chart)
+        segments = [s for s in segments if "instead of" not in s]
+        segments.append(f"{target} instead of "
+                        f"{'average' if word == 'sum' else 'total'}")
+        return _join_segments(base, segments, chart)
+    if kind == "add_measure":
+        hit = _resolve_add_measure(question, prev, catalog)
+        if not hit:
+            return None
+        agg, _table, column = hit
+        agg_word = {"AVG": "average", "SUM": "total", "COUNT": "count",
+                    "MAX": "maximum", "MIN": "minimum"}[agg]
+        seg = f"also show {agg_word} {column.name.replace('_', ' ')}"
+        segments = [s for s in segments if s != seg]
+        segments.append(seg)
+        return _join_segments(base, segments, chart)
+    if kind == "granularity":
+        gran = next((_GRAN_WORDS[w] for w in _GRAN_WORDS
+                     if re.search(rf"\b{w}\b", low)), "")
+        if not gran:
+            return None
+        word = {"day": "daily", "week": "weekly", "month": "monthly",
+                "quarter": "quarterly", "year": "yearly"}[gran]
+        new_base, n = re.subn(
+            r"\b(daily|weekly|monthly|quarterly|yearly)\b", word, base,
+            count=1, flags=re.I)
+        if not n:
+            new_base, n = re.subn(
+                r"\bby (day|week|month|quarter|year)\b", f"by {gran}",
+                base, count=1, flags=re.I)
+        segments = [s for s in segments
+                    if not re.fullmatch(
+                        r"(daily|weekly|monthly|quarterly|yearly) instead",
+                        s)]
+        if n:
+            return _join_segments(new_base, segments, chart)
+        segments.append(f"{word} instead")
+        return _join_segments(base, segments, chart)
+    if kind in ("dimension", "breakdown"):
+        return _dimension_canonical(question, kind, prev, prev_q,
+                                    catalog, tenant_id)
+    if kind == "month_filter":
+        m = re.search(r"\b(" + "|".join(sorted(_MONTHS, key=len,
+                                               reverse=True)) + r")\b", low)
+        if not m:
+            return None
+        month_name = next(name for name, num in _MONTHS.items()
+                          if num == _MONTHS[m.group(1)] and len(name) > 3)
+        year = re.search(r"\b(20\d{2})\b", low)
+        segments = [s for s in segments if not re.fullmatch(
+            r"only \w+( \d{4})?", s) or _month_of_segment(s) is None]
+        segments.append(f"only {month_name.capitalize()}"
+                        + (f" {year.group(1)}" if year else ""))
+        return _join_segments(base, segments, chart)
+    return None
+
+
+def _month_of_segment(segment: str):
+    m = re.fullmatch(r"only (\w+)( \d{4})?", segment.strip(), re.I)
+    return _MONTHS.get(m.group(1).lower()) if m else None
+
+
+def _remove_filter_column(question, prev, catalog):
+    """Column named in 'remove <column> filter', or '' for all filters."""
+    if catalog is None:
+        return ""
+    low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
+    m = re.match(r"(?:remove|clear|drop|without)\s+(?:the\s+)?"
+                 r"(.+?)\s+filters?$", low)
+    if not m:
+        m = re.match(r"(?:remove|clear|drop)\s+(?:the\s+)?filter\s+"
+                     r"(?:on|for)\s+(.+)$", low)
+    if not m or m.group(1) in ("all", ""):
+        return ""
+    hit = _match_column(m.group(1), _prev_tables(prev, catalog)
+                        or list(catalog.tables))
+    return hit[1].name if hit else ""
+
+
+def _resolve_add_measure(question, prev, catalog):
+    """(agg, table, column) for 'add average fare' & friends, or None.
+    This is a read-only measure addition, never a mutation."""
+    if catalog is None:
+        return None
+    low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
+    phrase = re.sub(r"^(add|include|also show|show also|also add)\s+",
+                    "", low)
+    phrase = re.sub(r"^(the|a|an)\s+", "", phrase)
+    agg = ""
+    m = re.match(r"(average|avg|mean|total|sum|count|maximum|max|"
+                 r"minimum|min)\s+(?:of\s+)?(.+)$", phrase)
+    if m:
+        agg, phrase = _AGG_WORDS[m.group(1)], m.group(2).strip()
+    prev_tables = _prev_tables(prev, catalog)
+    hit = _match_column(phrase, prev_tables) if prev_tables else None
+    if hit is None:
+        hit = _match_column(phrase, list(catalog.tables))
+    if hit is None:
+        return None
+    table_name, column = hit
+    if not agg:
+        numeric = any(t in (column.data_type or "").lower() for t in
+                      ("int", "real", "float", "double", "decimal",
+                       "numeric", "number"))
+        agg = "SUM" if numeric else "COUNT"
+    return agg, table_name, column
+
+
+# --- SQL clause surgery (top-level, quote/paren aware) ---------------------
+_CLAUSES = ("from", "where", "group by", "having", "order by", "limit")
+
+
+def _clause_positions(sql: str) -> dict:
+    positions, depth, quote, i = {}, 0, "", 0
+    low = sql.lower()
+    while i < len(sql):
+        ch = sql[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0 and (ch.isalpha() or ch == "_"):
+            for clause in _CLAUSES:
+                if low.startswith(clause, i) and (
+                        i == 0 or not (low[i - 1].isalnum()
+                                       or low[i - 1] == "_")):
+                    end = i + len(clause)
+                    if end >= len(low) or not (low[end].isalnum()
+                                               or low[end] == "_"):
+                        positions.setdefault(clause, i)
+            while i < len(sql) and (sql[i].isalnum() or sql[i] == "_"):
+                i += 1
+            continue
+        i += 1
+    return positions
+
+
+def _insert_before_clauses(sql: str, text: str, clauses) -> str:
+    positions = _clause_positions(sql)
+    cuts = [positions[c] for c in clauses if c in positions]
+    if not cuts:
+        return sql.rstrip().rstrip(";") + text
+    cut = min(cuts)
+    return sql[:cut].rstrip() + text + " " + sql[cut:].lstrip()
+
+
+def _split_top_level_and(text: str) -> list:
+    parts, depth, quote, start, i = [], 0, "", 0, 0
+    low = text.lower()
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0 and low.startswith(" and ", i):
+            parts.append(text[start:i].strip())
+            i += 5
+            start = i
+            continue
+        i += 1
+    parts.append(text[start:].strip())
+    return [p for p in parts if p]
+
+
+def _where_span(sql: str):
+    positions = _clause_positions(sql)
+    if "where" not in positions:
+        return None
+    start = positions["where"] + len("where")
+    ends = [positions[c] for c in ("group by", "having", "order by",
+                                   "limit") if c in positions
+            and positions[c] > positions["where"]]
+    return start, min(ends) if ends else len(sql)
+
+
+def _remove_where(sql: str, column: str = "") -> str:
+    span = _where_span(sql)
+    if span is None:
+        return sql
+    start, end = span
+    conditions = _split_top_level_and(sql[start:end].strip())
+    if column:
+        conditions = [c for c in conditions if not re.search(
+            r"\b" + re.escape(column) + r"\b", c, re.I)]
+    else:
+        conditions = []
+    head = sql[:start - len("where")].rstrip()
+    tail = sql[end:].strip()
+    middle = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+    return (head + middle + ((" " + tail) if tail else "")).strip()
+
+
+def _add_where(sql: str, condition: str, replace_column: str = "") -> str:
+    if replace_column:
+        sql = _remove_where(sql, replace_column)
+    span = _where_span(sql)
+    if span is not None:
+        start, end = span
+        existing = sql[start:end].strip()
+        return (sql[:start] + f" {existing} AND {condition} "
+                + sql[end:].lstrip()).strip()
+    return _insert_before_clauses(
+        sql, f" WHERE {condition}",
+        ("group by", "having", "order by", "limit"))
+
+
+def _set_limit(sql: str, limit: int) -> str:
+    if re.search(r"\blimit\s+\d+", sql, re.I):
+        return re.sub(r"\blimit\s+\d+", f"LIMIT {limit}", sql, count=1,
+                      flags=re.I)
+    return sql.rstrip().rstrip(";") + f" LIMIT {limit}"
+
+
+def _set_sort(sql: str, direction: str) -> str:
+    positions = _clause_positions(sql)
+    word = "DESC" if direction == "desc" else "ASC"
+    if "order by" in positions:
+        start = positions["order by"] + len("order by")
+        end = positions.get("limit", len(sql))
+        clause = sql[start:end].strip()
+        first, _, rest = clause.partition(",")
+        first = re.sub(r"\s+(asc|desc)$", "", first.strip(), flags=re.I)
+        new_clause = f" {first} {word}" + (f",{rest}" if rest else " ")
+        return (sql[:start] + new_clause + sql[end:]).strip()
+    aliases = re.findall(r"\bas\s+(\w+)", sql, re.I)
+    key = aliases[-1] if aliases else "1"
+    return _insert_before_clauses(sql, f" ORDER BY {key} {word}",
+                                  ("limit",))
+
+
+def _date_column(prev: dict, catalog):
+    """Date/time column of the previous turn (period expr first)."""
+    if catalog is None:
+        return None
+    sql = prev.get("sql") or ""
+    tables = _prev_tables(prev, catalog)
+    candidates = []
+    for table in tables:
+        for col in table.columns:
+            name, dtype = col.name.lower(), (col.data_type or "").lower()
+            if any(t in dtype for t in ("date", "time", "timestamp")) or \
+                    name.endswith(("_date", "_ts", "_time", "_at")) or \
+                    name in ("date", "timestamp", "datetime"):
+                candidates.append((table.name, col))
+    for table_name, col in candidates:
+        if re.search(r"\b" + re.escape(col.name) + r"\b", sql, re.I):
+            return table_name, col
+    return candidates[0] if candidates else None
+
+
+def _bucket_expr(column: str, granularity: str, dialect: str = "") -> str:
+    dialect = (dialect or "").lower()
+    if dialect in ("mysql", "mariadb"):
+        return {"month": f"DATE_FORMAT({column}, '%Y-%m')",
+                "week": f"DATE_FORMAT({column}, '%Y-%u')",
+                "day": f"DATE({column})",
+                "year": f"DATE_FORMAT({column}, '%Y')",
+                "quarter": f"CONCAT(YEAR({column}), '-Q', "
+                           f"QUARTER({column}))",
+                "hour": f"DATE_FORMAT({column}, '%Y-%m-%d %H')"
+                }[granularity]
+    if dialect in ("postgres", "postgresql", "ocient", "duckdb",
+                   "redshift", "snowflake", "bigquery"):
+        return f"DATE_TRUNC('{granularity}', {column})"
+    if dialect in ("sqlserver", "mssql"):
+        return f"DATETRUNC({granularity}, {column})"
+    return {"day": f"substr(CAST({column} AS TEXT), 1, 10)",
+            "week": f"date({column}, 'weekday 0', '-6 days')",
+            "month": f"substr(CAST({column} AS TEXT), 1, 7)",
+            "quarter": f"substr(CAST({column} AS TEXT), 1, 4) || '-Q' || "
+                       f"CAST((CAST(substr(CAST({column} AS TEXT), 6, 2) "
+                       f"AS INTEGER) - 1) / 3 + 1 AS TEXT)",
+            "year": f"substr(CAST({column} AS TEXT), 1, 4)",
+            "hour": f"substr(CAST({column} AS TEXT), 1, 13)"}[granularity]
+
+
+def _month_condition(column: str, month: int, dialect: str = "") -> str:
+    dialect = (dialect or "").lower()
+    if dialect in ("mysql", "mariadb", "sqlserver", "mssql"):
+        return f"MONTH({column}) = {month}"
+    if dialect in ("postgres", "postgresql", "ocient", "duckdb",
+                   "redshift", "snowflake", "bigquery"):
+        return f"EXTRACT(MONTH FROM {column}) = {month}"
+    return f"substr(CAST({column} AS TEXT), 6, 2) = '{month:02d}'"
+
+
+def _period_expr(sql: str, column: str):
+    """Exact period-bucket expression wrapping ``column`` in the SQL."""
+    for m in re.finditer(r"\b(substr|date_trunc|strftime|date_format|"
+                         r"datetrunc|date|cast|trunc)\s*\(", sql, re.I):
+        depth, quote, i = 0, "", m.end() - 1
+        while i < len(sql):
+            ch = sql[i]
+            if quote:
+                if ch == quote:
+                    quote = ""
+            elif ch in ("'", '"'):
+                quote = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    expr = sql[m.start():i + 1]
+                    if re.search(r"\b" + re.escape(column) + r"\b",
+                                 expr, re.I):
+                        return expr
+                    break
+            i += 1
+    return ""
+
+
+def expected_slots(question: str, catalog=None, prev: dict | None = None,
+                   tenant_id: str = "") -> dict:
+    """Gate slots encoded in a canonical (transformed) question's
+    follow-up segments: sort, only-<month>, also-show-<measure>,
+    granularity, chart. Lets the slot gate verify transforms the
+    question parser cannot re-derive, across a whole chain."""
+    _base, segments, chart = _segments(question or "")
+    slots: dict = {}
+    prev = prev or {}
+    for segment in segments:
+        low = segment.lower()
+        if low.startswith("sort "):
+            slots["sort"] = "desc" if "desc" in low else "asc"
+        elif _month_of_segment(segment) is not None:
+            month = _month_of_segment(segment)
+            date_hit = _date_column(prev, catalog) if catalog else None
+            filt = {"table": date_hit[0] if date_hit else "",
+                    "column": date_hit[1].name if date_hit else "",
+                    "op": "month_eq", "value": month}
+            if filt["column"]:
+                slots.setdefault("filters", []).append(filt)
+            slots["time_range"] = {"kind": "month", "month": month,
+                                   "column": filt["column"]}
+        elif low.startswith("also show "):
+            hit = _resolve_add_measure("add " + segment[len("also show "):],
+                                       prev, catalog)
+            if hit:
+                agg, table_name, column = hit
+                slots.setdefault("measures", []).append(
+                    {"agg": agg, "column": column.name,
+                     "table": table_name})
+        elif re.fullmatch(r"(daily|weekly|monthly|quarterly|yearly) "
+                          r"instead", low):
+            slots["granularity"] = _GRAN_WORDS[low.split()[0]]
+    if chart:
+        m = re.search(r"give as (\w+) chart", chart)
+        if m:
+            slots["chart"] = "pie" if m.group(1) in ("pie", "donut") \
+                else m.group(1)
+    return slots
+
+
+def transform_followup(question: str, history: list[dict], catalog=None,
+                       tenant_id: str = "", dialect: str = ""):
+    """Transform the previous turn's SQL for a follow-up, or None.
+
+    Returns {kind, question (canonical, chain-preserving), sql, chart,
+    slots (expected gate slots), explanation}. The previous SQL already
+    carries every earlier transform, so chains accumulate: filter ->
+    chart -> remove filter -> sort -> top N keeps each earlier slot
+    except the one explicitly replaced/removed.
+    """
+    if not history or catalog is None:
+        return None
+    prev = history[0]
+    prev_q = (prev.get("question") or "").strip()
+    prev_sql = (prev.get("sql") or "").strip()
+    if not prev_q or not prev_sql:
+        return None
+    kind = followup_kind(question, tenant_id)
+    low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
+    canonical = _canonical_followup(question, kind, prev, prev_q,
+                                    catalog, tenant_id)
+    slots = expected_slots(canonical or prev_q, catalog, prev, tenant_id)
+    # carry the previous grouping as an explicit slot: the canonical
+    # question may still name the old dimension noun ("top 5 cities
+    # ... by segment") and the parser can misread it as the grouping
+    group_match = re.search(r"\bgroup by\s+(?:\w+\.)?(\w+)",
+                            prev_sql, re.I)
+    if group_match and any(c.name == group_match.group(1)
+                           for t in catalog.tables for c in t.columns):
+        slots.setdefault("group_columns", [group_match.group(1)])
+    sql, chart = prev_sql, slots.get("chart", "")
+
+    def done(new_sql, explanation, extra_slots=None):
+        merged = {**slots, **(extra_slots or {})}
+        return {"kind": kind, "question": canonical or prev_q,
+                "sql": new_sql, "chart": chart, "slots": merged,
+                "explanation": explanation}
+
+    if kind in ("constraint", "value_only"):
+        hit = _resolve_value_filter(question, prev, catalog, tenant_id)
+        if not hit or canonical is None:
+            return None
+        value, table_name, column = hit
+        condition = f"{column.name} = {_literal(value, column)}"
+        return done(_add_where(sql, condition, replace_column=column.name),
+                    f"Filtered to {column.name} = {value}.",
+                    {"filters": [{"table": table_name,
+                                  "column": column.name, "op": "=",
+                                  "value": value}]})
+    if kind in ("dimension", "breakdown"):
+        return _dimension_transform(question, kind, prev, prev_q, sql,
+                                    catalog, tenant_id)
+    if kind == "remove_filters" and canonical is not None:
+        target = _remove_filter_column(question, prev, catalog)
+        return done(_remove_where(sql, target),
+                    "Removed the filter." if target
+                    else "Removed all filters.")
+    if kind == "chart":
+        rewritten, _is_fu = resolve_followup(question, history,
+                                             catalog=catalog,
+                                             tenant_id=tenant_id)
+        chart_type = next((t for t in ("pie", "bar", "line", "donut",
+                                       "doughnut", "area", "scatter")
+                           if re.search(rf"\b{t}\b", low)), "")
+        return {"kind": kind, "question": rewritten, "sql": sql,
+                "chart": "pie" if chart_type in ("donut", "doughnut")
+                else chart_type,
+                "slots": {**slots, "chart": chart_type},
+                "explanation": "Same data, charted."}
+    if kind == "sort" and canonical is not None:
+        direction = slots.get("sort", "asc")
+        return done(_set_sort(sql, direction),
+                    f"Sorted {direction}ending.")
+    if kind == "top_n":
+        m = re.search(r"(top|bottom|first|last|limit)(?:\s+to)?\s+(\d+)",
+                      low)
+        if not m:
+            return None
+        limit = int(m.group(2))
+        rewritten, _is_fu = resolve_followup(question, history,
+                                             catalog=catalog,
+                                             tenant_id=tenant_id)
+        # bottom/last rank ascending, top/first descending — unless an
+        # earlier explicit sort segment is being preserved in the chain
+        prior_slots = {**slots,
+                       **expected_slots(rewritten, catalog, prev,
+                                        tenant_id)}
+        new_sql = _set_limit(sql, limit)
+        if "sort" not in prior_slots:
+            direction = "asc" if m.group(1) in ("bottom", "last") \
+                else "desc"
+            new_sql = _set_sort(new_sql, direction)
+            prior_slots = {**prior_slots, "sort": direction}
+        return {"kind": kind, "question": rewritten,
+                "sql": new_sql, "chart": chart,
+                "slots": {**prior_slots, "limit": limit},
+                "explanation": f"Limited to {limit} rows."}
+    if kind == "aggregate_switch" and canonical is not None:
+        target_word = next((w for w in ("total", "sum", "average", "avg",
+                                        "count")
+                            if re.search(rf"\b{w}\b", low)), "")
+        target_agg = _AGG_WORDS.get(target_word, "")
+        m = re.search(r"\b(SUM|AVG|COUNT|MIN|MAX)\s*\(\s*(?:DISTINCT\s+)?"
+                      r"((?:\w+\.)?\w+|\*)", sql, re.I)
+        if not target_agg or not m:
+            return None
+        column = m.group(2).split(".")[-1]
+        new_sql = (sql[:m.start()] + f"{target_agg}({m.group(2)}"
+                   + sql[m.end():])
+        alias = {"SUM": "total", "AVG": "average", "COUNT": "count"}
+        old_alias = alias.get(m.group(1).upper())
+        if old_alias and target_agg in alias:
+            new_sql = re.sub(r"\b" + old_alias + r"\b",
+                             alias[target_agg], new_sql, flags=re.I)
+            # prefixed aliases: avg_total_amount -> sum_total_amount
+            new_sql = re.sub(r"\b" + m.group(1).lower() + r"_",
+                             target_agg.lower() + "_", new_sql,
+                             flags=re.I)
+        measure = {"agg": target_agg,
+                   "column": "" if column == "*" else column}
+        return done(new_sql, f"Switched to {target_agg.lower()}.",
+                    {"measures": [measure]})
+    if kind == "add_measure" and canonical is not None:
+        hit = _resolve_add_measure(question, prev, catalog)
+        if not hit:
+            return None
+        agg, table_name, column = hit
+        prev_tables = {t.name for t in _prev_tables(prev, catalog)}
+        join_sql = ""
+        if table_name not in prev_tables:
+            join = next((j for j in (catalog.joins or [])
+                         if {j.left_table, j.right_table}
+                         & prev_tables
+                         and table_name in (j.left_table, j.right_table)),
+                        None)
+            if join is None:
+                return None  # no join path: clarify, never invent one
+            join_sql = (f" JOIN {table_name} ON {join.left_table}."
+                        f"{join.left_column} = {join.right_table}."
+                        f"{join.right_column}")
+        alias = f"{agg.lower()}_{column.name}"
+        if re.search(r"\b" + agg + r"\s*\(\s*(?:\w+\.)?"
+                     + re.escape(column.name) + r"\b", sql, re.I):
+            return done(sql, "That measure is already shown.",
+                        {"measures": [{"agg": agg, "column": column.name,
+                                       "table": table_name}]})
+        if re.search(r"\bas\s+" + re.escape(alias) + r"\b", sql, re.I):
+            alias += "_added"  # alias taken by a different aggregate
+        qualified = column.name if table_name in prev_tables else \
+            f"{table_name}.{column.name}"
+        new_sql = _insert_before_clauses(
+            sql, f", {agg}({qualified}) AS {alias}", ("from",))
+        if join_sql:
+            new_sql = _insert_before_clauses(
+                new_sql, join_sql,
+                ("where", "group by", "having", "order by", "limit"))
+        return done(new_sql, f"Added {agg}({column.name}).",
+                    {"measures": [{"agg": agg, "column": column.name,
+                                   "table": table_name}],
+                     "tables": [table_name]})
+    if kind == "granularity" and canonical is not None:
+        gran = next((_GRAN_WORDS[w] for w in _GRAN_WORDS
+                     if re.search(rf"\b{w}\b", low)), "")
+        date_hit = _date_column(prev, catalog)
+        if not gran or not date_hit:
+            return None
+        _table, column = date_hit
+        expr = _period_expr(sql, column.name)
+        if expr:
+            new_sql = sql.replace(expr, _bucket_expr(column.name, gran,
+                                                     dialect))
+        elif "group by" not in sql.lower():
+            # bare aggregate -> add the time bucket as the dimension
+            bucket = _bucket_expr(column.name, gran, dialect)
+            new_sql = re.sub(r"^(\s*SELECT\s+)",
+                             r"\g<1>" + f"{bucket} AS period, ",
+                             sql, count=1, flags=re.I)
+            new_sql = _insert_before_clauses(
+                new_sql, f" GROUP BY {bucket}",
+                ("having", "order by", "limit"))
+        else:
+            return None  # grouped non-temporally: re-derive
+        return done(new_sql, f"Switched to {gran}ly granularity."
+                    if gran != "day" else "Switched to daily granularity.",
+                    {"granularity": gran})
+    if kind == "month_filter" and canonical is not None:
+        month = next((_MONTHS[w] for w in sorted(_MONTHS, key=len,
+                                                 reverse=True)
+                      if re.search(rf"\b{w}\b", low)), None)
+        date_hit = _date_column(prev, catalog)
+        if month is None or not date_hit:
+            return None
+        table_name, column = date_hit
+        condition = _month_condition(column.name, month, dialect)
+        # replace an existing month filter on the same column
+        span = _where_span(sql)
+        if span is not None:
+            conditions = _split_top_level_and(
+                sql[span[0]:span[1]].strip())
+            kept = [c for c in conditions if not (
+                column.name.lower() in c.lower()
+                and re.search(r"month|substr|strftime|extract", c, re.I)
+                and "=" in c and "group" not in c.lower())]
+            sql = _remove_where(sql)
+            for kept_condition in kept:
+                sql = _add_where(sql, kept_condition)
+        return done(_add_where(sql, condition),
+                    f"Filtered to month {month}.",
+                    {"filters": [{"table": table_name,
+                                  "column": column.name, "op": "month_eq",
+                                  "value": month}],
+                     "time_range": {"kind": "month", "month": month,
+                                    "column": column.name}})
+    return None
+
+
+def _resolve_dimension(question, kind, prev, catalog, tenant_id=""):
+    """(table, column) for a dimension-switch / breakdown follow-up."""
+    if catalog is None:
+        return None
+    low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
+    phrase = ""
+    m = re.match(r"(?:what about|how about|by|split by|group by|"
+                 r"break (?:this|it) down by|breakdown by)\s+(.+)$", low)
+    if m:
+        phrase = m.group(1).strip()
+    cfg = _followup_cfg(tenant_id)
+    if not phrase or phrase in (cfg.get("generic_dimension_words") or []):
+        phrase = _generic_dimension(prev, catalog, cfg)
+    if not phrase:
+        return None
+    prev_tables = _prev_tables(prev, catalog)
+    hit = _match_column(phrase, prev_tables) if prev_tables else None
+    return hit or _match_column(phrase, list(catalog.tables))
+
+
+def _dimension_canonical(question, kind, prev, prev_q, catalog,
+                         tenant_id=""):
+    hit = _resolve_dimension(question, kind, prev, catalog, tenant_id)
+    if not hit:
+        return None
+    _table, column = hit
+    base, segments, chart = _segments(prev_q)
+    new_phrase = column.name.replace("_", " ")
+    old = _prev_dimension(prev)
+    replaced = False
+    if old:
+        for old_phrase in (old.replace("_", " "), old):
+            new_base, n = re.subn(r"\bby\s+" + re.escape(old_phrase) + r"\b",
+                                  f"by {new_phrase}", base, count=1,
+                                  flags=re.I)
+            if n:
+                base, replaced = new_base, True
+                break
+    if not replaced and not re.search(r"\bby\s+" + re.escape(new_phrase)
+                                      + r"\b", base, re.I):
+        base = f"{base} by {new_phrase}"
+    return _join_segments(base, segments, chart)
+
+
+def _dimension_transform(question, kind, prev, prev_q, prev_sql, catalog,
+                         tenant_id=""):
+    # "by month/week/..." is a granularity switch, not a dimension column
+    low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
+    gran_match = re.fullmatch(
+        r"(?:by|split by|group by)\s+(day|week|month|quarter|year)", low)
+    if gran_match:
+        gran = gran_match.group(1)
+        date_hit = _date_column(prev, catalog)
+        if not date_hit:
+            return None
+        _table, column = date_hit
+        expr = _period_expr(prev_sql, column.name)
+        if expr:
+            sql = prev_sql.replace(
+                expr, _bucket_expr(column.name, gran))
+        else:
+            bucket = _bucket_expr(column.name, gran)
+            sql = re.sub(r"^(\s*SELECT\s+)",
+                         r"\g<1>" + f"{bucket} AS period, ",
+                         prev_sql, count=1, flags=re.I)
+            sql = _insert_before_clauses(
+                sql, f" GROUP BY {bucket}",
+                ("having", "order by", "limit"))
+        base, segments, chart = _segments(prev_q)
+        word = {"day": "daily", "week": "weekly", "month": "monthly",
+                "quarter": "quarterly", "year": "yearly"}[gran]
+        if not re.search(r"\b" + word + r"\b", base, re.I):
+            base = f"{base} {word}"
+        canonical = _join_segments(base, segments, chart)
+        return {"kind": kind, "question": canonical, "sql": sql,
+                "chart": "",
+                "slots": {**expected_slots(canonical, catalog, prev,
+                                           tenant_id),
+                          "granularity": gran},
+                "explanation": f"Grouped by {gran}."}
+    hit = _resolve_dimension(question, kind, prev, catalog, tenant_id)
+    canonical = _dimension_canonical(question, kind, prev, prev_q,
+                                     catalog, tenant_id)
+    if not hit or canonical is None:
+        return None
+    table_name, column = hit
+    prev_tables = {t.name for t in _prev_tables(prev, catalog)}
+    join_sql = ""
+    if table_name not in prev_tables:
+        join = next((j for j in (catalog.joins or [])
+                     if {j.left_table, j.right_table} & prev_tables
+                     and table_name in (j.left_table, j.right_table)),
+                    None)
+        if join is None:
+            return None
+        join_sql = (f" JOIN {table_name} ON {join.left_table}."
+                    f"{join.left_column} = {join.right_table}."
+                    f"{join.right_column}")
+    qualified = column.name if table_name in prev_tables else \
+        f"{table_name}.{column.name}"
+    sql = prev_sql
+    positions = _clause_positions(sql)
+    if "group by" in positions:
+        start = positions["group by"] + len("group by")
+        ends = [positions[c] for c in ("having", "order by", "limit")
+                if c in positions and positions[c] > positions["group by"]]
+        end = min(ends) if ends else len(sql)
+        group_clause = sql[start:end].strip()
+        first_key = group_clause.split(",")[0].strip()
+        rest = group_clause[len(first_key):]
+        # replace the old dimension in the select list (item before FROM)
+        from_pos = _clause_positions(sql).get("from", len(sql))
+        select_part, tail = sql[:from_pos], sql[from_pos:]
+        old_col = re.search(r"(\w+)$", first_key)
+        replaced = False
+        if old_col:
+            pattern = (r"(?:\w+\.)?" + re.escape(old_col.group(1))
+                       + r"(?:\s+AS\s+\w+)?(?=\s*,|\s*$)")
+            select_part, n = re.subn(
+                pattern, f"{qualified} AS {column.name}",
+                select_part, count=1, flags=re.I)
+            replaced = bool(n)
+        if not replaced:
+            # temporal/other bucket: swap the whole first select item
+            select_part = re.sub(r"^(\s*SELECT\s+)(?:DISTINCT\s+)?"
+                                 r".+?(?=,)", r"\g<1>" + qualified
+                                 + f" AS {column.name}",
+                                 select_part, count=1, flags=re.I | re.S)
+        sql = select_part + tail
+        positions = _clause_positions(sql)
+        start = positions["group by"] + len("group by")
+        ends = [positions[c] for c in ("having", "order by", "limit")
+                if c in positions and positions[c] > positions["group by"]]
+        end = min(ends) if ends else len(sql)
+        sql = (sql[:start] + f" {qualified}{rest} "
+               + sql[end:].lstrip()).strip()
+    else:
+        sql = _insert_before_clauses(
+            sql, f", {qualified} AS {column.name}", ("from",)) \
+            if False else re.sub(r"^(\s*SELECT\s+)",
+                                 r"\g<1>" + f"{qualified} AS "
+                                 f"{column.name}, ", sql, count=1,
+                                 flags=re.I)
+        sql = _insert_before_clauses(sql, f" GROUP BY {qualified}",
+                                     ("having", "order by", "limit"))
+    if join_sql:
+        sql = _insert_before_clauses(
+            sql, join_sql,
+            ("where", "group by", "having", "order by", "limit"))
+    slots = {**expected_slots(canonical, catalog, prev, tenant_id),
+             "group_columns": [column.name], "tables": [table_name]}
+    return {"kind": kind, "question": canonical, "sql": sql, "chart": "",
+            "slots": slots,
+            "explanation": f"Grouped by {column.name} instead."}

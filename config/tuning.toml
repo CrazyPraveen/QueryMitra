@@ -116,8 +116,13 @@ failed_markers = ["fail", "error", "cancel", "abort", "timeout"]
 [mock]
 # Generic column-name hints for the deterministic demo engine only.
 revenue_words = ["revenue", "sales", "income", "earnings", "spending", "spent"]
-measure_hints = ["amount", "price", "revenue", "total", "value", "cost", "charge", "fee"]
-dimension_hints = ["city", "channel", "status", "category", "segment", "device", "type", "state", "country", "region", "name"]
+measure_hints = ["amount", "price", "revenue", "total", "value", "cost", "charge", "fee", "distance", "quantity", "count", "fare", "km"]
+dimension_hints = ["city", "channel", "status", "category", "segment", "device", "type", "state", "country", "region", "name", "town", "zone", "method", "source", "tier", "plan"]
+# Column-name morphology suffixes (unioned with engine defaults):
+# id/type columns are dimensions, never SUM/AVG measures.
+id_suffixes = ["id", "code", "key", "identifier"]
+dimension_suffixes = ["type", "status", "category", "segment", "channel", "device", "state", "kind", "mode", "level", "class", "group", "flag", "tier", "grade", "priority", "region", "country", "city", "town", "location", "source", "method", "zone", "plan"]
+measure_suffixes = ["amount", "price", "cost", "fee", "charge", "surcharge", "tax", "total", "value", "revenue", "sales", "quantity", "qty", "units", "count", "distance", "duration", "score", "rate", "weight", "length", "age", "salary", "income", "profit", "discount", "balance", "fare", "km", "mile", "miles", "minute", "second", "hour", "hours", "day", "days", "week", "weeks", "month", "months", "year", "years", "level", "strength", "capacity"]
 date_hints = ["_ts", "_date", "date", "time", "_at"]
 numeric_types = ["int", "real", "float", "double", "decimal", "numeric", "number", "money"]
 histogram_words = ["histogram", "distribution", "spread", "distributed"]

@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.11.0 — live 100-question review fix (20 Dec 2026)
+- Server: HTTP/1.1 keep-alive framing, complete JSON errors, bounded
+  threads/payloads; startup auto metadata+profiling+glossary with honest
+  readiness gate (profiled catalog + examples required).
+- Slot-validation gate: group/filter/join/measure/limit/sort must be in
+  SQL else clarify — never confident-wrong. 100 review questions NOT
+  added to few-shots (held-out).
+- Entity linking morphology, fare-vs-total exact measure, big composer
+  (multi-measure/ratio/window/moving/growth/buckets/median/weekday),
+  follow-up transforms, grammar/short, empty/join semantics.
+- Local held-out 102/102, unseen variants 70/70, domains 8065/8065,
+  selftest 82/82.
+
 ## v1.10.0 — improve-all + pending (20 Dec 2026)
 - Glossary synonym proposals/approval, conflicts, version snapshots/diff;
   metadata lineage, freshness, semantic types, join confidence; profiling

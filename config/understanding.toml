@@ -44,9 +44,29 @@ histogram_words = ["histogram", "distribution", "spread", "distributed", "breakd
 chart_words = ["chart", "graph", "plot", "visualise", "visualize", "trend", "histogram", "distribution"]
 list_words = ["list", "show", "display", "give me", "get me", "fetch"]
 distinct_words = ["distinct", "unique", "different"]
-measure_hints = ["amount", "value", "total", "cost", "price", "quantity", "rate", "score", "count", "level", "duration"]
-dimension_hints = ["status", "category", "type", "state", "country", "region", "name", "mode", "kind", "level", "group", "class"]
+measure_hints = ["amount", "value", "total", "cost", "price", "quantity", "rate", "score", "count", "level", "duration", "distance", "fare", "charge", "fee", "km", "miles", "weight"]
+dimension_hints = ["status", "category", "type", "state", "country", "region", "name", "mode", "kind", "level", "group", "class", "segment", "channel", "device", "city", "town", "location", "source", "method", "tier", "plan", "zone"]
 date_hints = ["_ts", "_date", "date", "time", "_at", "timestamp"]
+# Column-name morphology: <base>_<suffix> role suffixes, unioned
+# with engine defaults.  Base nouns derive from the catalog itself
+# (vendor_id -> vendor, fare_amount -> fare); no domain words here.
+id_suffixes = ["id", "code", "key", "identifier"]
+dimension_suffixes = ["type", "status", "category", "segment",
+  "channel", "device", "state", "kind", "mode", "level", "class",
+  "group", "flag", "tier", "grade", "priority", "region", "country",
+  "city", "town", "location", "source", "method", "zone", "plan"]
+measure_suffixes = ["amount", "price", "cost", "fee", "charge",
+  "surcharge", "tax", "total", "value", "revenue", "sales",
+  "quantity", "qty", "units", "count", "distance", "duration",
+  "score", "rate", "weight", "length", "age", "salary", "income",
+  "profit", "discount", "balance", "fare", "km", "mile", "miles",
+  "minutes", "seconds", "litres", "liters", "kg", "grams",
+  "minute", "second", "litre", "liter", "gram", "hour", "hours",
+  "day", "days", "week", "weeks", "month", "months", "year", "years",
+  "level", "strength", "capacity"]
+date_suffixes = ["date", "time", "datetime", "timestamp", "ts", "at", "on"]
+label_suffixes = ["name", "title", "email", "phone", "address",
+  "description", "label", "url"]
 numeric_types = ["int", "real", "float", "double", "decimal", "numeric", "number", "money"]
 complex_markers = ["never", "including those", "share", "percentage of total",
   "growth", "running total", "moving average", "rank", "cohort",
@@ -54,7 +74,10 @@ complex_markers = ["never", "including those", "share", "percentage of total",
   "rate by", " rate", "per group", "in each", "both ", "pairs",
   "without double counting", "median", "percentile", "decile", " vs ",
   " versus ", "compare", "distinct", "unique", "signed up in",
-  "above the", "standard deviation", "stddev", "variance", "mode"]
+  "above the", "standard deviation", "stddev", "variance", "mode",
+  "weekday", "weekend", "having", "percentage", "peak hour",
+  "day of week", "buckets", "bucket", "above average",
+  "below average", "for each", "per each", "wise", "separate"]
 stop_words = ["the","a","an","of","for","in","on","by","per","with","and","or","to","from","me","please","show","give","get","list","tell","what","which","how","is","are","was","were","do","does","did","can","could","you","i","we","our","my","this","that","these","those","there","placed","done","made","basis","bases","based","wise","interval","intervals","group","grouped","split","breakdown","across","each","every","all","any","details","detail","difference","compare","growth","share","percentage","duplicate","empty","null","active","repeat","typical","latest","recent","best","worst","summary","overview","sample","few","some"]
 # Ambiguous-word operator vocabularies (normal-user traps)
 ranking_desc_words = ["best", "top", "highest", "largest", "biggest", "most expensive", "maximum"]
@@ -73,7 +96,12 @@ quantity_words = ["quantity", "items", "units", "qty"]
 few_words = ["few", "some", "sample", "examples", "example"]
 typical_words = ["typical", "usually", "normally"]
 known_words = ["sold", "bought", "purchased", "selling", "club", "exclude", "delete", "update", "insert", "drop", "truncate", "alter", "create", "remove",
-  "excluding", "unique", "distinct", "grouped", "combine", "together"]
+  "excluding", "unique", "distinct", "grouped", "combine", "together",
+  "weekday", "weekend", "bucket", "buckets", "median", "percentage",
+  "percent", "share", "growth", "peak", "hourly", "wise", "separate",
+  "separately", "duplicate", "moving", "sorted", "ascending",
+  "descending", "instead", "zero", "positive", "negative", "having",
+  "longest", "shortest", "ratio", "proportion"]
 # Negation/exclusion cues: a profiled value shortly after one of these
 # (or in a coordinated list after a negated value) is a NOT IN filter,
 # never an equality filter. "must not be in X and Y".
@@ -117,6 +145,7 @@ week = ["weekly", "per week", "by week", "each week", "week wise", "weekwise", "
 month = ["monthly", "per month", "by month", "each month", "month wise", "monthwise", "month basis"]
 quarter = ["quarterly", "per quarter", "by quarter", "each quarter"]
 year = ["yearly", "per year", "by year", "each year", "annual", "annually", "year wise"]
+hour = ["hourly", "per hour", "by hour", "each hour", "hour wise", "hourwise"]
 
 # Tenant files may APPEND synonyms here instead of replacing whole lists,
 # e.g. [vocabulary.extra] sum = ["turnover"]  (in the tenant file only).
