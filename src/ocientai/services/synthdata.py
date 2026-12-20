@@ -908,3 +908,49 @@ def generate_dataset(db_path: str, out_dir: str = "training/data",
              "dpo_pairs": len(dpo)}
     (out / "synth_stats.json").write_text(json.dumps(stats, indent=2))
     return stats
+
+
+def generate_multi_domain_dataset(db_paths: dict, out_dir: str = "training/data",
+                                  seed: int = 42, per_domain_cap: int = 300) -> dict:
+    """Catalog-derived training data across many schemas (v1.10).
+
+    Each domain DB is profiled/generated/execution-filtered independently,
+    capped, then merged and shuffled.  No domain vocabulary is baked in;
+    schemas come only from the supplied databases.
+    """
+    rng = random.Random(seed)
+    train_rows, val_rows, dpo_rows, per_domain = [], [], [], {}
+    for domain in sorted(db_paths):
+        db_path = db_paths[domain]
+        catalog = build_catalog(db_path)
+        glossary = generate_glossary(catalog)
+        candidates = apply_intents(generate_candidates(catalog, rng), rng)
+        kept, filter_stats = execution_filter(candidates, db_path)
+        rng.shuffle(kept)
+        kept = kept[:per_domain_cap]
+        train, val = split_dataset(kept, seed)
+        for ex in train:
+            row = to_sft_row(ex, catalog, glossary)
+            row["_meta"] = {**row.get("_meta", {}), "domain": domain}
+            train_rows.append(row)
+        for ex in val:
+            row = to_sft_row(ex, catalog, glossary)
+            row["_meta"] = {**row.get("_meta", {}), "domain": domain}
+            val_rows.append(row)
+        for pair in hard_negative_dpo(train, catalog, glossary):
+            pair["_meta"] = {**pair.get("_meta", {}), "domain": domain}
+            dpo_rows.append(pair)
+        per_domain[domain] = {"tables": len(catalog.tables),
+                              "kept": len(kept), "train": len(train),
+                              "val": len(val), "filter": filter_stats}
+    rng.shuffle(train_rows); rng.shuffle(val_rows); rng.shuffle(dpo_rows); dpo_rows = dpo_rows[:400]
+    out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
+    for name, rows in (("synth_train", train_rows), ("synth_val", val_rows),
+                       ("synth_dpo", dpo_rows)):
+        (out / f"{name}.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in rows))
+    stats = {"seed": seed, "multi_domain": True, "domains": per_domain,
+             "train_rows": len(train_rows), "val_rows": len(val_rows),
+             "dpo_pairs": len(dpo_rows), "per_domain_cap": per_domain_cap}
+    (out / "synth_stats.json").write_text(json.dumps(stats, indent=2))
+    return stats

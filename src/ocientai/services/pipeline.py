@@ -13,16 +13,18 @@ from concurrent.futures import ThreadPoolExecutor
 from ocientai.config import AppConfig
 from ocientai.domain.catalog import Catalog, GlossaryTerm, Join
 from ocientai.core.logging_setup import get_logger
+from ocientai.services.tuning import tune, tune_dict, tune_list
 log = get_logger('pipeline')
 
 PII_PATTERNS = {
-    "email": re.compile(r"e[-_]?mail", re.I),
-    "phone": re.compile(r"phone|mobile|contact_no", re.I),
-    "name": re.compile(r"(^|_)(full_?name|first_?name|last_?name|customer_name|person)", re.I),
-    "address": re.compile(r"address|street|pincode|zip", re.I),
-    "government_id": re.compile(r"aadhaar|pan_no|ssn|passport", re.I),
-    "payment": re.compile(r"card_no|account_no|iban|upi", re.I),
-}
+    name: re.compile(tune("pipeline", f"pii_{name}_pattern", default), re.I)
+    for name, default in (
+        ("email", r"e[-_]?mail"),
+        ("phone", r"phone|mobile|contact_no"),
+        ("name", r"(^|_)(full_?name|first_?name|last_?name|customer_name|person)"),
+        ("address", r"address|street|pincode|zip"),
+        ("government_id", r"aadhaar|pan_no|ssn|passport"),
+        ("payment", r"card_no|account_no|iban|upi"))}
 def synonyms_map(tenant_id: str = "") -> dict:
     """Glossary seed synonyms from config/synonyms.toml (hot-reloaded)."""
     from ocientai.services.rules_config import load_rules
@@ -273,15 +275,15 @@ def _humanise(name: str) -> str:
 # catalog: a hospital bill_amount must not acquire "revenue" as a synonym,
 # while orders.total_amount (order in catalog) may.
 _BUSINESS_SYNONYM_TRIGGERS = {
-    "revenue": {"revenue", "sales", "order"},
-    "sales": {"sales", "revenue", "order"},
-    "sale": {"sale", "sales", "order"},
-    "profit": {"profit", "revenue", "sales"},
-    "purchase": {"purchase", "order"},
-    "transaction": {"transaction", "order", "payment"},
-    "client": {"client", "customer"},
-    "buyer": {"buyer", "customer", "order"},
-}
+    k: set(v) for k, v in tune_dict("pipeline", "business_synonym_triggers", {
+        "revenue": ["revenue", "sales", "order"],
+        "sales": ["sales", "revenue", "order"],
+        "sale": ["sale", "sales", "order"],
+        "profit": ["profit", "revenue", "sales"],
+        "purchase": ["purchase", "order"],
+        "transaction": ["transaction", "order", "payment"],
+        "client": ["client", "customer"],
+        "buyer": ["buyer", "customer", "order"]}).items()}
 
 
 def _catalog_tokens(catalog: Catalog) -> set:
@@ -368,10 +370,13 @@ def run_glossary(store, catalog: Catalog | None = None, adapter=None,
     return store.load_glossary()
 
 
-NUMERIC_TYPES = ("INT", "REAL", "DECIMAL", "FLOAT", "NUMERIC", "DOUBLE", "LONG", "NUMBER")
-TEXT_TYPES = ("CHAR", "TEXT", "STRING", "VARCHAR")
-DIMENSION_HINTS = ("status", "category", "city", "segment", "channel", "type",
-                   "device", "state", "country", "region")
+NUMERIC_TYPES = tuple(tune_list("pipeline", "numeric_types",
+    ["INT", "REAL", "DECIMAL", "FLOAT", "NUMERIC", "DOUBLE", "LONG", "NUMBER"]))
+TEXT_TYPES = tuple(tune_list("pipeline", "text_types",
+    ["CHAR", "TEXT", "STRING", "VARCHAR"]))
+DIMENSION_HINTS = tuple(tune_list("pipeline", "dimension_hints",
+    ["status", "category", "city", "segment", "channel", "type",
+     "device", "state", "country", "region"]))
 
 
 def _quote(adapter, name: str) -> str:

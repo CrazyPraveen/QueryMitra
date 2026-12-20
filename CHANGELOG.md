@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.10.0 — improve-all + pending (20 Dec 2026)
+- Glossary synonym proposals/approval, conflicts, version snapshots/diff;
+  metadata lineage, freshness, semantic types, join confidence; profiling
+  quality/histogram/PII/incremental plan; schema-linking recall; few-shot
+  MMR diversity + expiry; intent calibration; chart types + SVG export;
+  narrator provenance; active-learning + benchmark UI/API; history-mining
+  threshold suggestion; cache tuning; scheduler retry/backoff/history.
+- Competitor items: verified-query badge, semantic export/import/diff,
+  benchmark UI, row/column security policies, scheduled answers,
+  embed widget, document search, safe config-gated Python sandbox.
+- API versioning (/api/v1 alias) + OpenAPI; per-tenant source DB routing
+  (DSN via env-var name only); SSO OIDC/JWT scaffolding, fail-closed.
+- Multi-domain training regen (7 schemas incl. housing, execution-filtered;
+  generator in training/gen_multi_domain.py, JSONL reproducible).
+- DEPLOY.md: Hugging Face Docker/Gradio requires paid PRO; Render-first free.
+- eval/run_domains.py stable crc32 seed.
+
 ## v1.9.0 — full generalization audit (every file)
 - Audited all 229 files (GENERALIZATION_AUDIT.md, file-by-file
   classification). Runtime src+config+UI derive entity/measure/

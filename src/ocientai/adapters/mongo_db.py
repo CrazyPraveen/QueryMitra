@@ -25,8 +25,10 @@ from ocientai.core.util import env_get, env_get_name
 
 READONLY_STAGES = {"$match", "$group", "$sort", "$limit", "$skip",
                    "$project", "$count", "$unwind", "$lookup", "$addFields"}
-SAMPLE_DOCS = 500
-DISTINCT_CAP = 500
+from ocientai.services.tuning import tune as _tune
+
+SAMPLE_DOCS = _tune("adapters", "mongo_sample_documents", 500)
+DISTINCT_CAP = _tune("adapters", "mongo_distinct_cap", 500)
 
 
 def _type_name(value) -> str:
@@ -193,7 +195,7 @@ class MongoAdapter:
             raise RuntimeError(f"set {self.dsn_env} to connect to mongodb "
                                "(install driver: pip install ocientai[mongodb])")
         from pymongo import MongoClient
-        client = MongoClient(dsn, serverSelectionTimeoutMS=5000)
+        client = MongoClient(dsn, serverSelectionTimeoutMS=_tune("adapters", "mongo_server_selection_timeout_ms", 5000))
         return client[self.database] if self.database else client.get_default_database()
 
     def _sample(self, collection, limit: int) -> list[dict]:
@@ -237,7 +239,7 @@ class MongoAdapter:
             total = collection.estimated_document_count()
         except Exception:
             total = collection.count_documents({})
-        docs = self._sample(collection, min(sample_rows, 5000))
+        docs = self._sample(collection, min(sample_rows, _tune("adapters", "mongo_sample_cap", 5000)))
         flat_docs = [_flatten(d) for d in docs]
         names = columns or [c.name for c in infer_columns(docs)]
         profile = {"row_count": total, "sampled": total > len(docs),

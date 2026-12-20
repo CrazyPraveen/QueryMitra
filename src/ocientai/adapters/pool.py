@@ -37,7 +37,12 @@ class _PooledConnection:
 
 
 class ConnectionPool:
-    def __init__(self, factory, size: int = 4, timeout: float = 10.0):
+    def __init__(self, factory, size: int | None = None, timeout: float | None = None):
+        from ocientai.services.tuning import tune
+        if size is None:
+            size = tune("adapters", "pool_size", 4)
+        if timeout is None:
+            timeout = tune("adapters", "pool_timeout_seconds", 10.0)
         self._factory = factory
         self.size = max(1, int(size))
         self.timeout = timeout

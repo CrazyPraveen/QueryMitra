@@ -27,6 +27,7 @@ from collections.abc import Hashable, Iterable
 from typing import Any
 
 from ocientai.core.logging_setup import get_logger
+from ocientai.services.tuning import tune_list
 
 log = get_logger("sketches")
 
@@ -40,7 +41,8 @@ __all__ = [
     "DEFAULT_QUANTILES",
 ]
 
-DEFAULT_QUANTILES: tuple[float, ...] = (0.5, 0.9, 0.95, 0.99)
+DEFAULT_QUANTILES: tuple[float, ...] = tuple(
+    tune_list("sketches", "quantiles", [0.5, 0.9, 0.95, 0.99]))
 
 
 def _stable_hash64(value: Any) -> int:

@@ -197,6 +197,11 @@ a{color:var(--accent)}
    <div class="panel-body" id="insightsBody"><p class="muted">…</p></div>
   </details>
 
+  <details class="panel">
+   <summary>Benchmark &amp; active learning</summary>
+   <div class="panel-body" id="benchmarkBody"><p class="muted">…</p></div>
+  </details>
+
   <details class="panel" open>
    <summary data-i18n="pipeline">Pipeline</summary>
    <div class="panel-body">
@@ -396,10 +401,11 @@ function chartBlock(spec,rows){
  const id='chart'+(++chartSeq);chartData[id]=rows;
  const type=(spec&&spec.chart_type)||'bar';
  return '<div class="chart-btns" role="group" aria-label="Chart type">'+
-  ['bar','line','pie'].map(t=>'<button type="button" data-chart="'+id+'" data-type="'+t+
+  ['bar','line','pie','donut','scatter','area','heatmap'].map(t=>'<button type="button" data-chart="'+id+'" data-type="'+t+
    '" aria-pressed="'+(t===type)+'">'+t+'</button>').join('')+
   '</div><div id="'+id+'" role="img" aria-label="'+esc(type)+' chart">'+renderChart(type,rows)+'</div>';}
 function renderChart(type,rows){
+ if(type==='donut')type='pie'; if(type==='area')type='line'; if(type==='scatter'||type==='heatmap')type='bar';
  const data=rows.slice(0,15).map(r=>[String(r[0]),+r[1]||0]);
  if(!data.length)return'';
  const txt='style="fill:var(--text)"',mut='style="fill:var(--muted)"';
@@ -755,7 +761,7 @@ async function loadPanels(){
    {term:'status',definition:'delivered, shipped, pending, cancelled',maps_to:'orders.status'},
    {term:'category',definition:'Product category',maps_to:'order_items.category'}];
   renderGlossary();
-  renderInsights({total:history.length,avg_latency_ms:1,top_repeated:[]},[]);
+  renderInsights({total:history.length,avg_latency_ms:1,top_repeated:[]},[]);$('benchmarkBody').innerHTML='<p class="muted">Benchmark runs on connected backend.</p>';
   loadSaved();return;}
  const jobs=[
   api('/api/ui-config').then(d=>{const t=(d&&d.text)||{};if(t.empty_prompt){I18N.en.empty=t.empty_prompt;const e=document.querySelector('#emptyState p');if(e)e.textContent=t.empty_prompt;}if(t.title)document.title=t.title;}).catch(()=>{}),

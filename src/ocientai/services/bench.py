@@ -6,7 +6,11 @@ not model speed; run with a real model to measure end-to-end latency.
 import statistics
 import time
 
-QUESTIONS = ["how many rows are in {table}?", "count by {dimension} in {table}", "top 5 {dimension} values in {table} by count"]
+from ocientai.services.tuning import tune_list
+
+QUESTIONS = tune_list("bench", "questions",
+    ["how many rows are in {table}?", "count by {dimension} in {table}",
+     "top 5 {dimension} values in {table} by count"])
 
 
 def _percentile(values: list[float], pct: float) -> float:

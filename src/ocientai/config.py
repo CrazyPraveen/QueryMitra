@@ -53,6 +53,7 @@ class AppConfig:
     performance: dict | None = None  # raw [performance] table (v1.4)
     automation: dict | None = None  # raw [automation] table (v1.4)
     scale: dict | None = None  # raw [scale] table (v1.5)
+    improvements: dict | None = None  # raw [improvements] table (v1.10)
 
     def scope_flag(self, name: str, default=True):
         return (self.scope or {}).get(name, default)
@@ -74,6 +75,9 @@ class AppConfig:
 
     def scale_flag(self, name: str, default=True):
         return (self.scale or {}).get(name, default)
+
+    def improvement_flag(self, name: str, default=True):
+        return (self.improvements or {}).get(name, default)
 
 
 def load_config(path: str | Path = "config/app.toml") -> AppConfig:
@@ -129,4 +133,5 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         performance=dict(raw.get("performance", {})),
         automation=dict(raw.get("automation", {})),
         scale=dict(raw.get("scale", {})),
+        improvements=dict(raw.get("improvements", {})),
     )

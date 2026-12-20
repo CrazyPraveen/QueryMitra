@@ -13,9 +13,13 @@ from collections import Counter
 from ocientai.core.logging_setup import get_logger
 log = get_logger('history_mining')
 
-SYSTEM_MARKERS = ("sys.", "information_schema", "pg_catalog", "pg_stat",
-                  "syscat", "performance_schema", "ocientai")
-FAILED_MARKERS = ("fail", "error", "cancel", "abort", "timeout")
+from ocientai.services.tuning import tune_list
+
+SYSTEM_MARKERS = tuple(tune_list("history", "system_markers",
+    ["sys.", "information_schema", "pg_catalog", "pg_stat",
+     "syscat", "performance_schema", "ocientai"]))
+FAILED_MARKERS = tuple(tune_list("history", "failed_markers",
+    ["fail", "error", "cancel", "abort", "timeout"]))
 
 
 def parameterise(sql: str) -> str:

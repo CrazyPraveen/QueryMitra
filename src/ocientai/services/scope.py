@@ -10,6 +10,7 @@ import re
 import unicodedata
 
 from ocientai.services.retrieval import tokenize
+from ocientai.services.tuning import tune, tune_dict
 
 def _rules(tenant_id: str = "") -> dict:
     """Scope rules from config/scope.toml (hot-reloaded, per-tenant)."""
@@ -26,7 +27,7 @@ def _catalog_tokens(catalog, glossary, metrics) -> set:
             for col in table.columns:
                 tokens.update(tokenize(col.name))
                 tokens.update(tokenize(str(v)) for v in [])  # values matched separately
-                for v in col.distinct_values[:30]:
+                for v in col.distinct_values[:tune("scope", "distinct_values_scanned", 30)]:
                     tokens.update(tokenize(str(v)))
     for term in glossary or []:
         tokens.update(tokenize(term.term))
@@ -40,7 +41,7 @@ def _catalog_tokens(catalog, glossary, metrics) -> set:
 
 def relevance(question: str, catalog, glossary=None, metrics=None) -> float:
     """Fraction of question content tokens that appear in catalog/glossary."""
-    q_tokens = [t for t in tokenize(question) if len(t) > 2]
+    q_tokens = [t for t in tokenize(question) if len(t) > tune("scope", "min_token_len", 2)]
     if not q_tokens:
         return 0.0
     known = _catalog_tokens(catalog, glossary, metrics)
@@ -49,15 +50,16 @@ def relevance(question: str, catalog, glossary=None, metrics=None) -> float:
         for suffix in ("ing", "ed", "es"):
             if t.endswith(suffix) and len(t) > len(suffix) + 2:
                 yield t[:-len(suffix)]
-        yield {"monthly": "month", "viewed": "view",
-               "purchased": "purchase", "growth": "total"}.get(t, t)
+        yield tune_dict("scope", "stem_variants",
+                        {"monthly": "month", "viewed": "view",
+                         "purchased": "purchase", "growth": "total"}).get(t, t)
     hits = sum(1 for t in q_tokens if any(v in known for v in variants(t)))
     return hits / len(q_tokens)
 
 
 def _capabilities(catalog, metrics) -> str:
-    tables = [t.name for t in catalog.tables][:8] if catalog else []
-    metric_names = [m["name"] for m in (metrics or [])][:5]
+    tables = [t.name for t in catalog.tables][:tune("scope", "capability_tables", 8)] if catalog else []
+    metric_names = [m["name"] for m in (metrics or [])][:tune("scope", "capability_metrics", 5)]
     bits = []
     if tables:
         bits.append("tables: " + ", ".join(tables))
@@ -133,7 +135,7 @@ def _classify_precheck(text, caps, rules, tenant_id):
             "everything, a value spelling differs from the data, or "
             "the date range has no rows. Tell me the question and "
             "I'll re-check it against the actual values.")
-        return {"scope": "ambiguous", "score": 0.6,
+        return {"scope": "ambiguous", "score": tune("scope", "ambiguous_score", 0.6),
                 "reason": _route["category"], "answer": guidance}
     return None
 
@@ -154,15 +156,15 @@ def _understanding_result(text, catalog, glossary, metrics, tenant_id):
                           "list or summarise instead.",
                 "understanding": parsed.to_dict()}
     if parsed.operation == "clarify_ambiguous":
-        return {"scope": "ambiguous", "score": 0.5,
+        return {"scope": "ambiguous", "score": tune("scope", "clarify_score", 0.5),
                 "reason": "understanding: clarify_ambiguous",
                 "answer": (parsed.ambiguities[0] if parsed.ambiguities
                            else "Could you be more specific?"),
                 "understanding": parsed.to_dict()}
     if parsed.scope == "in_scope" and parsed.operation not in ("",):
         return {"scope": "in_scope",
-                "score": round(max(parsed.confidence, 0.5), 3),
-                "reason": "understanding: " + ",".join(parsed.signals[:4]),
+                "score": round(max(parsed.confidence, tune("scope", "in_scope_min_score", 0.5)), 3),
+                "reason": "understanding: " + ",".join(parsed.signals[:tune("scope", "signals_shown", 4)]),
                 "answer": "", "understanding": parsed.to_dict()}
     return None
 
@@ -175,14 +177,14 @@ def _relevance_result(text, catalog, glossary, metrics, threshold, caps,
     for entry in rules.get("out_of_scope", []) or []:
         label = entry.get("label", "out of scope")
         if re.search(entry.get("pattern_regex", r"^$"), text, re.I) \
-                and score < max(threshold, 0.34):
+                and score < max(threshold, tune("scope", "no_data_words_threshold_floor", 0.34)):
             return {"scope": "out_of_scope", "score": round(score, 3),
                     "reason": label,
                     "answer": f"That's outside what I can answer — I only query your "
                               f"connected database ({caps}), so I didn't run any query. "
                               f"Ask me about your data instead, e.g. counts, totals, "
                               f"trends or top records."}
-    if re.search(rules.get('vague_regex', r'^$'), text, re.I) or (not has_data_words and score == 0 and len(tokenize(text)) <= 3):
+    if re.search(rules.get('vague_regex', r'^$'), text, re.I) or (not has_data_words and score == 0 and len(tokenize(text)) <= tune("scope", "vague_max_tokens", 3)):
         return {"scope": "ambiguous", "score": round(score, 3), "reason": "too vague",
                 "answer": f"Could you be more specific? I can answer questions about "
                           f"{caps} — for example a count, a total grouped by a column, "
@@ -193,7 +195,7 @@ def _relevance_result(text, catalog, glossary, metrics, threshold, caps,
                 "answer": f"That doesn't seem related to your connected data ({caps}), "
                           f"so I didn't run any query. Ask about your tables/metrics "
                           f"and I'll answer from the live database."}
-    if score < threshold and len(set(tokenize(text)) & data_words) >= 3:
+    if score < threshold and len(set(tokenize(text)) & data_words) >= tune("scope", "data_words_min_overlap", 3):
         return {"scope": "in_scope", "score": round(score, 3),
                 "reason": "strong data-question shape", "answer": ""}
     if score < threshold and has_data_words:
@@ -206,9 +208,11 @@ def _relevance_result(text, catalog, glossary, metrics, threshold, caps,
 
 
 def _classify_inner(question: str, catalog, glossary=None, metrics=None,
-             threshold: float = 0.2, tenant_id: str = "") -> dict:
+             threshold: float | None = None, tenant_id: str = "") -> dict:
     """Return {scope, score, reason, answer} — answer set when we must not
     run any SQL (greeting / out_of_scope / ambiguous)."""
+    if threshold is None:
+        threshold = tune("scope", "default_threshold", 0.2, tenant_id)
     text = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", question or "")).strip()
     caps = _capabilities(catalog, metrics)
     rules = _rules(tenant_id)
@@ -223,7 +227,7 @@ def _classify_inner(question: str, catalog, glossary=None, metrics=None,
                              caps, rules)
 
 def classify(question: str, catalog, glossary=None, metrics=None,
-             threshold: float = 0.2, tenant_id: str = "") -> dict:
+             threshold: float | None = None, tenant_id: str = "") -> dict:
     """Classify + universal route (category/handler) for observability."""
     out = _classify_inner(question, catalog, glossary, metrics,
                           threshold=threshold, tenant_id=tenant_id)

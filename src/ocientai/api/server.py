@@ -66,10 +66,17 @@ class App:
         view = self._tenant_views.get(tenant_id)
         if view is None:
             view = object.__new__(App)
-            view.config, view.adapter = self.config, self.adapter
+            view.config = self.config
+            from ocientai.adapters.factory import make_tenant_adapter
+            from ocientai.adapters.pool import pooled_adapter
+            tenant_settings = self.tenants.budgets(tenant_id)
+            routed = make_tenant_adapter(tenant_settings, fallback=self.adapter)
+            view.adapter = routed if routed is self.adapter else pooled_adapter(
+                routed, int(self.config.perf_flag("pool_size", 4)),
+                float(self.config.perf_flag("pool_timeout_seconds", 10)))
             view.store = Store(self.config.store_path, tenant_id=tenant_id)
             view.engine = ChatEngine(
-                self.adapter, view.store, self._llm, self.config,
+                view.adapter, view.store, self._llm, self.config,
                 embedder=self._embedder,
                 escalation_llm=router_svc.make_escalation_llm(self.config))
             view._chat_slots = self._chat_slots
@@ -250,6 +257,39 @@ class App:
                   if isinstance(payload.get("synonyms") or [], list) else []}
         return self.store.upsert_metric(metric)
 
+    def improvements_report(self) -> dict:
+        from ocientai.services import improvements as imp
+        catalog = self.store.load_catalog()
+        if not catalog:
+            return {"catalog": None, "note": "Run All first"}
+        return {"profile_quality": imp.profile_quality(catalog),
+                "lineage": imp.lineage(catalog, self.store.load_glossary(), self.store.load_metrics()),
+                "glossary_conflicts": imp.glossary_conflicts(self.store.load_glossary(), self.store.load_metrics()),
+                "benchmark": imp.benchmark_summary(self.store),
+                "intent_calibration": imp.intent_calibration(self.store.feedback_rows()),
+                "history_threshold": imp.history_threshold_suggestion(self.store.history_candidates()),
+                "cache_tuning": imp.cache_tuning(ttl_seconds=int(self.config.ai_flag("cache_ttl_seconds", 3600))),
+                "scheduler_history": self.store.scheduler_history()}
+
+    def semantic_export(self) -> dict:
+        from ocientai.services import improvements as imp
+        catalog = self.store.load_catalog()
+        if not catalog: raise ValueError("Run All first")
+        return imp.semantic_export(catalog, self.store.load_glossary(), self.store.load_metrics())
+
+    def semantic_import(self, payload: dict) -> dict:
+        """Import glossary/metrics from a semantic export; returns diff.
+        Catalog tables are not overwritten (source DB stays truth)."""
+        from ocientai.services import improvements as imp
+        before = self.semantic_export()
+        for g in payload.get("glossary", []):
+            self.upsert_term(g)
+        for m in payload.get("metrics", []):
+            self.upsert_metric(m)
+        return {"diff": imp.semantic_diff(before, self.semantic_export()),
+                "imported_glossary": len(payload.get("glossary", [])),
+                "imported_metrics": len(payload.get("metrics", []))}
+
 
 def _learn_from_correction(store, question: str, corrected: str):
     """Single-token wording correction -> tenant-local synonym.
@@ -318,6 +358,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _gate(self) -> bool:
         """Auth + rate limit + audit for /api/* (health stays public)."""
         path = urlparse(self.path).path
+        if path.startswith("/api/v1/"):
+            self.path = "/api/" + path[len("/api/v1/"):]
+            path = urlparse(self.path).path
         if path in ("/api/health", "/api/ready", "/metrics") or \
                 not path.startswith("/api/"):
             return True
@@ -325,9 +368,18 @@ class _Handler(BaseHTTPRequestHandler):
         status = 200
         self._tenant_id = "default"
         try:
-            self._tenant_id = self.app.tenants.authenticate(
-                self.headers.get("X-Tenant-Id"),
-                self.headers.get("X-Tenant-Key"))
+            from ocientai.services.sso import sso_config, validate_bearer
+            auth = self.headers.get("Authorization", "")
+            if sso_config(self.app.config)["enabled"] and auth.startswith("Bearer "):
+                verdict = validate_bearer(auth[7:], self.app.config)
+                if not verdict["ok"]:
+                    raise PermissionError(verdict["error"])
+                self._sso = verdict
+                self._tenant_id = verdict.get("tenant_id") or "default"
+            else:
+                self._tenant_id = self.app.tenants.authenticate(
+                    self.headers.get("X-Tenant-Id"),
+                    self.headers.get("X-Tenant-Key"))
         except Exception:
             status = 403
         if status == 200 and not security.check_api_key(self.app.config.api_key,
@@ -417,7 +469,24 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/usage": lambda: send(self.app.tenants.usage_summary(
                 getattr(self, "_tenant_id", "default"))),
             "/api/tenant-metrics": self._get_tenant_metrics,
+            "/api/openapi.json": lambda: send(self._openapi()),
+            "/api/improvements": lambda: send(self._t().improvements_report()),
+            "/api/benchmark": lambda: send(__import__("ocientai.services.improvements", fromlist=["benchmark_summary"]).benchmark_summary(self._t().store)),
+            "/api/semantic/export": lambda: send(self._t().semantic_export()),
+            "/api/glossary/versions": lambda: send(self._t().store.glossary_versions()),
+            "/api/synonym-proposals": lambda: send(self._t().store.synonym_proposals()),
+            "/api/documents": lambda: send([{"id": d["id"], "title": d["title"]} for d in self._t().store.documents()]),
+            "/api/scheduled-answers": lambda: send(self._t().store.scheduled_answers()),
+            "/api/scheduler/history": lambda: send(self._t().store.scheduler_history()),
+            "/api/embed/widget": lambda: send(__import__("ocientai.services.improvements", fromlist=["embed_widget_html"]).embed_widget_html().encode(), content_type="text/html"),
         }
+
+    def _openapi(self) -> dict:
+        from ocientai.services.improvements import openapi_spec
+        routes = [("GET", p) for p in self._get_routes()] + \
+                 [("POST", p) for p in self._post_routes()] + \
+                 [("PUT", "/api/glossary"), ("PUT", "/api/metrics")]
+        return openapi_spec(routes)
 
     def _get_tenant_metrics(self) -> None:
         """Per-tenant observability: usage/budgets + accuracy +
@@ -545,6 +614,38 @@ class _Handler(BaseHTTPRequestHandler):
             c["question"], c.get("gold_sql"), c.get("expect", "rows"))
             for c in cases], 201)
 
+    def _post_python_sandbox(self) -> None:
+        from ocientai.services.improvements import python_sandbox
+        body = self._body()
+        self._send(python_sandbox(body.get("expression", ""), body.get("columns", []),
+                                  body.get("rows", []),
+                                  enabled=bool(self.app.config.improvement_flag("python_sandbox", False))))
+
+    def _post_chart_export(self) -> None:
+        from ocientai.services.improvements import chart_export_svg
+        body = self._body()
+        if body.get("format", "svg") == "svg":
+            self._send(chart_export_svg(body.get("columns", []), body.get("rows", []),
+                                        body.get("title", "")).encode(),
+                       content_type="image/svg+xml")
+        else:
+            self._send({"columns": body.get("columns", []), "rows": body.get("rows", [])})
+
+    def _post_synonym_proposal(self) -> None:
+        body = self._body(); self._send(self._t().store.propose_synonym(body["word"], body["canonical"]), 201)
+    def _post_document(self) -> None:
+        body = self._body(); self._send(self._t().store.add_document(body.get("title", ""), body.get("text", "")), 201)
+    def _post_document_search(self) -> None:
+        from ocientai.services.improvements import document_search
+        body = self._body(); self._send(document_search(body.get("query", ""), self._t().store.documents()))
+    def _post_scheduled_answer(self) -> None:
+        body = self._body()
+        self._send(self._t().store.schedule_answer(body.get("name", ""), body.get("question", ""),
+                   body.get("cron", ""), body.get("channel", "webhook"), body.get("destination", "")), 201)
+    def _post_synonym_decide(self) -> None:
+        parts = [x for x in self.path.split("/") if x]
+        self._send(self._t().store.decide_synonym_proposal(int(parts[2]), parts[3] == "approve"))
+
     def _post_loadtest(self) -> None:
         from ocientai.services.loadtest import run_loadtest
         body = self._body()
@@ -570,8 +671,15 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/tenants": self._post_tenant,
             "/api/onboarding": self._post_onboarding,
             "/api/golden": self._post_golden,
-            "/api/accuracy/run": lambda: send(self._t().accuracy(run=True)),
+            "/api/accuracy/run": lambda: self._send(self._t().accuracy(run=True)),
             "/api/loadtest": self._post_loadtest,
+            "/api/semantic/import": lambda: self._send(self._t().semantic_import(self._body())),
+            "/api/synonym-proposals": self._post_synonym_proposal,
+            "/api/documents": self._post_document,
+            "/api/documents/search": self._post_document_search,
+            "/api/scheduled-answers": self._post_scheduled_answer,
+            "/api/python-sandbox": self._post_python_sandbox,
+            "/api/chart/export": self._post_chart_export,
         }
 
     def _dispatch(self, exact: dict[str, Callable[[], None]],
@@ -604,6 +712,7 @@ class _Handler(BaseHTTPRequestHandler):
                 ("/api/run/", self._post_run),
                 ("/api/refresh/", self._post_refresh),
                 ("/api/history/candidates/", self._post_history_candidate),
+                ("/api/synonym-proposals/", self._post_synonym_decide),
             ))
         except Exception as exc:
             log.exception("request failed: %s %s", self.command, self.path)

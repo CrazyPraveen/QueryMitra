@@ -10,9 +10,12 @@ built from catalog/glossary/metric names; no domain words are added.
 """
 from collections import Counter
 
-GENERIC = ["What tables are available?",
-           "How many rows are in the largest table?",
-           "Show me the columns of the first table"]
+from ocientai.services.tuning import tune, tune_list
+
+GENERIC = tune_list("suggestions", "generic_questions",
+                    ["What tables are available?",
+                     "How many rows are in the largest table?",
+                     "Show me the columns of the first table"])
 
 
 def _human(name: str) -> str:
@@ -48,7 +51,7 @@ def _add_metrics(store, add, out, limit):
         metrics = []
     added = 0
     for m in metrics:
-        if len(out) >= limit or added >= 3:
+        if len(out) >= limit or added >= tune("suggestions", "metric_cap", 3):
             break
         before = len(out)
         add(f"What is {_human(m.get('name', ''))}?", "metric")
@@ -64,7 +67,7 @@ def _add_catalog(store, add, out, limit):
     if catalog and catalog.tables and len(out) < limit:
         tables = sorted(catalog.tables,
                         key=lambda t: -(t.row_count or 0))
-        for t in tables[:3]:
+        for t in tables[:tune("suggestions", "catalog_tables", 3)]:
             add(f"How many rows in {_human(t.name)}?", "catalog")
         for t in tables:
             if len(out) >= limit:
@@ -76,7 +79,7 @@ def _add_catalog(store, add, out, limit):
                                 ("INT", "REAL", "DECIMAL", "FLOAT",
                                  "NUMERIC", "DATE", "TIME"))
                     and c.distinct_count is not None
-                    and 2 <= c.distinct_count <= 50]
+                    and tune("suggestions", "dimension_min_distinct", 2) <= c.distinct_count <= tune("suggestions", "dimension_max_distinct", 50)]
             if dims:
                 add(f"Count of {_human(t.name)} by "
                     f"{_human(dims[0].name)}", "catalog")
@@ -96,7 +99,7 @@ def _add_catalog(store, add, out, limit):
             terms = []
         glossary_added = 0
         for term in terms:
-            if len(out) >= limit or glossary_added >= 2:
+            if len(out) >= limit or glossary_added >= tune("suggestions", "glossary_cap", 2):
                 break
             if getattr(term, "kind", "") == "metric":
                 before = len(out)
@@ -105,8 +108,9 @@ def _add_catalog(store, add, out, limit):
     return catalog
 
 
-def build_suggestions(store, limit: int = 8) -> dict:
-    limit = max(1, min(int(limit or 8), 24))
+def build_suggestions(store, limit: int | None = None) -> dict:
+    limit = max(1, min(int(limit or tune("suggestions", "default_limit", 8)),
+                       tune("suggestions", "max_limit", 24)))
     out: list[dict] = []
     seen: set[str] = set()
 

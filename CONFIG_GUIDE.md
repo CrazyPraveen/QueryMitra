@@ -32,7 +32,7 @@ they are never hardcoded and never shared across tenants.
 
 ## Reload behaviour
 
-- **Hot reload (next question):** understanding, prompts, scope, intent,
+- **Hot reload (next question):** tuning (thresholds/limits/cues, see CONFIG_AUDIT.md), understanding, prompts, scope, intent,
   synonyms, chart, narrator, UI — loaders cache by file mtime.
 - **Next Run All:** seeds (metrics/glossary/few-shot templates).
 - **Restart:** `config/app.toml` (model, DB adapter, server, automation,

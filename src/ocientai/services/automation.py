@@ -54,10 +54,13 @@ def cron_matches(expr: str, when: datetime) -> bool:
 
 
 class Scheduler:
-    def __init__(self, store=None, lock=None):
+    def __init__(self, store=None, lock=None, max_retries=2, backoff_seconds=0):
         self.jobs: dict[str, tuple[str, object]] = {}
         self.store = store
         self.lock = lock  # distcache scheduler lock (memory/Redis)
+        self.max_retries = max(0, int(max_retries))
+        self.backoff_seconds = max(0, float(backoff_seconds))
+        self.history: list[dict] = []
         self._last_fired: dict[str, str] = {}
         self._stop = threading.Event()
         self._thread = None
@@ -80,22 +83,38 @@ class Scheduler:
                 results.append({"job": name, "ok": True,
                                 "result": "skipped: lock held by another replica"})
                 continue
-            try:
-                outcome = fn()
-                results.append({"job": name, "ok": True, "result": outcome})
-                if self.store:
-                    self.store.log_run(f"schedule:{name}", "ok", str(outcome)[:500])
-            except Exception as exc:  # one bad job never kills the scheduler
+            attempts, last_exc = 0, None
+            for attempt in range(self.max_retries + 1):
+                attempts += 1
+                try:
+                    outcome = fn()
+                    entry = {"job": name, "ok": True, "result": outcome,
+                             "attempts": attempts}
+                    results.append(entry); self.history.append(entry)
+                    if self.store:
+                        self.store.log_run(f"schedule:{name}", "ok",
+                                           f"attempts={attempts} {str(outcome)[:450]}")
+                    last_exc = None; break
+                except Exception as exc:  # retry, then one bad job never kills scheduler
+                    last_exc = exc
+                    if attempt < self.max_retries and self.backoff_seconds:
+                        threading.Event().wait(self.backoff_seconds * (2 ** attempt))
+            if last_exc is not None:
                 log.exception("scheduled job %s failed", name)
-                results.append({"job": name, "ok": False, "error": str(exc)})
+                entry = {"job": name, "ok": False, "error": str(last_exc),
+                         "attempts": attempts}
+                results.append(entry); self.history.append(entry)
                 if self.store:
-                    self.store.log_run(f"schedule:{name}", "error", str(exc)[:500])
-            finally:
-                if handle is not None:
-                    handle.release()
+                    self.store.log_run(f"schedule:{name}", "error",
+                                       f"attempts={attempts} {last_exc}"[:500])
+            if handle is not None:
+                handle.release()
         return results
 
-    def start(self, tick_seconds: float = 20.0):
+    def start(self, tick_seconds: float | None = None):
+        if tick_seconds is None:
+            from ocientai.services.tuning import tune
+            tick_seconds = tune("automation", "scheduler_tick_seconds", 20.0)
         if self._thread and self._thread.is_alive():
             return self
         self._stop.clear()
@@ -114,7 +133,10 @@ class Scheduler:
 
 
 # --- webhooks ---------------------------------------------------------------
-def send_webhook(url: str, payload: dict, timeout: float = 5.0, opener=None) -> bool:
+def send_webhook(url: str, payload: dict, timeout: float | None = None, opener=None) -> bool:
+    if timeout is None:
+        from ocientai.services.tuning import tune
+        timeout = tune("automation", "webhook_timeout_seconds", 5.0)
     if not url:
         return False
     try:
@@ -187,12 +209,31 @@ def build_scheduler(app) -> Scheduler:
         notify(app.config, "digest", {"digest_markdown": result["digest_markdown"]})
         return {"alerts": len(result["alerts"])}
 
+    def scheduled_answers():
+        sent = []
+        for item in app.store.scheduled_answers():
+            if not item["enabled"] or not cron_matches(item["cron"], datetime.now()):
+                continue
+            result = app.chat(item["question"])
+            payload = {"event": "scheduled_answer", "name": item["name"],
+                       "question": item["question"], "answer": result.get("answer"),
+                       "channel": item["channel"], "destination": item["destination"]}
+            # webhook is delivered directly; email/slack need their configured
+            # webhook destination (no credentials are invented here)
+            delivered = send_webhook(item["destination"] or settings.get("webhook_url", ""), payload)
+            sent.append({"id": item["id"], "delivered": delivered})
+        return {"scheduled_answers": sent}
+    scheduler.max_retries = int(settings.get("max_retries", 2))
+    scheduler.backoff_seconds = float(settings.get("retry_backoff_seconds", 1))
     jobs = {"run_all": run_all, "drift": drift, "anomaly": anomaly,
-            "digest": digest, "retrain_check": lambda: retrain_check(app)}
+            "digest": digest, "retrain_check": lambda: retrain_check(app),
+            "scheduled_answers": scheduled_answers}
     for name, fn in jobs.items():
         expr = str(settings.get(f"{name}_schedule", "") or "").strip()
         if expr:
             scheduler.add(name, expr, fn)
+    if app.store.scheduled_answers():
+        scheduler.add("scheduled_answers", "* * * * *", scheduled_answers)
     return scheduler
 
 

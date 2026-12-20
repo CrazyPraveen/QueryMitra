@@ -9,7 +9,7 @@ from ocientai.config import AppConfig
 from ocientai.domain.catalog import Catalog
 from ocientai.domain.models import Intent, SqlResult
 from ocientai.core.logging_setup import get_logger
-from ocientai.services import (audit, critic, entity_link, future, guardrails, insights,
+from ocientai.services import (audit, critic, entity_link, future, guardrails, improvements, insights,
                                   metrics as metric_svc, planner, retrieval, router,
                                   scope as scope_svc, tokens, understanding as understanding_svc)
 log = get_logger('chat')
@@ -64,6 +64,7 @@ class _AskContext:
     rows: list[Any] = field(default_factory=list)
     live: bool = False
     understanding: Any = None
+    security: dict[str, Any] = field(default_factory=dict)
 
 
 class ChatEngine:
@@ -401,6 +402,13 @@ class ChatEngine:
                            "issues": ctx.verdict["issues"] + ast["issues"],
                            "warnings": ctx.verdict["warnings"] + ast["warnings"],
                            "ast": ast}
+        policies = cfg.improvement_flag("row_column_policies", {}) or {}
+        if policies:
+            secured = improvements.apply_row_column_security(columns, rows, ctx.role, policies)
+            columns, rows = secured["columns"], secured["rows"]
+            if secured["denied_columns"] or secured["rows_filtered"]:
+                warnings.append(f"Row/column security applied for '{ctx.role}'.")
+            ctx.security = secured
         ctx.calibrated = future.calibrated_confidence(
             result.confidence, critic_ok=ctx.verdict["ok"],
             critic_issues=len(ctx.verdict["issues"]),
@@ -558,6 +566,13 @@ class ChatEngine:
                 warnings.append(
                     f"Privacy: {', '.join(masked)} hidden for the "
                     f"'{ctx.role}' role.")
+        policies = cfg.improvement_flag("row_column_policies", {}) or {}
+        if policies:
+            secured = improvements.apply_row_column_security(columns, rows, ctx.role, policies)
+            columns, rows = secured["columns"], secured["rows"]
+            if secured["denied_columns"] or secured["rows_filtered"]:
+                warnings.append(f"Row/column security applied for '{ctx.role}'.")
+            ctx.security = secured
         ctx.calibrated = future.calibrated_confidence(
             result.confidence, critic_ok=ctx.verdict["ok"],
             critic_issues=len(ctx.verdict["issues"]),
@@ -600,6 +615,16 @@ class ChatEngine:
             understanding=(ctx.understanding.to_dict()
                            if ctx.understanding else None),
             active_learning_id=queued, masked_columns=masked,
+            verified=(improvements.verified_match(ctx.question, self._cached_examples(),
+                                                  self._cached_golden())
+                      if cfg.improvement_flag("verified_badge", True) else None),
+            row_column_security=getattr(ctx, "security", {}),
+            narrator_provenance=improvements.narrator_provenance(
+                narration["insights"], columns, rows, result.sql or ""),
+            chart_export={"formats": ["csv", "json", "svg"],
+                          "svg": improvements.chart_export_svg(columns, rows, result.explanation or "")}
+            if chart else None,
+            intent_calibration=improvements.intent_calibration(self._cached_feedback()),
             token_usage=ctx.token_usage, scope='in_scope', outcome='answered',
             scope_score=ctx.scope.get('score'), session_id=ctx.session_id,
             catalog_version=ctx.catalog_version, live=ctx.live, cached=False,
@@ -656,6 +681,12 @@ class ChatEngine:
             chart = insights.recommend_chart(columns, rows, result.intent.value,
                                              ctx.question, self.tenant_id) or chart
         chart = chart or self._auto_chart(result, columns, rows)
+        requested = next((t for t in improvements.CHART_TYPES
+                          if t in ctx.question.lower()), "")
+        if requested and columns and rows:
+            # donut is a pie variant in the follow-up vocabulary
+            chart = improvements.chart_spec(
+                columns, rows, "pie" if requested == "donut" else requested) or chart
         if chart and chart.get("chart_type") == "bar" and columns and any(
                 w in columns[0].lower()
                 for w in ("date", "ts", "time", "month", "day", "year")):
@@ -696,6 +727,22 @@ class ChatEngine:
                      output_check["invented_numbers"])
             narration = {"insights": [], "followups": narration["followups"]}
         return narration, output_check
+
+    def _cached_examples(self):
+        now = time.time()
+        if now - getattr(self, "_examples_at", 0) > 60:
+            self._examples_cache, self._examples_at = self.store.examples(), now
+        return self._examples_cache
+    def _cached_golden(self):
+        now = time.time()
+        if now - getattr(self, "_golden_at", 0) > 60:
+            self._golden_cache, self._golden_at = self.store.golden_questions(), now
+        return self._golden_cache
+    def _cached_feedback(self):
+        now = time.time()
+        if now - getattr(self, "_feedback_at", 0) > 60:
+            self._feedback_cache, self._feedback_at = self.store.feedback_rows(), now
+        return self._feedback_cache
 
     # --- helpers ---
     @staticmethod

@@ -1,13 +1,15 @@
 """Layer 1+7: query planner/decomposition + conversation follow-up resolution."""
 import re
 
-COMPLEX = re.compile(
+from ocientai.services.tuning import tune
+
+COMPLEX = re.compile(tune("planner", "complex_pattern",
     r"\b(compare|versus|vs\.?|growth|trend|month over month|year over year|"
     r"top \d+ .* (and|with)|average .* per|ratio|percentage|share of|"
-    r"who .* most|repeat|retention|churn)\b", re.I)
-FOLLOWUP = re.compile(
+    r"who .* most|repeat|retention|churn)\b"), re.I)
+FOLLOWUP = re.compile(tune("planner", "followup_pattern",
     r"^\s*(only|just|now|and|also|same|filter|break ?down|split|group|"
-    r"compare|what about|how about)\b", re.I)
+    r"compare|what about|how about)\b"), re.I)
 
 
 def plan_question(question: str, tables, metrics=None) -> dict:

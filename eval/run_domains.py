@@ -9,6 +9,7 @@ Usage: python3 eval/run_domains.py [domain ...]
 """
 import random
 import sqlite3
+import zlib
 import sys
 import tempfile
 from pathlib import Path
@@ -153,7 +154,9 @@ DOMAINS = {
 
 def create_db(domain, path):
     schema, tables = DOMAINS[domain]
-    rng = random.Random(hash(domain) % 10000)
+    # Stable seed: hash() is randomised per process for strings, which
+    # made case counts differ between runs (8,065 vs 8,017).
+    rng = random.Random(zlib.crc32(domain.encode()))
     conn = sqlite3.connect(path)
     conn.executescript(schema)
     for name, count, gen in tables:

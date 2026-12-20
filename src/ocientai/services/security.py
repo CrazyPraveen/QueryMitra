@@ -9,6 +9,8 @@ import hmac
 import threading
 import time
 
+from ocientai.services.tuning import tune
+
 
 def check_api_key(configured: str, provided: str | None) -> bool:
     if not configured:
@@ -43,7 +45,8 @@ class RateLimiter:
         with self._lock:
             tokens, last = self._buckets.get(client, (float(self.per_minute), now))
             tokens = min(float(self.per_minute),
-                         tokens + (now - last) * self.per_minute / 60.0)
+                         tokens + (now - last) * self.per_minute
+                         / tune("security", "rate_window_seconds", 60.0))
             if tokens < 1.0:
                 self._buckets[client] = (tokens, now)
                 return False

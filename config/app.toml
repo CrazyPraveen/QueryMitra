@@ -163,7 +163,9 @@ export_row_limit = 100000      # max rows for CSV/JSON export
 page_size = 100                # default result page size
 
 [automation]
-scheduler_enabled = false      # in-app cron scheduler (serve mode)
+scheduler_enabled = false
+max_retries = 2
+retry_backoff_seconds = 1      # in-app cron scheduler (serve mode)
 run_all_schedule = "0 2 * * *"         # nightly 02:00 metadata+profiling+glossary
 drift_schedule = "30 2 * * *"          # nightly schema-drift check (+auto glossary)
 anomaly_schedule = "0 * * * *"         # hourly metric anomaly check
@@ -192,3 +194,19 @@ async_api = false              # asyncio API is opt-in via FastAPI/uvicorn extra
 default_rate_per_minute = 600
 accuracy_gate = 0.98           # golden-question gate incl. correct clarifications
 confident_wrong_max = 0.005    # go-live ceiling for confident-but-wrong
+
+[improvements]
+verified_badge = true          # exact verified/golden question match badge
+semantic_export = true         # git-friendly semantic model export/import/diff
+benchmark_ui = true
+document_search = true         # BM25 over uploaded documents alongside DB
+embed_widget = true
+python_sandbox = false         # safe AST follow-on analysis; opt-in
+example_max_age_days = 365     # seed/history few-shot expiry (verified never expires)
+few_shot_diversity_lambda = 0.7
+cache_tuning = true
+sso_enabled = false            # OIDC/JWT bearer SSO scaffolding, fail-closed
+sso_issuer = ""
+sso_audience = ""
+sso_secret_env = "OA_SSO_SECRET"  # env var NAME only; secret never in config
+# row_column_policies = { analyst = { deny_columns = ["table.column"], row_filters = { region = "x" } } }

@@ -14,14 +14,18 @@ import unicodedata
 from types import SimpleNamespace
 
 from ocientai.domain.models import ChartSpec, Intent, SqlResult
+from ocientai.services.tuning import tune_list
 
 # Words that signal a measure rather than a dimension/entity.
-_REVENUE_WORDS = ("revenue", "sales", "income", "earnings", "spending", "spent")
-_MEASURE_HINTS = ("amount", "price", "revenue", "total", "value",
-                  "cost", "charge", "fee")
-_DIM_HINTS = ("city", "channel", "status", "category", "segment", "device",
-              "type", "state", "country", "region", "name")
-_DATE_HINTS = ("_ts", "_date", "date", "time", "_at")
+_REVENUE_WORDS = tuple(tune_list("mock", "revenue_words",
+    ["revenue", "sales", "income", "earnings", "spending", "spent"]))
+_MEASURE_HINTS = tuple(tune_list("mock", "measure_hints",
+    ["amount", "price", "revenue", "total", "value", "cost", "charge", "fee"]))
+_DIM_HINTS = tuple(tune_list("mock", "dimension_hints",
+    ["city", "channel", "status", "category", "segment", "device",
+     "type", "state", "country", "region", "name"]))
+_DATE_HINTS = tuple(tune_list("mock", "date_hints",
+    ["_ts", "_date", "date", "time", "_at"]))
 
 
 def _singular(word: str) -> str:
@@ -30,9 +34,10 @@ def _singular(word: str) -> str:
     return word[:-1] if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3 else word
 
 
-_NUMERIC_TYPES = ("int", "real", "float", "double", "decimal",
-                  "numeric", "number", "money")
-_HISTOGRAM_WORDS = ("histogram", "distribution", "spread", "distributed")
+_NUMERIC_TYPES = tuple(tune_list("mock", "numeric_types",
+    ["int", "real", "float", "double", "decimal", "numeric", "number", "money"]))
+_HISTOGRAM_WORDS = tuple(tune_list("mock", "histogram_words",
+    ["histogram", "distribution", "spread", "distributed"]))
 
 
 class _Table:

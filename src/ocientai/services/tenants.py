@@ -27,19 +27,18 @@ import time
 from pathlib import Path
 
 from ocientai.core.logging_setup import get_logger
+from ocientai.services.tuning import tune
 
 log = get_logger("tenants")
 
 TENANT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
 DEFAULT_TENANT = "default"
 
-DEFAULT_BUDGETS = {
-    "rate_per_minute": 600,        # questions/minute/tenant (0 = unlimited)
-    "daily_questions": 0,          # 0 = unlimited
-    "daily_tokens": 0,             # estimated LLM tokens/day (0 = unlimited)
-    "daily_cost_usd": 0.0,         # estimated spend/day (0 = unlimited)
-    "cost_per_1k_tokens_usd": 0.0,  # for cost estimation; mock = 0
-}
+DEFAULT_BUDGETS = {  # config/tuning.toml [tenants]; 0 = unlimited
+    name: tune("tenants", name, default)
+    for name, default in (("rate_per_minute", 600), ("daily_questions", 0),
+                          ("daily_tokens", 0), ("daily_cost_usd", 0.0),
+                          ("cost_per_1k_tokens_usd", 0.0))}
 
 
 class TenantError(Exception):

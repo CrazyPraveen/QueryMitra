@@ -2,8 +2,8 @@
 # Honest limit: Render's free tier (~512 MB RAM) cannot run the 3B model
 # locally, so this deploys the app in mock mode by default. For real AI
 # answers set OA_LLM_PROVIDER=openai_compatible + OA_LLM_BASE_URL +
-# OA_LLM_MODEL to a free model API, or use the Hugging Face Space
-# (deploy/huggingface/) which runs the model itself.
+# OA_LLM_MODEL to a model API, or run a local model via tunnel.
+# NOTE: Hugging Face Docker Spaces require paid PRO (verified Dec 2026).
 # Usage: Render dashboard -> New -> Blueprint -> pick this repo.
 services:
   - type: web

@@ -7,10 +7,14 @@ import csv
 import io
 import json
 
+from ocientai.services.tuning import tune
 
-def paginate(rows: list, page: int = 1, page_size: int = 100) -> dict:
+
+def paginate(rows: list, page: int = 1, page_size: int | None = None) -> dict:
     page = max(1, int(page))
-    page_size = max(1, min(int(page_size), 10000))
+    if page_size is None:
+        page_size = tune("export", "default_page_size", 100)
+    page_size = max(1, min(int(page_size), tune("export", "max_page_size", 10000)))
     total = len(rows)
     start = (page - 1) * page_size
     return {"rows": rows[start:start + page_size], "page": page,
@@ -19,7 +23,9 @@ def paginate(rows: list, page: int = 1, page_size: int = 100) -> dict:
             "has_next": start + page_size < total}
 
 
-def iter_csv(columns: list, rows, chunk_rows: int = 500):
+def iter_csv(columns: list, rows, chunk_rows: int | None = None):
+    if chunk_rows is None:
+        chunk_rows = tune("export", "chunk_rows", 500)
     """Yield CSV text chunks (header first)."""
     buffer = io.StringIO()
     writer = csv.writer(buffer)

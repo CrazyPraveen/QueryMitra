@@ -18,7 +18,10 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 
 class _HttpEmbedder:
-    def __init__(self, base_url: str, model: str, timeout: int = 30):
+    def __init__(self, base_url: str, model: str, timeout: int | None = None):
+        if timeout is None:
+            from ocientai.services.tuning import tune
+            timeout = tune("adapters", "embeddings_timeout_seconds", 30)
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout

@@ -1,20 +1,21 @@
-# Deploying OcientAI — free, online, with the small model
+# Deploying OcientAI — online options (Render-first free path)
 
 The LLM is **not in Git** (weights are ~2 GB). Git holds code, config,
 training data and the demo page. Pick a row:
 
 | Option | Cost | Real model? | Best for |
 |---|---|---|---|
-| **Hugging Face Space** (`deploy/huggingface/`) | ₹0 | ✅ 3B inside | public demo link |
+| Hugging Face Space (`deploy/huggingface/`) | **paid PRO for Docker/Gradio** (verified 19 Dec 2026) | ✅ 3B inside | only if PRO already paid |
 | GitHub Pages UI + `?backend=` | ₹0 | via backend | pretty front door |
 | Laptop + Cloudflare Tunnel (`deploy/cloudflare-tunnel.md`) | ₹0 | ✅ local | real DB work |
-| Render (`deploy/render.yaml`) | ₹0 tier | ❌ mock/external API | app-only hosting |
+| **Render (`deploy/render.yaml`) — recommended free** | ₹0 tier | ❌ mock/external API | app-only hosting, live demo |
 | Railway (`deploy/railway.json`) | trial credits | ❌ mock/external API | quick trial |
 
-## 1. Hugging Face Space — click by click (recommended)
+## 1. Hugging Face Space — paid PRO required for Docker (not free)
+> Correction (19 Dec 2026, verified on the account): Gradio/Docker Spaces require a paid PRO plan; only Static Spaces are free, and they cannot run the backend/model. Do not start a subscription just for this — use Render (section 4) for the free live app, or laptop + tunnel (section 3) for a real local model.
 1. Create a free account at https://huggingface.co/join and verify email.
 2. Go to https://huggingface.co/new-space → Space name: `OcientAI` →
-   License: Apache 2.0 → **SDK: Docker** → Hardware: **CPU basic (free)**
+   License: Apache 2.0 → **SDK: Docker** → Hardware: CPU (PRO plan)
    → Visibility: Public → **Create Space**.
 3. Get the code in (either way):
    - **Upload:** Space → **Files** tab → **Add file → Upload files** →
@@ -33,10 +34,10 @@ training data and the demo page. Pick a row:
    (Space page: `https://huggingface.co/spaces/<you>/OcientAI`).
 6. Ask "How many customers?" — sample DB + Run All ran on boot.
 
-**Honest free limits:** CPU-only (answers take seconds-to-a-minute);
+**Honest limits:** CPU-only (answers take seconds-to-a-minute);
 the Space **sleeps after inactivity**, first visit after sleep waits for
 wake + model reload; storage is **ephemeral** (sample data recreated on
-restart — never put real data/credentials here); free Spaces are public.
+restart — never put real data/credentials here); Spaces are public by default.
 For private/real-DB use, laptop + tunnel (section 3).
 
 ## 2. GitHub Pages UI pointing at your backend

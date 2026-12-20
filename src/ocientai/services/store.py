@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, metric TEXT, current 
 CREATE TABLE IF NOT EXISTS saved_questions (id INTEGER PRIMARY KEY, name TEXT, question TEXT, sql TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT, action TEXT, status INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS golden_questions (id INTEGER PRIMARY KEY, question TEXT UNIQUE, gold_sql TEXT, expect TEXT DEFAULT 'rows', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS glossary_versions (id INTEGER PRIMARY KEY, term TEXT, version INTEGER, payload TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS synonym_proposals (id INTEGER PRIMARY KEY, word TEXT, canonical TEXT, status TEXT DEFAULT 'pending', conflicts TEXT DEFAULT '[]', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, title TEXT, text TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS scheduled_answers (id INTEGER PRIMARY KEY, name TEXT, question TEXT, cron TEXT, channel TEXT DEFAULT 'webhook', destination TEXT DEFAULT '', enabled INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS accuracy_runs (id INTEGER PRIMARY KEY, tenant_id TEXT, accuracy REAL, confident_wrong_rate REAL, clarify_rate REAL, passed INTEGER, total INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
@@ -73,6 +77,9 @@ class Store:
         cols = [r[1] for r in self.conn.execute("PRAGMA table_info(examples)")]
         if "table_name" not in cols:  # migration: per-table few-shot tag
             self.conn.execute("ALTER TABLE examples ADD COLUMN table_name TEXT DEFAULT ''")
+        ecols = [r[1] for r in self.conn.execute("PRAGMA table_info(examples)")]
+        if "created_at" not in ecols:
+            self.conn.execute("ALTER TABLE examples ADD COLUMN created_at TEXT DEFAULT CURRENT_TIMESTAMP")
         # migration: enriched question log (scope/outcome/latency/feedback)
         hcols = [r[1] for r in self.conn.execute("PRAGMA table_info(history)")]
         for col, ddl in (("scope", "TEXT DEFAULT ''"), ("outcome", "TEXT DEFAULT ''"),
@@ -176,9 +183,82 @@ class Store:
         term.source = "human"
         self.conn.execute("INSERT OR REPLACE INTO glossary (term, payload, version) VALUES (?,?,?)",
                           (term.term.lower(), json.dumps(asdict(term)), term.version))
+        self.conn.execute(
+            "INSERT INTO glossary_versions (term, version, payload) VALUES (?,?,?)",
+            (term.term.lower(), term.version, json.dumps(asdict(term))))
         self.conn.commit()
         self._invalidate("glossary")
         return term
+
+    def glossary_versions(self, term: str = "") -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT term, version, payload, created_at FROM glossary_versions "
+            + ("WHERE term=? " if term else "") + "ORDER BY id DESC LIMIT 200",
+            (term.lower(),) if term else ()).fetchall()
+        return [{"term": t, "version": v, "payload": json.loads(p), "created_at": c}
+                for t, v, p, c in rows]
+
+    def propose_synonym(self, word: str, canonical: str) -> dict:
+        from ocientai.services.improvements import synonym_proposal
+        proposal = synonym_proposal(word, canonical, self.load_glossary())
+        cur = self.conn.execute(
+            "INSERT INTO synonym_proposals (word, canonical, conflicts) VALUES (?,?,?)",
+            (proposal["word"], proposal["canonical"], json.dumps(proposal["conflicts"])))
+        self.conn.commit()
+        return {"id": cur.lastrowid, **proposal}
+
+    def synonym_proposals(self, status: str = "pending") -> list[dict]:
+        return [{"id": i, "word": w, "canonical": c, "status": st,
+                 "conflicts": json.loads(conf or "[]"), "created_at": created}
+                for i, w, c, st, conf, created in self.conn.execute(
+                    "SELECT id, word, canonical, status, conflicts, created_at "
+                    "FROM synonym_proposals WHERE status=? ORDER BY id", (status,))]
+
+    def decide_synonym_proposal(self, proposal_id: int, approve: bool) -> dict:
+        row = self.conn.execute(
+            "SELECT word, canonical FROM synonym_proposals WHERE id=?",
+            (proposal_id,)).fetchone()
+        if not row:
+            raise ValueError("synonym proposal not found")
+        status = "approved" if approve else "rejected"
+        self.conn.execute("UPDATE synonym_proposals SET status=? WHERE id=?",
+                          (status, proposal_id)); self.conn.commit()
+        learned = self.learn_synonym(row[0], row[1]) if approve else None
+        return {"id": proposal_id, "status": status, "learned": learned}
+
+    def add_document(self, title: str, text: str) -> dict:
+        cur = self.conn.execute("INSERT INTO documents (title, text) VALUES (?,?)",
+                                (str(title)[:300], str(text)[:200000]))
+        self.conn.commit(); return {"id": cur.lastrowid, "title": title}
+
+    def documents(self) -> list[dict]:
+        return [{"id": i, "title": t, "text": x} for i, t, x in
+                self.conn.execute("SELECT id, title, text FROM documents ORDER BY id")]
+
+    def schedule_answer(self, name, question, cron, channel="webhook", destination="") -> dict:
+        from ocientai.services.automation import cron_matches
+        from datetime import datetime
+        cron_matches(cron, datetime.now())
+        if channel not in ("webhook", "email", "slack"):
+            raise ValueError("channel must be webhook, email or slack")
+        cur = self.conn.execute(
+            "INSERT INTO scheduled_answers (name, question, cron, channel, destination) VALUES (?,?,?,?,?)",
+            (str(name)[:200], str(question)[:2000], cron, channel, str(destination)[:500]))
+        self.conn.commit()
+        return {"id": cur.lastrowid, "name": name, "question": question, "cron": cron,
+                "channel": channel, "destination": destination, "enabled": True}
+
+    def scheduled_answers(self) -> list[dict]:
+        return [{"id": i, "name": n, "question": q, "cron": c, "channel": ch,
+                 "destination": d, "enabled": bool(e)}
+                for i, n, q, c, ch, d, e in self.conn.execute(
+                    "SELECT id,name,question,cron,channel,destination,enabled FROM scheduled_answers ORDER BY id")]
+
+    def scheduler_history(self, limit: int = 50) -> list[dict]:
+        return [{"kind": k, "status": st, "detail": d, "created_at": c}
+                for k, st, d, c in self.conn.execute(
+                    "SELECT kind,status,detail,created_at FROM runs WHERE kind LIKE 'schedule:%' ORDER BY id DESC LIMIT ?",
+                    (limit,))]
 
     # --- examples / history / feedback / runs ---
     def add_example(self, question: str, sql: str, source: str = "approved",
@@ -195,9 +275,10 @@ class Store:
     def examples(self) -> list[dict]:
         if "examples" not in self._cache:
             self._cache["examples"] = [
-                {"question": q, "sql": s, "source": src, "table": tbl or ""}
-                for q, s, src, tbl in self.conn.execute(
-                    "SELECT question, sql, source, table_name FROM examples "
+                {"question": q, "sql": s, "source": src, "table": tbl or "",
+                 "created_at": created}
+                for q, s, src, tbl, created in self.conn.execute(
+                    "SELECT question, sql, source, table_name, created_at FROM examples "
                     "WHERE approved=1")]
         return copy.deepcopy(self._cache["examples"])
 

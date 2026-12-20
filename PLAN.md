@@ -44,3 +44,27 @@ verified by tests + eval harness, documented, pushed to GitHub.
   generic-adapter PK/FK + full profiling, bar/line/pie frontend, 11-question
   eval at 1.0 execution accuracy (mock). Released as v1.0.0. Remaining known
   limits: live Ocient/Postgres/MySQL verification needs real connections.
+
+## Pending competitor-inspired improvements (20 Dec 2026)
+Done in v1.10.0 (code, not deployed):
+1. [x] Verified-query exact match + badge
+2. [x] Semantic model export/import + diff (JSON, git-friendly)
+3. [x] Benchmark/eval dashboard UI + active-learning panel/API
+4. [x] Row/column security policies per role (config)
+5. [x] Scheduled answers (webhook; email/Slack via webhook destination)
+6. [x] Embeddable chat widget + API v1/OpenAPI
+7. [x] Document search alongside DB (BM25)
+8. [x] Python follow-on sandbox (safe AST, config-gated, default off)
+Plus glossary/metadata/profiling/retrieval/calibration/chart/narrator/
+history/cache/scheduler improvements (services/improvements.py).
+
+Base code/structure:
+- [x] Full domain rerun v1.9.0: 8,065/8,065 (stable crc32 seed); retest after v1.10
+- [ ] Deploy v1.10 live verify (Render manual deploy; not done in this task)
+- [x] Training data regenerated multi-domain (7 schemas incl. housing)
+- [x] Per-tenant source DB routing; SSO OIDC/JWT scaffolding (fail-closed)
+- [ ] Real local LLM eval vs mock — BLOCKED: Praveen laptop Qwen setup
+- [ ] Load orders+order_items TiDB — BLOCKED: TiDB password reset/rotation first
+- [ ] Manual Run All — Praveen; repo rename — Praveen (GitHub Settings)
+- [ ] First GPU training run — BLOCKED: GPU/rental/Colab decision
+- [x] DEPLOY.md HF paid correction (Render-first free)

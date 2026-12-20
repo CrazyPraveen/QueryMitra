@@ -10,13 +10,17 @@ import math
 import re
 
 from ocientai.core.logging_setup import get_logger
+from ocientai.services.tuning import tune, tune_list
 log = get_logger("tokens")
 
-DEFAULT_BUDGETS = {  # fraction of usable input window per section
-    "system": 0.10, "schema": 0.45, "glossary": 0.10, "metrics": 0.05,
-    "examples": 0.20, "history": 0.05, "question": 0.05,
-}
-DROP_ORDER = ["examples", "history", "glossary", "schema"]  # first -> last
+DEFAULT_BUDGETS = {  # fraction of usable input window per section (config/tuning.toml [tokens])
+    name: tune("tokens", f"budget_{name}", default)
+    for name, default in (("system", 0.10), ("schema", 0.45),
+                          ("glossary", 0.10), ("metrics", 0.05),
+                          ("examples", 0.20), ("history", 0.05),
+                          ("question", 0.05))}
+DROP_ORDER = tune_list("tokens", "drop_order",
+                       ["examples", "history", "glossary", "schema"])
 
 
 class Tokenizer:
@@ -46,7 +50,7 @@ class Tokenizer:
                 log.debug("tokenizer encode failed, using approximation: %s", exc)
         # word-aware approximation: ~4 chars/token, punctuation counts extra
         words = len(re.findall(r"\S+", text))
-        return max(1, math.ceil(max(len(text) / 4, words * 1.3)))
+        return max(1, math.ceil(max(len(text) / tune("tokens", "chars_per_token", 4), words * tune("tokens", "word_token_factor", 1.3))))
 
     def truncate(self, text: str, max_tokens: int) -> str:
         if max_tokens <= 0:
