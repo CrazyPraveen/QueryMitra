@@ -3,34 +3,48 @@ import json
 import time
 from pathlib import Path
 
-GOLDEN = [
-    {"question": "how many customers are there?",
-     "gold_sql": "SELECT COUNT(*) FROM customers"},
-    {"question": "how many orders are there?",
-     "gold_sql": "SELECT COUNT(*) FROM orders"},
-    {"question": "orders by status",
-     "gold_sql": "SELECT status, COUNT(*) FROM orders GROUP BY status"},
-    {"question": "how many products are there?",
-     "gold_sql": "SELECT COUNT(*) FROM products"},
-    {"question": "how many events are there?",
-     "gold_sql": "SELECT COUNT(*) FROM events"},
-    {"question": "customers by city",
-     "gold_sql": "SELECT city, COUNT(*) FROM customers GROUP BY city"},
-    {"question": "customers by segment",
-     "gold_sql": "SELECT segment, COUNT(*) FROM customers GROUP BY segment"},
-    {"question": "orders by channel",
-     "gold_sql": "SELECT channel, COUNT(*) FROM orders GROUP BY channel"},
-    {"question": "products by category",
-     "gold_sql": "SELECT category, COUNT(*) FROM products GROUP BY category"},
-    {"question": "events by device",
-     "gold_sql": "SELECT device, COUNT(*) FROM events GROUP BY device"},
-    {"question": "total revenue by status",
-     "gold_sql": "SELECT status, SUM(total_amount) FROM orders GROUP BY status"},
-]
+def catalog_golden(catalog) -> list[dict]:
+    """Golden questions generated from the connected catalog alone."""
+    out = []
+    for table in catalog.tables:
+        out.append({"question": f"how many {table.name} are there?",
+                    "gold_sql": f"SELECT COUNT(*) FROM {table.name}"})
+        dim = next((c for c in table.columns
+                    if c.distinct_values and not c.name.endswith("_id")
+                    and "name" not in c.name), None)
+        if dim:
+            out.append({"question": f"{table.name} by {dim.name}",
+                        "gold_sql": f"SELECT {dim.name}, COUNT(*) FROM "
+                                    f"{table.name} GROUP BY {dim.name}"})
+            out.append({"question": f"top 5 {dim.name} values in "
+                                    f"{table.name} by count",
+                        "gold_sql": f"SELECT {dim.name}, COUNT(*) FROM "
+                                    f"{table.name} GROUP BY {dim.name} "
+                                    f"ORDER BY COUNT(*) DESC LIMIT 5"})
+        measure = next((c for c in table.columns
+                        if not c.name.endswith("_id") and any(
+                            x in (c.data_type or "").lower() for x in
+                            ("int", "real", "float", "double", "decimal",
+                             "numeric"))), None)
+        if measure:
+            out.append({"question": f"total {measure.name.replace('_', ' ')} "
+                                    f"in {table.name}",
+                        "gold_sql": f"SELECT SUM({measure.name}) FROM "
+                                    f"{table.name}"})
+    return out
+
+
+# Template fallback only; run_eval prefers catalog-generated golden.
+GOLDEN = [{"question": "how many {table} are there?",
+           "gold_sql": "SELECT COUNT(*) FROM {table}"}]
 
 
 def run_eval(app, golden: list[dict] | None = None) -> dict:
-    golden = golden or GOLDEN
+    if not golden:
+        try:
+            golden = catalog_golden(app.store.load_catalog())
+        except Exception:
+            golden = GOLDEN
     results = []
     for case in golden:
         started = time.time()
@@ -62,7 +76,12 @@ def grow_golden(store, base: list[dict] | None = None) -> list[dict]:
     queries only. Seed-table templates are excluded: they are generated
     patterns, not human-verified golden questions, and at 10/table they
     would swamp the eval denominator."""
-    golden = list(base or GOLDEN)
+    if base is None:
+        try:
+            base = catalog_golden(store.load_catalog())
+        except Exception:
+            base = GOLDEN
+    golden = list(base)
     seen = {g["question"].lower() for g in golden}
     for example in store.examples():
         if example.get("source") == "seed_table":

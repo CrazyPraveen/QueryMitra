@@ -134,6 +134,39 @@ def test_generate_dataset_end_to_end_tmp():
         stats2 = sd.generate_dataset(db, str(Path(tmp) / "t2"), seed=42)
         assert stats2["train"]["rows"] == stats["train"]["rows"]
 
+def test_generate_candidates_parameterised_by_any_catalog():
+    """Hospital catalog: same families, only hospital words, valid SQL."""
+    from ocientai.domain.catalog import Catalog, Column, Join, Table
+    patients = Table("patients", row_count=100, columns=[
+        Column("patient_id", "INTEGER", is_primary_key=True,
+               min_value=1, max_value=100),
+        Column("ward", "TEXT", distinct_count=2,
+               distinct_values=["ICU", "General"])])
+    admissions = Table("admissions", row_count=500, columns=[
+        Column("admission_id", "INTEGER", is_primary_key=True),
+        Column("patient_id", "INTEGER", min_value=1, max_value=100),
+        Column("admitted_at", "TEXT", min_value="2026-01-01",
+               max_value="2026-12-01"),
+        Column("diagnosis", "TEXT", distinct_count=2,
+               distinct_values=["Fever", "Fracture"]),
+        Column("bed_days", "INTEGER", min_value=1, max_value=14),
+        Column("bill_amount", "REAL", min_value=100.0, max_value=9000.0)])
+    catalog = Catalog(tables=[patients, admissions], joins=[
+        Join("admissions", "patient_id", "patients", "patient_id",
+             "inferred")])
+    candidates = sd.generate_candidates(catalog, random.Random(1))
+    assert len(candidates) > 50
+    assert len({c.family for c in candidates}) >= 8
+    text = " ".join(c.question.lower() + " " + (c.sql or "").lower()
+                    for c in candidates)
+    for business in ("revenue", "customer", "orders", "product", "sales"):
+        assert business not in text, business
+    assert "bed days" in text and "ward" in text
+    from ocientai.services.guardrails import validate_sql
+    for cand in candidates:
+        if cand.sql:
+            validate_sql(cand.sql)
+
 
 if __name__ == "__main__":
     run_tests(globals())

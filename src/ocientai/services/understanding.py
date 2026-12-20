@@ -75,6 +75,8 @@ def _singular(word: str) -> str:
         return word[:-2]
     if word.endswith("uses") and len(word) > 4:
         return word[:-2]  # statuses -> status, buses -> bus
+    if word.endswith("ses") and len(word) > 4:
+        return word[:-1]  # bases -> base, cases -> case
     return word[:-1] if word.endswith("s") and not word.endswith(
         ("ss", "us", "is")) and len(word) > 3 else word
 
@@ -216,8 +218,10 @@ class _Empty:
 
 
 def _is_numeric(col) -> bool:
-    return any(t in (col.data_type or "").lower() for t in NUMERIC_TYPES) \
-        or any(h in col.name for h in MEASURE_HINTS + ("quantity",))
+    dtype = (col.data_type or "").lower()
+    if dtype:
+        return any(t in dtype for t in NUMERIC_TYPES)
+    return any(h in col.name for h in MEASURE_HINTS + ("quantity",))
 
 
 def _is_date(col) -> bool:
@@ -253,7 +257,7 @@ def _correct_typos(text: str, vocab: _Vocab, cfg=None) -> tuple[str, list[str]]:
         "at", "least", "most", "equals", "equal", "not", "no", "yes",
         "sql", "query", "table", "tables", "column", "columns", "schema",
         "weather", "news", "hello", "hi", "thanks", "today", "yesterday",
-        "tomorrow", "placed", "orders", "order", "customers", "customer"}
+        "tomorrow", "placed"}
     fixed, notes = [], []
     for token in _tokens(text):
         if token in known or token.isdigit() or len(token) < 3:
@@ -784,7 +788,7 @@ def _trap_bare_summary_and_list(ctx: _TrapCtx):
         names = ", ".join(vocab.tables)
         return ("clarify_ambiguous", {},
                 f"Summary of what? Name a table ({names}), e.g. "
-                f"'summary of {next(iter(vocab.tables), 'orders')}'.")
+                f"'summary of {next(iter(vocab.tables), 'table')}'.")
     if re.search(r"\b(list|show|all)\b", text) and \
             re.search(r"\ball\b", text):
         cols = _distinct_columns_in(text, vocab, tables)
@@ -830,7 +834,7 @@ def _trap_null_and_today(ctx: _TrapCtx):
         r"\b(empty|null|blank|missing)\b|\bno\s+(\w+)\b|\bwithout\s+(\w+)\b",
         text)
     if null_match and entity and not re.search(
-            r"\b(no orders|never|without double)\b", text):
+            r"\b(never|without double)\b", text):
         cols = _distinct_columns_in(text, vocab, tables)
         word = null_match.group(2) or null_match.group(3) or ""
         if not cols and word:
@@ -902,10 +906,10 @@ def _trap_bare_best_and_frequency(ctx: _TrapCtx):
     if cfg.precedence("clarify_bare_best", True) and entity and \
             re.search(r"\b(best|worst)\b", text) and not re.search(
                 r"\b(by|selling|sold|spending|revenue|sales|quantity|"
-                r"orders|amount|price)\b", text):
+                r"count|amount|price|value|total)\b", text):
         return ("clarify_ambiguous", {},
-                f"Best {entity} by what — spending/revenue, number of "
-                f"orders, or quantity? E.g. 'best customer by spending'.")
+                f"Best {entity} by what — total value, number of "
+                f"related records, or quantity? E.g. 'best {entity} by total'.")
     # frequency: most frequent/common <dimension>
     if has(cfg.vocab("frequency_words")):
         cols = _distinct_columns_in(text, vocab, tables)
@@ -928,8 +932,8 @@ def _trap_ranking(ctx: _TrapCtx):
             r"\b(in each|per group|each category|each city)\b", text):
         table = vocab.tables[entity]
         by_qty = "quantity" in text or "selling" in text or "sold" in text
-        by_orders = bool(re.search(r"\b(number of orders|most orders|"
-                                   r"order count)\b", text))
+        by_orders = bool(re.search(
+            r"\b(number of|most|count of)\s+\w+\b", text))
         measure = _default_measure(vocab, entity)
         # explicit measure column named (price/amount/quantity)
         cols = _distinct_columns_in(text, vocab, tables)
@@ -938,7 +942,7 @@ def _trap_ranking(ctx: _TrapCtx):
                                                      c["column"]))), None)
         if explicit and re.search(
                 r"\b(highest|lowest|maximum|minimum|largest|smallest)\b",
-                text) and not re.search(r"\b(product|customer)\b", text):
+                text) and entity not in text.split():
             return ("ranking", {"kind": "extreme_value",
                                 "columns": [explicit], "asc": rank_asc}, "")
         return ("ranking", {"kind": "entity", "table": entity,
@@ -1169,9 +1173,7 @@ def _compose_trap_ranking_head(ctx: _ComposeTrapCtx):
         measure = d.get("measure") or {}
         if d.get("by_orders"):
             # count joined rows per entity
-            other = next((n for n in sorted(
-                              vocab.tables,
-                              key=lambda n: 0 if n == "orders" else 1)
+            other = next((n for n in sorted(vocab.tables)
                           if n != d["table"] and vocab.column(
                               n, f"{_singular(d['table'])}_id")), "")
             if other:
@@ -1180,7 +1182,7 @@ def _compose_trap_ranking_head(ctx: _ComposeTrapCtx):
                        f"FROM {d['table']} e JOIN {other} m "
                        f"ON m.{fk} = e.{fk} GROUP BY e.{label} "
                        f"ORDER BY count {direction} LIMIT 1")
-                return sql, None, f"Top {d['table']} by order count."
+                return sql, None, f"Top {d['table']} by related record count."
     ctx.table, ctx.label, ctx.direction, ctx.measure = table, label, direction, measure
     return _CONTINUE
 
@@ -1435,7 +1437,8 @@ def _understand_hits_dim_words(ctx: _UnderstandCtx):
             r"chart\b|graph\b)[a-z]+)?)", text):
         _kw, _phrase = _m.group(1), _m.group(2)
         _words = [w for w in _phrase.split()
-                  if w not in stop_words and w not in TIME_UNITS
+                  if (w not in stop_words or w in vocab.words)
+                  and w not in TIME_UNITS
                   and w not in ("revenue", "sales", "count", "total",
                                 "amount", "spending")]
         if not _words:
@@ -1474,7 +1477,7 @@ def _understand_measure_hits(ctx: _UnderstandCtx):
                       " spending ", " spent ", " varumanam ", " virpanai "))
     col_hits.sort(key=lambda h: (
         h[1] != h[2][2].replace("_", " "),  # explicit column phrase first
-        h[2][1] != u.entity_table, h[2][2] != "total_amount", h[0]))
+        h[2][1] != u.entity_table, h[0]))
     for _pos, phrase, (_k, tname, cname) in col_hits:
         col = vocab.column(tname, cname)
         if col is None:
@@ -1485,6 +1488,9 @@ def _understand_measure_hits(ctx: _UnderstandCtx):
             if not u.dimension_column:
                 u.dimension_table, u.dimension_column = tname, cname
             continue
+        if phrase in ("count", "total", "sum", "average", "avg") and \
+                phrase != cname.replace("_", " "):
+            continue  # agg word alone is not a measure column
         if _is_numeric(col) and not cname.endswith("_id") \
                 and not u.measure_column:
             u.measure_table, u.measure_column = tname, cname
@@ -1514,9 +1520,6 @@ def _understand_measure_fallback(ctx: _UnderstandCtx):
         phrase == cname.replace("_", " ")
         for _p, phrase, (_k, _t, cname) in col_hits
         if cname == u.measure_column)
-    if "order value" in text and vocab.column("orders", "total_amount"):
-        u.measure_table, u.measure_column = "orders", "total_amount"
-        explicit_measure = True
     if revenueish and not explicit_measure:
         found = _default_measure(vocab, u.entity_table)
         if found:
@@ -1532,7 +1535,7 @@ def _understand_top_dimension(ctx: _UnderstandCtx):
     vocab, text, u = ctx.vocab, ctx.text, ctx.u
     top_dim = re.search(r"\b(?:top|highest|lowest|bottom)\s+\d+\s+"
                         r"([a-z]+(?:\s+[a-z]+)?)(?:\s+values)?"
-                        r"(?:\s+in\s+[a-z]+)?\s+by\b", text) or \
+                        r"(?:\s+in\s+[a-z]+(?:\s+[a-z]+)?)?\s+by\b", text) or \
         re.search(r"\b(?:top|bottom)\s+\d+\s+([a-z]+)\s+values\b",
                   text)
     if top_dim and not u.dimension_column:
@@ -1832,7 +1835,7 @@ def _understand_numeric_filters(ctx: _UnderstandCtx):
                 text):
             if not _cmp_col or "having" in text or _agg_threshold:
                 continue
-            if any(w in padded for w in (" who ", " customers who ",
+            if any(w in padded for w in (" who ",
                                          " having ", " repeat ")):
                 continue
             op = {"above": ">", "over": ">", "greater than": ">",
@@ -1901,9 +1904,12 @@ def _understand_composed_grouped(ctx: _UnderstandCtx):
                 wants_avg = bool(re.search(
                     r"\b(average|avg|mean)\b", text))
                 wants_sum = revenueish or bool(re.search(
-                    r"\b(sum|total)\s+(of\s+)?(revenue|sales|amount|"
-                    r"order amount|spending)\b", text)) or bool(
-                    re.search(r"\b(revenue|sales|spending)\b", text))
+                    r"\b(sum|total)\s+(of\s+)?(\w+\s+)?(revenue|sales|amount|value|"
+                    r"spending)\b", text)) or bool(
+                    re.search(r"\b(revenue|sales|spending)\b", text)) or (
+                    bool(u.measure_column) and
+                    u.measure_column.replace("_", " ") in text and
+                    bool(re.search(r"\b(total|sum)\b", text)))
                 if wants_avg or wants_sum:
                     if not u.measure_column:
                         found = _default_measure(vocab, entity)
@@ -2031,7 +2037,15 @@ def _understand_operation_choice(ctx: _UnderstandCtx):
     threshold, complex_hits) = (
         ctx.cfg, ctx.agg_words, ctx.text, ctx.u, ctx.padded, ctx.revenueish,
         ctx.is_histogram, ctx.two_dim, ctx.threshold, ctx.complex_hits)
-    if (complex_hits or two_dim or threshold) and not is_histogram and not (
+    _explicit_measure = bool(u.measure_column) and \
+        u.measure_column.replace("_", " ") in text
+    if _explicit_measure and re.search(
+            r"\b(total|sum|average|avg|mean)\b", text) and \
+            set(complex_hits) <= {" rate", "rate by", "distinct", "unique"} \
+            and not two_dim and not threshold:
+        u.operation = "avg" if re.search(
+            r"\b(average|avg|mean)\b", text) else "sum"
+    elif (complex_hits or two_dim or threshold) and not is_histogram and not (
             set(complex_hits) <= {"in each", "per group"}
             and u.dimension_column and not two_dim and not threshold
             and not re.search(r"\b(top|best|worst|highest|lowest)\b", text)):
@@ -2097,7 +2111,7 @@ def _understand_operation_refine(ctx: _UnderstandCtx):
                      _singular(name).replace("_", " "),
                      _singular(name).replace("_", "")))
     if _total_table and u.entity_table and not revenueish and \
-            u.operation == "sum" and not any(
+            u.operation in ("sum", "list") and not any(
                 phrase == u.measure_column.replace("_", " ")
                 for _p, phrase, _t in col_hits):
         u.operation, u.measure_table, u.measure_column = "count", "", ""
@@ -2633,15 +2647,23 @@ def _compose_sql_list_joined(ctx: _ComposeSqlCtx):
         ctx.u, ctx.catalog, ctx.vocab, ctx.where, ctx.table, ctx.agg)
     if u.operation == "list" and u.limit and not u.measure_column:
             joined_measure = None
+            candidates = []
             for other in vocab.tables.values():
                 if other.name == table.name:
                     continue
                 path = _join_path(catalog, table.name, other.name)
-                mcol = next((c.name for c in other.columns
-                             if c.name == "total_amount"), "")
-                if path and mcol:
-                    joined_measure = (other.name, mcol)
-                    break
+                if not path:
+                    continue
+                for hint in ("amount", "value", "total", "cost", "price"):
+                    mcol = next((c.name for c in other.columns
+                                 if hint in c.name and _is_numeric(c)
+                                 and not c.name.endswith("_id")), "")
+                    if mcol:
+                        candidates.append((len(path), other.name, mcol))
+                        break
+            if candidates:
+                candidates.sort()
+                joined_measure = (candidates[0][1], candidates[0][2])
             if joined_measure:
                 fs, al = _from_clause(catalog, table.name,
                                       {table.name, joined_measure[0]})

@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.9.0 — full generalization audit (every file)
+- Audited all 229 files (GENERALIZATION_AUDIT.md, file-by-file
+  classification). Runtime src+config+UI derive entity/measure/
+  filter/join from the connected catalog; business-noun examples
+  stripped from config banks (prompts/intent/chart/understanding/
+  synonyms/seeds now catalog-placeholder templates), metric/glossary
+  seeds catalog-derived with catalog-gated named metrics, synthdata
+  families catalog-parameterised, mock complex shapes composed from
+  join graph, suggestions/golden/bench catalog-generated.
+- Unseen-domain proof eval/run_domains.py: hospital, sales,
+  auctions, network, military schemas, catalog combinatorial cases
+  scored row-for-row vs gold SQL (see audit/report for pass rates).
+- General fixes from domain failures: explicit measure phrases
+  ending in count/rate/level, top-N dimension values in multiword
+  tables, "show me total <table>" counts, X-by-Y table grouping
+  (catalog words beat stop words), numeric type trusted over name
+  hints, singular bases->base.
+
+
 ## v1.8.9 — general slot defaults + catalog combinatorial eval
 - Slot defaults in understanding/composer, derived from the catalog
   (no sample names): compound table/column spellings

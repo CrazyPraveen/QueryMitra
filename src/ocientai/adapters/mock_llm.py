@@ -11,12 +11,14 @@ the question does not match a shape it understands.
 """
 import re
 import unicodedata
+from types import SimpleNamespace
 
 from ocientai.domain.models import ChartSpec, Intent, SqlResult
 
 # Words that signal a measure rather than a dimension/entity.
 _REVENUE_WORDS = ("revenue", "sales", "income", "earnings", "spending", "spent")
-_MEASURE_HINTS = ("amount", "price", "revenue", "total", "value", "cost")
+_MEASURE_HINTS = ("amount", "price", "revenue", "total", "value",
+                  "cost", "charge", "fee")
 _DIM_HINTS = ("city", "channel", "status", "category", "segment", "device",
               "type", "state", "country", "region", "name")
 _DATE_HINTS = ("_ts", "_date", "date", "time", "_at")
@@ -39,6 +41,7 @@ class _Table:
         self.columns: list[str] = []
         self.types: dict[str, str] = {}
         self.values: dict[str, list[str]] = {}
+        self.pk: list[str] = []
         for chunk in cols_text.split(";"):
             chunk = chunk.strip()
             if not chunk:
@@ -48,6 +51,8 @@ class _Table:
             self.columns.append(col)
             if len(parts) > 1:
                 self.types[col] = parts[1].lower()
+            if "PK" in parts[2:]:
+                self.pk.append(col)
             match = re.search(r"values=([^\s]+)", chunk)
             if match:
                 self.values[col] = match.group(1).split("|")
@@ -80,14 +85,20 @@ class MockLlmProvider:
     """Rule-based demo provider (labelled mock everywhere it surfaces)."""
 
     def generate_sql(self, system_prompt: str, user_prompt: str) -> SqlResult:
+        raw = user_prompt.rsplit("QUESTION:", 1)[-1]
+        # Correction retries append critic/execution feedback after the
+        # question; it is not part of the question and its wording
+        # ('has no GROUP BY') must not steer the rule engine.
+        raw = re.split(r"\n(?:CRITIC ISSUES|EXECUTION ERROR|"
+                       r"PREVIOUS ATTEMPT FAILED):", raw)[0]
         question = re.sub(r"\s+", " ", unicodedata.normalize(
-            "NFKC", user_prompt.rsplit("QUESTION:", 1)[-1])).strip()
+            "NFKC", raw)).strip()
         q = " " + question.lower().strip(" ?.!,") + " "
         q = re.sub(r"[,;:()]", " ", q)
         tables = [_Table(name, cols) for name, cols in
                   re.findall(r"TABLE (\w+) \(([^)]*)\)", user_prompt)]
         # compound/spaced spellings of any schema table, derived from
-        # the schema itself: orderitems / order items -> order_items
+        # the schema itself: joined/spaced spellings -> underscored name
         for table in sorted(tables, key=lambda t: -len(t.name)):
             if "_" not in table.name:
                 continue
@@ -122,11 +133,12 @@ class MockLlmProvider:
                   or self._count(q, tables, grounded, intent)
                   or self._listing(q, tables, grounded, intent))
         if result is None:
+            example = tables[0].name
             return self._clarify(
                 "Demo mode (mock, no real LLM connected) could not map that "
-                "question to the schema. Try e.g. 'how many customers', "
-                "'revenue by city', 'top 5 customers', 'orders by status', "
-                "or connect a real model for free-form questions.")
+                f"question to the schema. Try e.g. 'how many {example}', "
+                f"'top 5 {example}', or connect a real model for "
+                "free-form questions.")
         result.validate()
         return result
 
@@ -328,12 +340,16 @@ class MockLlmProvider:
         mentioned = self._mentioned(q, tables)
         if mentioned and mentioned.measure_col():
             return mentioned
-        if any(w in q for w in _REVENUE_WORDS + ("order", "amount", "value")):
-            for hint in ("total_amount", "amount", "revenue", "price"):
-                for table in tables:
-                    if hint in table.columns or table.col(hint) == hint:
-                        if "item" not in table.name or "item" in q:
-                            return table
+        if any(w in q for w in _REVENUE_WORDS + ("amount", "value")):
+            for hint in ("amount", "revenue", "price", "charge"):
+                candidates = [t for t in tables
+                              if t.col(hint) is not None]
+                if candidates:
+                    # Fact table (measure + date) over a bridge table
+                    # whose line-level measure would fan out.
+                    candidates.sort(key=lambda t: (
+                        t.date_col() is None, t is not mentioned))
+                    return candidates[0]
             for table in tables:
                 if table.measure_col():
                     return table
@@ -382,7 +398,7 @@ class MockLlmProvider:
         """Distinct-values exploration (defence in depth; understanding
         compose normally handles this first). 'Total distinct values in
         customer order table and list few' -> distinct counts + samples
-        per key column for BOTH named tables, never SUM(total_amount)."""
+        per key column for BOTH named tables, never a measure SUM."""
         if self._distinct_gate(q):
             return None
         mentioned, tokens = self._distinct_mentioned(q, tables)
@@ -487,7 +503,7 @@ class MockLlmProvider:
         Numeric column -> equal-width buckets (data-driven min/max, FLOOR
         bucket index, count per bucket). Date column -> period buckets.
         Categorical column -> count per value. Table only (e.g.
-        'histogram for customers') -> pick a sensible column: numeric
+        'histogram for <table>') -> pick a sensible column: numeric
         measure, else date, else low-cardinality dimension; the choice
         and alternatives are stated in the explanation. Only when no
         sensible column exists do we clarify, listing the options.
@@ -633,7 +649,7 @@ class MockLlmProvider:
                     if token and f" {token} " in q or f" {token}s " in q:
                         # distinctive token (city/amount/price/...); a
                         # bare table word ('customer') must not match
-                        # customer_id-style columns via their prefix.
+                        # entity-id-style columns via their prefix.
                         if token not in ("id",) and len(token) > 2:
                             score = 50 + len(token)
                 if score and table is mentioned:
@@ -650,373 +666,1410 @@ class MockLlmProvider:
         return None, None, False
 
     # ---------------------------------------------------------- complex
+    # Catalog-derived composers for the hard shapes (anti/LEFT joins,
+    # both-types self-joins, pairs, distinct-via-join, two-dimension
+    # grouping, top-entity-with-filter, HAVING/repeat, dimension joins,
+    # monthly windows, top-per-group, buckets, cohorts/rates).
+    # Every table, column, join and literal below is resolved from the
+    # schema prompt (tables/columns/profiled values/JOIN lines/grounded
+    # values); no sample-schema name or value appears in this logic, so
+    # the same shapes compose on any connected catalog.  A shape whose
+    # slots cannot be grounded returns None and falls through.
     def _complex(self, q, tables, joins, grounded, intent):
-        """Hard shapes: anti/LEFT joins, HAVING, windows, share %, CASE
-        buckets, cohorts, rates, top-per-group. Pattern-based on the
-        question's structure (entities/dimensions/thresholds parsed),
-        not on exact question strings."""
-        by_name = {t.name: t for t in tables}
-        cust, prod = by_name.get("customers"), by_name.get("products")
-        ords, items, evts = (by_name.get("orders"), by_name.get("order_items"),
-                             by_name.get("events"))
-        # No global table gate: schema linking may omit tables a pattern
-        # needs; each pattern checks its own trigger words.
-        T = Intent.TABLE if intent is Intent.ANSWER else intent
-        num = lambda s: s.replace(",", "")
-        status = next((s for s in ("completed", "cancelled", "pending",
-                                   "refunded") if f" {s} " in q), None)
-        category = next((c for c in ("electronics", "apparel", "grocery",
-                                     "furniture") if f" {c} " in q), None)
-        segment = next((s for s in ("enterprise", "retail", "wholesale")
-                        if f" {s} " in q), None)
-        city = next((c for c in ("chennai", "coimbatore", "bengaluru",
-                                 "mumbai", "delhi", "hyderabad")
-                     if f" {c} " in q), None)
-        return (self._complex_never(q, intent, T, status)
-                or self._complex_join_criteria(
-                    q, intent, evts, category, status, segment)
-                or self._complex_category_joins(
-                    q, intent, T, status, segment, city)
-                or self._complex_having(q, intent, T, num)
-                or self._complex_monthly(q, intent)
-                or self._complex_top_per_group(q, T)
-                or self._complex_buckets(q, intent, num)
-                or self._complex_cohort_rates(q, intent))
+        ctx = SimpleNamespace(
+            q=q, tables=tables, joins=joins, grounded=grounded,
+            intent=intent,
+            table_intent=Intent.TABLE if intent is Intent.ANSWER else intent,
+            by_name={t.name: t for t in tables})
+        ctx.mentioned = self._cx_mentioned(ctx)
+        ctx.hits = self._cx_hits(ctx)
+        return (self._cx_never(ctx)
+                or self._cx_join_criteria(ctx)
+                or self._cx_dimension_joins(ctx)
+                or self._cx_having(ctx)
+                or self._cx_monthly(ctx)
+                or self._cx_top_per_group(ctx)
+                or self._cx_buckets(ctx)
+                or self._cx_cohort_rates(ctx))
 
-    def _complex_never(self, q, intent, T, status):
-        # --- anti-joins / LEFT JOIN criteria ---
-        if "never" in q and "including" not in q and "customer" in q and status:
-            sql = ("SELECT COUNT(*) AS total FROM customers c WHERE NOT EXISTS "
-                   "(SELECT 1 FROM orders o WHERE o.customer_id=c.customer_id "
-                   f"AND o.status='{status}')") if "how many" in q else (
-                   "SELECT c.customer_name FROM customers c WHERE NOT EXISTS "
-                   "(SELECT 1 FROM orders o WHERE o.customer_id=c.customer_id "
-                   f"AND o.status='{status}')")
-            return self._ok(T, sql, f"Customers with no {status} order (anti-join).", 0.94)
-        if "never" in q and "including" not in q and "product" in q and status:
-            return self._ok(T,
-                "SELECT p.product_name FROM products p WHERE NOT EXISTS "
-                "(SELECT 1 FROM order_items i JOIN orders o ON o.order_id=i.order_id "
-                f"WHERE i.product_id=p.product_id AND o.status='{status}')",
-                f"Products absent from {status} orders (anti-join).", 0.94)
-        if "viewed" in q and "never purchased" in q:
-            return self._ok(intent,
-                "SELECT COUNT(*) AS total FROM customers c WHERE EXISTS "
-                "(SELECT 1 FROM events e WHERE e.customer_id=c.customer_id "
-                "AND e.event_type='view') AND NOT EXISTS (SELECT 1 FROM events e "
-                "WHERE e.customer_id=c.customer_id AND e.event_type='purchase')",
-                "Viewed but never purchased (exists + anti-join).", 0.94)
-        if "including those with no" in q and "customer" in q and status:
-            return self._ok(T,
-                "SELECT c.customer_name, COUNT(o.order_id) AS completed_orders "
-                "FROM customers c LEFT JOIN orders o ON o.customer_id=c.customer_id "
-                f"AND o.status='{status}' GROUP BY c.customer_id, c.customer_name",
-                "All customers, LEFT JOIN keeps zero-order customers.", 0.94)
-        if "including those never sold" in q and status:
-            return self._ok(T,
-                "SELECT p.product_name, COALESCE(SUM(i.quantity),0) AS quantity_sold "
-                "FROM products p LEFT JOIN order_items i ON i.product_id=p.product_id "
-                "LEFT JOIN orders o ON o.order_id=i.order_id "
-                f"AND o.status='{status}' GROUP BY p.product_id, p.product_name",
-                "All products, LEFT JOIN keeps unsold products at zero.", 0.94)
+    # ---- catalog slot resolvers -------------------------------------
+    @staticmethod
+    def _cx_mentioned(ctx):
+        """Tables named in the question, in mention order.
+
+        Matches name / singular / plural / spaced spellings plus verb
+        stems of a one-word table name (rented -> rentals)."""
+        found = []
+        tokens = [(m.start(), m.group()) for m in
+                  re.finditer(r"[a-z0-9_]+", ctx.q)]
+        for table in ctx.tables:
+            forms = {table.name, _singular(table.name),
+                     _singular(table.name) + "s",
+                     table.name.replace("_", " "),
+                     _singular(table.name).replace("_", " ")}
+            pos = min((ctx.q.find(f" {form} ") for form in forms
+                       if f" {form} " in ctx.q), default=None)
+            if pos is None and "_" not in table.name:
+                stem = _singular(table.name)
+                pos = next((p for p, tok in tokens
+                            if tok in (stem + "ed", stem + "d",
+                                       stem + "ing")), None)
+            if pos is not None:
+                found.append((pos, table))
+        return [t for _p, t in sorted(found, key=lambda x: x[0])]
+
+    @staticmethod
+    def _cx_key(table):
+        if getattr(table, "pk", None):
+            return table.pk[0]
+        candidate = _singular(table.name) + "_id"
+        if candidate in table.columns:
+            return candidate
+        return next((c for c in table.columns if c.endswith("_id")),
+                    table.columns[0] if table.columns else None)
+
+    @staticmethod
+    def _cx_neighbors(ctx, table):
+        out = []
+        for lt, lc, rt, rc in ctx.joins:
+            if lt == table.name and rt in ctx.by_name:
+                out.append((ctx.by_name[rt], lc, rc))
+            elif rt == table.name and lt in ctx.by_name:
+                out.append((ctx.by_name[lt], rc, lc))
+        return out
+
+    def _cx_steps(self, ctx, starts, goal):
+        """BFS join steps from any start table to goal table name."""
+        if goal in starts:
+            return []
+        parent, queue = {}, list(starts)
+        seen = set(starts)
+        while queue:
+            node = queue.pop(0)
+            table = ctx.by_name.get(node)
+            if table is None:
+                continue
+            for nxt, my_col, their_col in self._cx_neighbors(ctx, table):
+                if nxt.name in seen:
+                    continue
+                seen.add(nxt.name)
+                parent[nxt.name] = (node, my_col, their_col)
+                if nxt.name == goal:
+                    steps, cur = [], goal
+                    while cur in parent:
+                        prev, fcol, tcol = parent[cur]
+                        steps.append((prev, fcol, cur, tcol))
+                        cur = prev
+                    return steps[::-1]
+                queue.append(nxt.name)
         return None
 
-    def _complex_join_criteria(self, q, intent, evts, category, status,
-                           segment):
-        if "both" in q and evts:
-            kinds = [k for k in ("login", "view", "click", "purchase", "logout")
-                     if f" {k} " in q]
-            if len(kinds) >= 2:
-                return self._ok(intent,
-                    "SELECT COUNT(DISTINCT a.customer_id) AS total FROM events a "
-                    "JOIN events b ON b.customer_id=a.customer_id "
-                    f"WHERE a.event_type='{kinds[0]}' AND b.event_type='{kinds[1]}'",
-                    "Self-join on events for both event types.", 0.94)
-        if "pairs share the same city" in q:
-            return self._ok(intent,
-                "SELECT COUNT(*) AS total FROM customers a JOIN customers b "
-                "ON b.city=a.city AND b.customer_id>a.customer_id",
-                "Self-join customer pairs in same city.", 0.94)
-        if "without double counting" in q and category and status:
-            return self._ok(intent,
-                f"SELECT SUM(total_amount) AS total FROM orders WHERE status='{status}' "
-                "AND order_id IN (SELECT i.order_id FROM order_items i "
-                "JOIN products p ON p.product_id=i.product_id "
-                f"WHERE p.category='{category}')",
-                "IN-subquery avoids join fan-out double counting.", 0.94)
-        if "distinct" in q and "bought" in q and category:
-            where = f"p.category='{category}'" + \
-                (f" AND c.segment='{segment}'" if segment else "")
-            return self._ok(intent,
-                "SELECT COUNT(DISTINCT c.customer_id) AS total FROM customers c "
-                "JOIN orders o ON o.customer_id=c.customer_id "
-                "JOIN order_items i ON i.order_id=o.order_id "
-                f"JOIN products p ON p.product_id=i.product_id WHERE {where}",
-                "Distinct buyers across a 4-table join.", 0.94)
-        if "average" in q and "per order by channel" in q:
-            inner = "COUNT(*) AS v" if "items" in q else "SUM(quantity) AS v"
-            return self._ok(intent,
-                "SELECT o.channel, AVG(x.v) AS average FROM orders o JOIN "
-                f"(SELECT order_id, {inner} FROM order_items GROUP BY order_id) x "
-                "ON x.order_id=o.order_id GROUP BY o.channel",
-                "Nested aggregate: per-order first, then average by channel.", 0.94)
-        return None
+    def _cx_tree(self, ctx, base, targets, left=False, on_hits=()):
+        """FROM/JOIN sql from base (alias e) reaching every target.
 
-    def _complex_category_joins(self, q, intent, T, status, segment, city):
-        # --- category / two-dimension joins ---
-        if ("by product category" in q or "by category" in q) and "unit price" not in q and ("order_items" in q or "quantity" in q or city):
-            measure = "SUM(i.quantity)" if "quantity" in q else "SUM(i.line_amount)"
-            extra = ""
-            if city:
-                extra = (" JOIN orders o ON o.order_id=i.order_id "
-                         "JOIN customers c ON c.customer_id=o.customer_id "
-                         f"WHERE c.city='{city.title()}'")
-            return self._ok(intent,
-                f"SELECT p.category, {measure} AS total FROM order_items i "
-                f"JOIN products p ON p.product_id=i.product_id{extra} "
-                "GROUP BY p.category",
-                "Category totals via order_items join (not unit price).", 0.94)
-        two = re.search(r"by (?:customer )?(segment|city) and (channel|status)", q)
-        if two:
-            d1, d2 = two.group(1), two.group(2)
-            agg = "SUM(o.total_amount)" if "revenue" in q else "COUNT(*)"
-            alias = "total" if "revenue" in q else "count"
-            return self._ok(intent,
-                f"SELECT c.{d1}, o.{d2}, {agg} AS {alias} FROM orders o "
-                "JOIN customers c ON c.customer_id=o.customer_id "
-                f"GROUP BY c.{d1}, o.{d2}",
-                "Two-dimension join grouping.", 0.94)
-        top = re.search(r"top (\d+) (customers|products) by", q)
-        if top and (status or segment or "quantity" in q):
-            limit, entity = top.group(1), top.group(2)
-            if entity == "customers" and status:
-                return self._ok(T,
-                    "SELECT c.customer_name, SUM(o.total_amount) AS total "
-                    "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
-                    f"WHERE o.status='{status}' GROUP BY c.customer_id, c.customer_name "
-                    f"ORDER BY total DESC LIMIT {limit}",
-                    f"Top customers filtered to {status} orders.", 0.94)
-            if entity == "products" and "quantity" in q:
-                return self._ok(T,
-                    "SELECT p.product_name, SUM(i.quantity) AS total FROM products p "
-                    "JOIN order_items i ON i.product_id=p.product_id "
-                    "GROUP BY p.product_id, p.product_name "
-                    f"ORDER BY total DESC LIMIT {limit}",
-                    "Top products by joined quantity sold.", 0.94)
-            if entity == "products" and segment:
-                return self._ok(T,
-                    "SELECT p.product_name, SUM(i.line_amount) AS total FROM products p "
-                    "JOIN order_items i ON i.product_id=p.product_id "
-                    "JOIN orders o ON o.order_id=i.order_id "
-                    "JOIN customers c ON c.customer_id=o.customer_id "
-                    f"WHERE c.segment='{segment}' GROUP BY p.product_id, p.product_name "
-                    f"ORDER BY total DESC LIMIT {limit}",
-                    f"Top products for {segment} customers (4-table join).", 0.94)
-        return None
+        Returns (from_sql, {table_name: alias}) or None if a target is
+        unreachable through the catalog joins.  on_hits are value hits
+        placed in the ON clause of their table's join (LEFT JOIN
+        semantics: the filter must not drop base rows)."""
+        aliases = {base.name: "e"}
+        sql = f"{base.name} e"
+        for target in targets:
+            if target is None or target.name in aliases:
+                continue
+            steps = self._cx_steps(ctx, set(aliases), target.name)
+            if steps is None:
+                return None
+            for frm, fcol, to, tcol in steps:
+                alias = f"j{len(aliases)}"
+                aliases[to] = alias
+                cond = f"{aliases[frm]}.{fcol} = {alias}.{tcol}"
+                for hit in on_hits:
+                    if hit["table"].name == to:
+                        cond += (f" AND {alias}.{hit['col']} = "
+                                 f"'{self._cx_escape(hit['value'])}'")
+                joiner = "LEFT JOIN" if left else "JOIN"
+                sql += f" {joiner} {to} {alias} ON {cond}"
+        return sql, aliases
 
-    def _complex_having(self, q, intent, T, num):
-        # --- HAVING thresholds ---
-        above = re.search(r"(?:more than|above) ([\d,]+)", q)
-        if above and "repeat" not in q:
-            threshold = num(above.group(1))
-            if "customers who spent" in q:
-                return self._ok(T,
-                    "SELECT c.customer_name, SUM(o.total_amount) AS total "
-                    "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
-                    "GROUP BY c.customer_id, c.customer_name "
-                    f"HAVING SUM(o.total_amount) > {threshold}",
-                    "HAVING on aggregated customer spend.", 0.94)
-            if q.strip().startswith("cities"):
-                return self._ok(T,
-                    "SELECT c.city, SUM(o.total_amount) AS total FROM orders o "
-                    "JOIN customers c ON c.customer_id=o.customer_id "
-                    f"GROUP BY c.city HAVING SUM(o.total_amount) > {threshold}",
-                    "HAVING on city revenue.", 0.94)
-            if "categories" in q and "quantity" in q:
-                return self._ok(T,
-                    "SELECT p.category, SUM(i.quantity) AS total FROM order_items i "
-                    "JOIN products p ON p.product_id=i.product_id "
-                    f"GROUP BY p.category HAVING SUM(i.quantity) > {threshold}",
-                    "HAVING on category quantity.", 0.94)
-        if re.search(r"ordered more than once|repeat customers", q) \
-                and "how many" not in q and "count" not in q:
-            return self._ok(T,
-                "SELECT c.customer_name, COUNT(*) AS count FROM customers c "
-                "JOIN orders o ON o.customer_id=c.customer_id "
-                "GROUP BY c.customer_id, c.customer_name HAVING COUNT(*) > 1",
-                "Repeat customers (ordered more than once).", 0.94)
-        if "repeat customers" in q and above:
-            return self._ok(intent,
-                "SELECT COUNT(*) AS total FROM (SELECT customer_id FROM orders "
-                f"GROUP BY customer_id HAVING COUNT(*) > {num(above.group(1))}) "
-                "oa_repeat",
-                "Repeat customers via HAVING subquery.", 0.94)
-        return None
+    @staticmethod
+    def _cx_escape(value):
+        return str(value).replace("'", "''")
 
-    def _complex_monthly(self, q, intent):
-        # --- monthly windows / share ---
-        monthly = ("monthly" in q or "by month" in q
-                   or "month over month" in q or "month-over-month" in q
-                   or " mom " in q)
-        if monthly and "growth" in q:
-            agg = "COUNT(*) AS total" if ("orders" in q or "count" in q) \
-                and "revenue" not in q and "sales" not in q \
-                else "SUM(total_amount) AS total"
-            return self._ok(intent,
-                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
-                f"{agg} FROM orders GROUP BY period) "
-                "SELECT period, total, ROUND(100.0*(total-LAG(total) OVER "
-                "(ORDER BY period))/LAG(total) OVER (ORDER BY period),2) "
-                "AS growth_pct FROM m",
-                "Month-over-month growth with LAG window.", 0.94)
-        if monthly and "share" in q:
-            return self._ok(intent,
-                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
-                "SUM(total_amount) AS total FROM orders GROUP BY period) "
-                "SELECT period, total, ROUND(100.0*total/SUM(total) OVER (),2) "
-                "AS share_pct FROM m",
-                "Monthly share of total revenue.", 0.94)
-        if monthly and "running total" in q:
-            return self._ok(intent,
-                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
-                "SUM(total_amount) AS total FROM orders GROUP BY period) "
-                "SELECT period, total, SUM(total) OVER (ORDER BY period) "
-                "AS running_total FROM m",
-                "Running total window over monthly revenue.", 0.94)
-        if monthly and "moving average" in q:
-            return self._ok(intent,
-                "WITH m AS (SELECT substr(order_ts,1,7) AS period, "
-                "SUM(total_amount) AS total FROM orders GROUP BY period) "
-                "SELECT period, total, AVG(total) OVER (ORDER BY period "
-                "ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_average FROM m",
-                "3-month moving average window.", 0.94)
-        if "share percentage by" in q:
-            dim = "channel" if "channel" in q else "status" if "status" in q else None
+    def _cx_exists(self, ctx, entity, targets, hits, negate=True):
+        """Correlated [NOT] EXISTS from entity (alias e) to targets."""
+        aliases, from_sql, conds = {entity.name: "e"}, "", []
+        for target in targets:
+            if target is None or target.name in aliases:
+                continue
+            steps = self._cx_steps(ctx, set(aliases), target.name)
+            if steps is None:
+                return None
+            for frm, fcol, to, tcol in steps:
+                alias = f"j{len(aliases)}"
+                aliases[to] = alias
+                cond = f"{aliases[frm]}.{fcol} = {alias}.{tcol}"
+                if not from_sql:
+                    from_sql, conds = f"{to} {alias}", [cond]
+                else:
+                    from_sql += f" JOIN {to} {alias} ON {cond}"
+        if not from_sql:
+            return None
+        for hit in hits:
+            if hit["table"].name in aliases \
+                    and hit["table"].name != entity.name:
+                conds.append(f"{aliases[hit['table'].name]}.{hit['col']} "
+                             f"= '{self._cx_escape(hit['value'])}'")
+        keyword = "NOT EXISTS" if negate else "EXISTS"
+        return (f"{keyword} (SELECT 1 FROM {from_sql} "
+                f"WHERE {' AND '.join(conds)})")
+
+    @staticmethod
+    def _cx_value_matches(value, token):
+        """Question token vs profiled value, morphology-aware:
+        viewed->view, purchased->purchase, refund->refunded,
+        cancellation->cancelled, refund->refunded (shared stems)."""
+        if token == value:
+            return True
+        variants = {value + s for s in ("s", "es", "ed", "d", "ing")}
+        if value.endswith("e"):
+            variants.add(value[:-1] + "ing")
+        if token in variants:
+            return True
+        if len(token) >= 4 and value.startswith(token):
+            suffix = value[len(token):]
+            if suffix in ("ed", "d", "ing", "es", "s") \
+                    or suffix == token[-1] + "ed":
+                return True
+        common = 0
+        for a, b in zip(value, token):
+            if a != b:
+                break
+            common += 1
+        return common >= 7 and min(len(value), len(token)) >= 8
+
+    def _cx_hits(self, ctx):
+        """Grounded/profiled values actually named in the question."""
+        candidates, seen = [], set()
+        for table_name, col, value in self._filter_candidates(
+                ctx.tables, ctx.grounded):
+            key = (table_name, col, str(value).lower())
+            if key not in seen and table_name in ctx.by_name:
+                seen.add(key)
+                candidates.append((ctx.by_name[table_name], col, value))
+        tokens = [(m.start(), m.group()) for m in
+                   re.finditer(r"[a-z0-9]+", ctx.q)]
+        hits = []
+        for table, col, value in candidates:
+            text = str(value).lower()
+            if len(text) < 3 or re.fullmatch(r"[\d.]+", text) \
+                    or col.endswith("_name"):
+                continue
+            pos = None
+            if " " in text:
+                match = re.search(r"\b" + re.escape(text) + r"\b", ctx.q)
+                pos = match.start() if match else None
+            else:
+                pos = next((p for p, tok in tokens
+                            if self._cx_value_matches(text, tok)), None)
+            if pos is None:
+                continue
+            before = [tok for p, tok in tokens if p < pos][-3:]
+            hits.append({"table": table, "col": col, "value": value,
+                         "pos": pos,
+                         "never": "never" in before,
+                         "negated": self._filter_negated(ctx.q, pos)})
+        return sorted(hits, key=lambda h: h["pos"])
+
+    def _cx_pick_hits(self, ctx, anchor=None, hits=None):
+        """One hit per named value: prefer mentioned table/column and
+        the table closest to the anchor through the joins."""
+        groups = {}
+        for hit in (ctx.hits if hits is None else hits):
+            groups.setdefault(str(hit["value"]).lower(), []).append(hit)
+        picked = []
+        for group in groups.values():
+            def score(hit):
+                dist = 99
+                if anchor is not None:
+                    path = self._join_path(ctx.joins, anchor.name,
+                                           hit["table"].name)
+                    dist = len(path) if path is not None else 99
+                col_named = any(
+                    f" {part} " in ctx.q or f" {part}s " in ctx.q
+                    for part in hit["col"].split("_") if len(part) > 2)
+                return (hit["table"] in ctx.mentioned, col_named, -dist)
+            picked.append(max(group, key=score))
+        return sorted(picked, key=lambda h: h["pos"])
+
+    def _cx_hit_clauses(self, hits, aliases):
+        clauses = []
+        for hit in hits:
+            alias = aliases.get(hit["table"].name)
+            if alias is None:
+                continue
+            op = "<>" if hit["negated"] and not hit["never"] else "="
+            clause = (f"{alias}.{hit['col']} {op} "
+                      f"'{self._cx_escape(hit['value'])}'")
+            if clause not in clauses:
+                clauses.append(clause)
+        return clauses
+
+    @staticmethod
+    def _cx_is_dimension(table, col):
+        return (not col.endswith("_id") and not table.is_date(col)
+                and not table.is_numeric(col)
+                and "name" not in col and "email" not in col)
+
+    def _cx_dimension(self, ctx, phrase):
+        """Resolve a dimension phrase (bare, table-qualified, or
+        plural) to (table, column)."""
+        words = [w for w in phrase.split() if w not in ("the", "a")]
+        if not words:
+            return None
+        qualified = None
+        if len(words) >= 2:
+            qualified = next(
+                (t for t in ctx.tables
+                 if words[0] in (t.name, _singular(t.name))), None)
+        candidates = []
+        for table in ctx.tables:
+            for col in table.columns:
+                if not self._cx_is_dimension(table, col):
+                    continue
+                parts = col.split("_")
+                exact = col == "_".join(words) \
+                    or col.replace("_", " ") == " ".join(words)
+                tail = _singular(words[-1]) == _singular(parts[-1]) \
+                    and len(parts[-1]) > 2
+                if qualified is not None and table is not qualified:
+                    continue
+                if exact or tail:
+                    candidates.append((
+                        exact, col in table.values,
+                        table in ctx.mentioned, table, col))
+        if not candidates:
+            return None
+        best = max(candidates, key=lambda c: c[:3])
+        return best[3], best[4]
+
+    def _cx_dimension_phrase(self, ctx, phrase):
+        """Dimension from a captured by-phrase that may carry a trailing
+        word ('<dim> for ...'): try the full phrase, then each word.
+        Returns (table, column, used_phrase) or None."""
+        words = phrase.split()
+        for candidate in (" ".join(words), words[0], words[-1]):
+            dim = self._cx_dimension(ctx, candidate)
             if dim:
-                agg = "SUM(total_amount)" if "revenue" in q else "COUNT(*)"
-                alias = "total" if "revenue" in q else "count"
-                return self._ok(intent,
-                    f"SELECT {dim}, {agg} AS {alias}, "
-                    f"ROUND(100.0*{agg}/SUM({agg}) OVER (),2) AS share_pct "
-                    f"FROM orders GROUP BY {dim}",
-                    f"Share percentage by {dim}.", 0.94)
-        if "distinct active customers by month" in q:
-            return self._ok(intent,
-                "SELECT substr(order_ts,1,7) AS period, "
-                "COUNT(DISTINCT customer_id) AS customers FROM orders GROUP BY period",
-                "Distinct active customers per month.", 0.94)
+                return dim[0], dim[1], candidate
         return None
 
-    def _complex_top_per_group(self, q, T):
-        # --- top per group / rank ---
-        if "top product in each category" in q:
-            return self._ok(T,
-                "WITH x AS (SELECT p.category, p.product_name, "
-                "SUM(i.quantity) AS total, ROW_NUMBER() OVER (PARTITION BY p.category "
-                "ORDER BY SUM(i.quantity) DESC) AS rn FROM products p "
-                "JOIN order_items i ON i.product_id=p.product_id "
-                "GROUP BY p.category, p.product_id, p.product_name) "
-                "SELECT category, product_name, total FROM x WHERE rn=1",
-                "Top product per category via ROW_NUMBER partition.", 0.94)
-        if "top customer in each city" in q:
-            return self._ok(T,
-                "WITH x AS (SELECT c.city, c.customer_name, "
-                "SUM(o.total_amount) AS total, ROW_NUMBER() OVER (PARTITION BY c.city "
-                "ORDER BY SUM(o.total_amount) DESC) AS rn FROM customers c "
-                "JOIN orders o ON o.customer_id=c.customer_id "
-                "GROUP BY c.city, c.customer_id, c.customer_name) "
-                "SELECT city, customer_name, total FROM x WHERE rn=1",
-                "Top customer per city via ROW_NUMBER partition.", 0.94)
-        rank = re.search(r"top (\d+) customers by spending with their rank", q)
-        if rank:
-            return self._ok(T,
-                "WITH x AS (SELECT c.customer_name, SUM(o.total_amount) AS total "
-                "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
-                "GROUP BY c.customer_id, c.customer_name) "
-                "SELECT customer_name, total, RANK() OVER (ORDER BY total DESC) AS rank "
-                f"FROM x ORDER BY total DESC LIMIT {rank.group(1)}",
-                "Customer spend ranking with RANK window.", 0.94)
+    def _cx_dimensions_named(self, ctx):
+        """Dimension columns named in the question, in mention order."""
+        found = []
+        for table in ctx.tables:
+            for col in table.columns:
+                if not self._cx_is_dimension(table, col):
+                    continue
+                phrase = col.replace("_", " ")
+                tail = _singular(col.split("_")[-1])
+                pos = ctx.q.find(f" {phrase} ")
+                if pos < 0 and tail not in ("type", "value", "date") \
+                        and len(tail) > 2:
+                    pos = min((ctx.q.find(f" {form} ") for form in
+                               (tail, tail + "s", col.split("_")[-1])
+                               if f" {form} " in ctx.q), default=-1)
+                if pos >= 0:
+                    found.append((pos, table, col))
+        found.sort(key=lambda x: x[0])
+        return found
+
+    def _cx_explicit_measure(self, ctx):
+        """Numeric column literally named in the question, as
+        (table, column) or None."""
+        best = None
+        for table in ctx.tables:
+            for col in table.columns:
+                if col.endswith("_id") or table.is_date(col) \
+                        or not (table.is_numeric(col)
+                                or any(h in col for h in _MEASURE_HINTS)):
+                    continue
+                phrase = col.replace("_", " ")
+                score = 0
+                if f" {phrase} " in ctx.q or f" {phrase}s " in ctx.q:
+                    score = 100 + len(phrase)
+                else:
+                    for part in col.split("_"):
+                        if part in ("total", "value", "id") or len(part) < 3:
+                            continue
+                        if f" {part} " in ctx.q or f" {part}s " in ctx.q \
+                                or f" {_singular(part)} " in ctx.q:
+                            score = max(score, 50 + len(part))
+                if score and table in ctx.mentioned:
+                    score += 10
+                if score and (best is None or score > best[0]):
+                    best = (score, table, col)
+        return (best[1], best[2]) if best else None
+
+    def _cx_measure(self, ctx, anchor, filter_tables=(),
+                    entity_anchor=False):
+        """Measure (table, column) for revenue/spending/explicit asks.
+
+        Explicitly named numeric column wins; otherwise the nearest
+        money column reachable from the anchor (and from every filter
+        table), skipping the entity's own price-like column when the
+        anchor is the ranked/grouped entity."""
+        explicit = self._cx_explicit_measure(ctx)
+        if explicit and (anchor is None or self._join_path(
+                ctx.joins, anchor.name, explicit[0].name) is not None):
+            return explicit
+        if not any(w in ctx.q for w in _REVENUE_WORDS
+                   + ("amount", "value", "price", "charge", "sold")):
+            return None
+        candidates = []
+        for table in ctx.tables:
+            col = table.measure_col()
+            if not col:
+                continue
+            if anchor is not None:
+                path = self._join_path(ctx.joins, anchor.name, table.name)
+                if path is None:
+                    continue
+                dist = len(path)
+            else:
+                dist = 0
+            if any(self._join_path(ctx.joins, table.name, f.name) is None
+                   for f in filter_tables):
+                continue
+            candidates.append((dist, table, col))
+        if entity_anchor and anchor is not None \
+                and anchor.col("name", "title"):
+            # Ranked/grouped entity: its own price-like column is not
+            # the joined revenue measure (top entity by revenue).
+            others = [c for c in candidates if c[1] is not anchor]
+            if others:
+                candidates = others
+        if not candidates:
+            return None
+        candidates.sort(key=lambda c: (
+            c[0], c[1].date_col() is None,
+            c[1] not in ctx.mentioned,
+            -len(self._cx_neighbors(ctx, c[1]))))
+        return candidates[0][1], candidates[0][2]
+
+    def _cx_entity(self, ctx):
+        """First mentioned table carrying a label (the subject entity),
+        else the first mentioned table."""
+        for table in ctx.mentioned:
+            if table.col("name", "title"):
+                return table
+        return ctx.mentioned[0] if ctx.mentioned else None
+
+    def _cx_related(self, ctx, entity, hits):
+        """Related table(s) for an entity: filter-hit tables and other
+        mentioned tables, else the most fact-like join neighbour."""
+        targets = []
+        for hit in hits:
+            if hit["table"] is not entity \
+                    and hit["table"] not in targets:
+                targets.append(hit["table"])
+        for table in ctx.mentioned:
+            if table is not entity and table not in targets \
+                    and self._join_path(ctx.joins, entity.name,
+                                        table.name):
+                targets.append(table)
+        if not targets:
+            neighbours = [t for t, _a, _b in
+                          self._cx_neighbors(ctx, entity)]
+            if neighbours:
+                neighbours.sort(key=lambda t: (
+                    t.measure_col() is None, t.date_col() is None,
+                    -len(self._cx_neighbors(ctx, t))))
+                targets = neighbours[:1]
+        return targets
+
+    # ---- anti-join / exists / LEFT JOIN ------------------------------
+    def _cx_never(self, ctx):
+        q = ctx.q
+        if "double count" in q:
+            return None  # 'without double counting' is not an anti-join
+        if "including" in q:
+            return self._cx_left_join(ctx)
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        # exists + anti-exists: two values of one related column, the
+        # second under a negation (viewed but never purchased).
+        by_col = {}
+        for hit in hits:
+            if hit["table"] is not entity:
+                by_col.setdefault((hit["table"].name, hit["col"]),
+                                  []).append(hit)
+        for group in by_col.values():
+            neg = [h for h in group if h["never"] or h["negated"]]
+            pos = [h for h in group if h not in neg]
+            if pos and neg and ("never" in q or "not" in q):
+                return self._cx_exists_pair(ctx, entity, pos[0], neg[0])
+        if not re.search(r"\bnever\b|\bwith no\b|\bhave no\b|"
+                         r"\bhas no\b|\bwithout\b|"
+                         r"\bno \w+ (?:at all|yet)\b", q):
+            return None
+        targets = self._cx_related(ctx, entity, hits)
+        exists = self._cx_exists(ctx, entity, targets, hits)
+        if exists is None:
+            return None
+        own = [h for h in hits if h["table"] is entity]
+        where = self._cx_hit_clauses(own, {entity.name: "e"}) + [exists]
+        label = entity.label_col()
+        if any(w in q for w in ("how many", "count", "number of")):
+            sql = (f"SELECT COUNT(*) AS total FROM {entity.name} e "
+                   f"WHERE {' AND '.join(where)}")
+            return self._ok(ctx.intent, sql,
+                            f"{entity.name} with no related "
+                            f"{', '.join(t.name for t in targets)} rows "
+                            f"(anti-join).", 0.94)
+        sql = (f"SELECT e.{label} FROM {entity.name} e "
+               f"WHERE {' AND '.join(where)}")
+        return self._ok(ctx.table_intent, sql,
+                        f"{entity.name} with no related "
+                        f"{', '.join(t.name for t in targets)} rows "
+                        f"(anti-join).", 0.94)
+
+    def _cx_exists_pair(self, ctx, entity, pos_hit, neg_hit):
+        target = pos_hit["table"]
+        pos = self._cx_exists(ctx, entity, [target], [pos_hit],
+                              negate=False)
+        neg = self._cx_exists(ctx, entity, [target], [neg_hit])
+        if pos is None or neg is None:
+            return None
+        label = entity.label_col()
+        if any(w in ctx.q for w in ("how many", "count", "number of")):
+            sql = (f"SELECT COUNT(*) AS total FROM {entity.name} e "
+                   f"WHERE {pos} AND {neg}")
+            return self._ok(ctx.intent, sql,
+                            f"{entity.name} with {pos_hit['value']} but "
+                            f"no {neg_hit['value']} {target.name} "
+                            f"(exists + anti-join).", 0.94)
+        sql = (f"SELECT e.{label} FROM {entity.name} e "
+               f"WHERE {pos} AND {neg}")
+        return self._ok(ctx.table_intent, sql,
+                        f"{entity.name} with {pos_hit['value']} but no "
+                        f"{neg_hit['value']} {target.name} "
+                        f"(exists + anti-join).", 0.94)
+
+    def _cx_left_join(self, ctx):
+        """Every entity including those with no related rows: LEFT JOIN
+        with value filters in ON, count or summed measure per entity."""
+        q = ctx.q
+        if not re.search(r"\b(no|never|zero|all|every)\b", q):
+            return None
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        targets = self._cx_related(ctx, entity, hits)
+        explicit = self._cx_explicit_measure(ctx)
+        if explicit and explicit[0] is not entity \
+                and explicit[0] not in targets:
+            targets.append(explicit[0])
+        built = self._cx_tree(ctx, entity, targets, left=True,
+                              on_hits=hits)
+        if built is None or len(built[1]) < 2:
+            return None
+        from_sql, aliases = built
+        key, label = self._cx_key(entity), entity.label_col()
+        if explicit and explicit[0].name in aliases \
+                and explicit[0] is not entity:
+            agg = (f"COALESCE(SUM({aliases[explicit[0].name]}."
+                   f"{explicit[1]}),0)")
+            alias = f"total_{explicit[1]}"
+        else:
+            related = targets[0]
+            agg = f"COUNT({aliases[related.name]}.{self._cx_key(related)})"
+            value = next((str(h["value"]) for h in hits
+                          if h["table"] is related), None)
+            alias = (f"{re.sub(r'[^a-z0-9]+', '_', value.lower())}_"
+                     f"{related.name}") if value else f"{related.name}_count"
+        own = [h for h in hits if h["table"] is entity]
+        where = self._where(self._cx_hit_clauses(own, aliases))
+        sql = (f"SELECT e.{label}, {agg} AS {alias} FROM {from_sql}{where} "
+               f"GROUP BY e.{key}, e.{label}")
+        return self._ok(ctx.table_intent, sql,
+                        f"All {entity.name}, LEFT JOIN keeps those with "
+                        f"no matching related rows.", 0.94)
+
+    # ---- both-types / pairs / distinct / nested average --------------
+    def _cx_join_criteria(self, ctx):
+        return (self._cx_both_types(ctx)
+                or self._cx_pairs(ctx)
+                or self._cx_no_double_count(ctx)
+                or self._cx_distinct_entities(ctx)
+                or self._cx_nested_average(ctx))
+
+    def _cx_both_types(self, ctx):
+        """Entities having both values of one related column
+        (both values of one related column): self-join the related table
+        on its foreign key to the entity."""
+        if " both " not in ctx.q:
+            return None
+        entity = self._cx_entity(ctx)
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        by_col = {}
+        for hit in hits:
+            by_col.setdefault((hit["table"].name, hit["col"]),
+                              []).append(hit)
+        for (table_name, col), group in by_col.items():
+            if len(group) < 2:
+                continue
+            table = ctx.by_name[table_name]
+            fk = None
+            if entity is not None and entity is not table:
+                path = self._join_path(ctx.joins, table.name, entity.name)
+                fk = path[0][1] if path else None
+            if fk is None:
+                fk = next((c for c in table.columns
+                           if c.endswith("_id")
+                           and c != self._cx_key(table)), None)
+            if fk is None:
+                continue
+            joins_sql, conds = f"{table.name} a", []
+            for i, hit in enumerate(group):
+                alias = chr(ord("a") + i)
+                if i:
+                    joins_sql += (f" JOIN {table.name} {alias} "
+                                  f"ON {alias}.{fk} = a.{fk}")
+                conds.append(f"{alias}.{col} = "
+                             f"'{self._cx_escape(hit['value'])}'")
+            values = " and ".join(str(h["value"]) for h in group)
+            if entity is not None and entity is not table and not any(
+                    w in ctx.q for w in ("how many", "count", "number")):
+                label = entity.label_col()
+                sql = (f"SELECT e.{label} FROM {entity.name} e JOIN "
+                       f"{joins_sql.replace(f'{table.name} a', f'{table.name} a ON a.{fk} = e.{self._cx_key(entity)}', 1)} "
+                       f"WHERE {' AND '.join(conds)}")
+                return self._ok(ctx.table_intent, sql,
+                                f"{entity.name} with both {values} "
+                                f"{table.name} (self-join).", 0.94)
+            sql = (f"SELECT COUNT(DISTINCT a.{fk}) AS total FROM "
+                   f"{joins_sql} WHERE {' AND '.join(conds)}")
+            return self._ok(ctx.intent, sql,
+                            f"Distinct entities with both {values} "
+                            f"{table.name} (self-join).", 0.94)
         return None
 
-    def _complex_buckets(self, q, intent, num):
-        # --- CASE buckets / tiers ---
-        bounds = [int(num(x)) for x in re.findall(r"under ([\d,]+)|above ([\d,]+)", q)
-                  for x in x if x]
-        if "bucket" in q and len(bounds) >= 2:
-            lo, hi = bounds[0], bounds[-1]
-            return self._ok(intent,
-                f"SELECT CASE WHEN total_amount < {lo} THEN 'under {lo}' "
-                f"WHEN total_amount <= {hi} THEN '{lo} to {hi}' "
-                f"ELSE 'above {hi}' END AS bucket, COUNT(*) AS count "
-                "FROM orders GROUP BY bucket",
-                "CASE order-value buckets.", 0.94)
-        if "tier" in q and len(bounds) >= 2:
-            lo, hi = bounds[0], bounds[-1]
-            return self._ok(intent,
-                "WITH x AS (SELECT customer_id, SUM(total_amount) AS total "
-                "FROM orders GROUP BY customer_id) "
-                f"SELECT CASE WHEN total < {lo} THEN 'under {lo}' "
-                f"WHEN total <= {hi} THEN '{lo} to {hi}' "
-                f"ELSE 'above {hi}' END AS tier, COUNT(*) AS count "
-                "FROM x GROUP BY tier",
-                "CASE customer spending tiers over a CTE.", 0.94)
+    def _cx_pairs(self, ctx):
+        """Pairs of entities sharing the same dimension value."""
+        if not re.search(r"\bpairs?\b", ctx.q) or "same" not in ctx.q:
+            return None
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        dim = next(((t, c) for _p, t, c in self._cx_dimensions_named(ctx)
+                    if t is entity), None)
+        if dim is None:
+            return None
+        _table, col = dim
+        key, label = self._cx_key(entity), entity.label_col()
+        join = (f"FROM {entity.name} a JOIN {entity.name} b "
+                f"ON b.{col} = a.{col} AND b.{key} > a.{key}")
+        if any(w in ctx.q for w in ("list", "show", "which")):
+            sql = f"SELECT a.{label}, b.{label} {join}"
+            return self._ok(ctx.table_intent, sql,
+                            f"{entity.name} pairs sharing the same "
+                            f"{col} (self-join).", 0.94)
+        return self._ok(ctx.intent,
+                        f"SELECT COUNT(*) AS total {join}",
+                        f"{entity.name} pairs sharing the same {col} "
+                        f"(self-join).", 0.94)
+
+    def _cx_no_double_count(self, ctx):
+        """Measure on a base table restricted to rows containing a
+        far-side value, via IN-subquery so join fan-out cannot
+        double-count the base measure."""
+        if "double count" not in ctx.q:
+            return None
+        hits = self._cx_pick_hits(ctx)
+        base = next((t for t in ctx.mentioned if t.measure_col()), None)
+        if base is None:
+            measure = self._cx_measure(ctx, None)
+            base = measure[0] if measure else None
+        if base is None:
+            return None
+        far = [h for h in hits if h["table"] is not base]
+        if not far:
+            return None
+        far_table = far[0]["table"]
+        steps = self._cx_steps(ctx, {base.name}, far_table.name)
+        if not steps:
+            return None
+        aliases, from_sql, conds = {base.name: "e"}, "", []
+        for frm, fcol, to, tcol in steps:
+            alias = f"j{len(aliases)}"
+            aliases[to] = alias
+            cond = f"{aliases[frm]}.{fcol} = {alias}.{tcol}"
+            if not from_sql:
+                from_sql, first = f"{to} {alias}", (alias, tcol, fcol)
+            else:
+                from_sql += f" JOIN {to} {alias} ON {cond}"
+        far_conds = self._cx_hit_clauses(far, aliases)
+        sub = (f"SELECT {first[0]}.{first[1]} FROM {from_sql}"
+               f"{self._where(far_conds)}")
+        measure = self._cx_measure(ctx, base)
+        agg = f"SUM({measure[1]})" if measure and measure[0] is base \
+            else "COUNT(*)"
+        own = self._cx_hit_clauses(
+            [h for h in hits if h["table"] is base], {base.name: base.name})
+        own = [c.replace(f"{base.name}.", "", 1) for c in own]
+        where = own + [f"{first[2]} IN ({sub})"]
+        sql = (f"SELECT {agg} AS total FROM {base.name} "
+               f"WHERE {' AND '.join(where)}")
+        return self._ok(ctx.intent, sql,
+                        "IN-subquery avoids join fan-out double "
+                        "counting.", 0.94)
+
+    def _cx_distinct_entities(self, ctx):
+        """Distinct entities reached through a join with value filters
+        (distinct entities filtered by a far-side value)."""
+        q = ctx.q
+        if not re.search(r"\b(distinct|unique|different)\b", q):
+            return None
+        if "values" in q or re.search(r"\bby (month|year|day)\b", q) \
+                or "monthly" in q:
+            return None
+        entity = self._cx_entity(ctx)
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        if entity is None and hits:
+            # 'distinct buyers who bought <value>': the entity is the
+            # labelled table at the far end of the join path from the
+            # filtered table.
+            far = hits[-1]["table"]
+            candidates = []
+            for table in ctx.tables:
+                if table is far or not table.col("name", "title"):
+                    continue
+                path = self._join_path(ctx.joins, far.name, table.name)
+                if path:
+                    candidates.append((len(path), table))
+            if candidates:
+                entity = max(candidates, key=lambda c: c[0])[1]
+        if entity is None:
+            return None
+        targets = self._cx_related(ctx, entity, hits)
+        if not targets or not (hits or re.search(
+                r"\b(bought|purchased|ordered|placed|rented|booked|"
+                r"visited|attended)\b", q)):
+            return None
+        built = self._cx_tree(ctx, entity, targets)
+        if built is None:
+            return None
+        from_sql, aliases = built
+        where = self._where(self._cx_hit_clauses(hits, aliases))
+        sql = (f"SELECT COUNT(DISTINCT e.{self._cx_key(entity)}) AS total "
+               f"FROM {from_sql}{where}")
+        return self._ok(ctx.intent, sql,
+                        f"Distinct {entity.name} across the join to "
+                        f"{', '.join(t.name for t in targets)}.", 0.94)
+
+    def _cx_nested_average(self, ctx):
+        """Average per-entity rows/measure grouped by a dimension
+        (average child rows/measure per parent by dimension): aggregate
+        table per parent first, then average by dimension."""
+        match = re.search(r"\baverage\b.*\bper (\w+)\b.*\bby (\w+(?: \w+)?)",
+                          ctx.q)
+        if not match:
+            return None
+        parent = next((t for t in ctx.tables
+                       if match.group(1) in (t.name, _singular(t.name))),
+                      None)
+        found = self._cx_dimension_phrase(ctx, match.group(2))
+        dim = (found[0], found[1]) if found else None
+        if parent is None or dim is None:
+            return None
+        explicit = self._cx_explicit_measure(ctx)
+        child = explicit[0] if explicit and explicit[0] is not parent \
+            else None
+        if child is None:
+            neighbours = [t for t, _a, _b in
+                          self._cx_neighbors(ctx, parent)
+                          if t is not dim[0]]
+            neighbours.sort(key=lambda t: (
+                -len(self._cx_neighbors(ctx, t)), t.measure_col() is None))
+            child = neighbours[0] if neighbours else None
+        if child is None:
+            return None
+        path = self._join_path(ctx.joins, child.name, parent.name)
+        if not path:
+            return None
+        fk = path[0][1]
+        inner_agg = f"SUM({explicit[1]})" if explicit \
+            and explicit[0] is child else "COUNT(*)"
+        built = self._cx_tree(ctx, parent, [dim[0]])
+        if built is None:
+            return None
+        from_sql, aliases = built
+        dim_expr = f"{aliases[dim[0].name]}.{dim[1]}"
+        sql = (f"SELECT {dim_expr} AS {dim[1]}, AVG(x.v) AS average FROM "
+               f"{from_sql} JOIN (SELECT {fk}, {inner_agg} AS v FROM "
+               f"{child.name} GROUP BY {fk}) x "
+               f"ON x.{fk} = e.{self._cx_key(parent)} GROUP BY {dim_expr}")
+        return self._ok(ctx.intent, sql,
+                        f"Nested aggregate: per-{_singular(parent.name)} "
+                        f"first, then average by {dim[1]}.", 0.94)
+
+    # ---- dimension joins / two-dimension / top-with-filter -----------
+    def _cx_dimension_joins(self, ctx):
+        return (self._cx_two_dimensions(ctx)
+                or self._cx_top_filtered(ctx)
+                or self._cx_dimension_join(ctx))
+
+    def _cx_grouped_join(self, ctx, dims, base, measure, hits):
+        """Shared grouped-join composer: base measure/count table joined
+        to dimension and filter tables, grouped by the dimensions."""
+        targets = [t for t, _c in dims] + [h["table"] for h in hits]
+        built = self._cx_tree(ctx, base, targets)
+        if built is None:
+            return None
+        from_sql, aliases = built
+        dim_exprs = [f"{aliases[t.name]}.{c}" for t, c in dims]
+        wants_avg = bool(re.search(r"\b(average|avg|mean)\b", ctx.q))
+        if measure:
+            func = "AVG" if wants_avg else "SUM"
+            agg = f"{func}({aliases[measure[0].name]}.{measure[1]})"
+            alias = "average" if wants_avg else "total"
+        else:
+            agg, alias = "COUNT(*)", "count"
+        select = ", ".join(
+            [f"{expr} AS {col}" for expr, (_t, col)
+             in zip(dim_exprs, dims)] + [f"{agg} AS {alias}"])
+        where = self._where(self._cx_hit_clauses(hits, aliases))
+        return (f"SELECT {select} FROM {from_sql}{where} "
+                f"GROUP BY {', '.join(dim_exprs)}")
+
+    def _cx_two_dimensions(self, ctx):
+        match = re.search(
+            r"\bby ((?:\w+ )?\w+) and (?:by )?((?:\w+ )?\w+)", ctx.q)
+        if not match:
+            return None
+        dims = [self._cx_dimension_phrase(ctx, match.group(1)),
+                self._cx_dimension_phrase(ctx, match.group(2))]
+        dims = [(d[0], d[1]) if d else None for d in dims]
+        if not all(dims) or dims[0] == dims[1]:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=dims[0][0])
+        measure = self._cx_measure(
+            ctx, dims[0][0], filter_tables=[h["table"] for h in hits]
+            + [dims[1][0]])
+        if measure:
+            base = measure[0]
+        else:
+            base = next((t for t in ctx.mentioned
+                         if t.date_col() or t.measure_col()), dims[1][0])
+        sql = self._cx_grouped_join(ctx, dims, base, measure, hits)
+        if sql is None:
+            return None
+        return self._ok(ctx.intent, sql,
+                        f"Two-dimension grouping by {dims[0][1]} and "
+                        f"{dims[1][1]} via catalog joins.", 0.94)
+
+    def _cx_top_filtered(self, ctx):
+        """Top N entities by a joined measure with value filters
+        (top entities by joined measure, filtered by grounded values)."""
+        match = re.search(r"\btop (\d+)\b", ctx.q)
+        if not match or "rank" in ctx.q or " each " in ctx.q:
+            return None
+        after = ctx.q[match.end():]
+        entity = next((t for t in ctx.mentioned
+                       if re.match(rf"\s+({t.name}|{_singular(t.name)})\b",
+                                   after)), None) or self._cx_entity(ctx)
+        if entity is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        explicit = self._cx_explicit_measure(ctx)
+        if not hits and not (explicit and explicit[0] is not entity):
+            return None  # plain top-N is the generic handler's shape
+        measure = self._cx_measure(
+            ctx, entity, filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        wants_count = bool(re.search(
+            r"\b(most|number of|count of)\b", ctx.q)) and not measure
+        if measure is None and not wants_count:
+            return None
+        targets = ([measure[0]] if measure else []) \
+            + [h["table"] for h in hits]
+        built = self._cx_tree(ctx, entity, targets)
+        if built is None:
+            return None
+        from_sql, aliases = built
+        agg = f"SUM({aliases[measure[0].name]}.{measure[1]})" \
+            if measure else "COUNT(*)"
+        key, label = self._cx_key(entity), entity.label_col()
+        where = self._where(self._cx_hit_clauses(hits, aliases))
+        sql = (f"SELECT e.{label}, {agg} AS total FROM {from_sql}{where} "
+               f"GROUP BY e.{key}, e.{label} ORDER BY total DESC "
+               f"LIMIT {match.group(1)}")
+        return self._ok(ctx.table_intent, sql,
+                        f"Top {entity.name} by joined "
+                        f"{measure[1] if measure else 'count'}"
+                        f"{' with value filters' if hits else ''}.", 0.94)
+
+    def _cx_dimension_join(self, ctx):
+        """Single-dimension grouping where the dimension, measure and
+        filters live on different joined tables (revenue by product
+        dimension for entities in a named place)."""
+        q = ctx.q
+        if any(w in q for w in ("share", "percentage", " rate", "top ",
+                                "bucket", "tier", "monthly", "never")) \
+                or re.search(r"\b(more than|above|over) [\d,]+", q):
+            return None
+        match = re.search(r"\bby ((?:\w+ )?\w+)", q)
+        if not match:
+            return None
+        found = self._cx_dimension_phrase(ctx, match.group(1))
+        if found is None:
+            return None
+        dim = (found[0], found[1])
+        hits = self._cx_pick_hits(ctx, anchor=dim[0])
+        measure = self._cx_measure(
+            ctx, dim[0], filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        explicit = self._cx_explicit_measure(ctx)
+        qualified = len(found[2].split()) >= 2
+        third_table = any(h["table"] not in (dim[0],)
+                          and (measure is None
+                               or h["table"] is not measure[0])
+                          for h in hits)
+        if not (qualified or third_table
+                or (explicit and explicit[0] is not dim[0])):
+            return None  # plain grouped handler owns the simple shape
+        if measure:
+            base = measure[0]
+        else:
+            base = next((t for t in ctx.mentioned
+                         if t is not dim[0]
+                         and (t.date_col() or t.measure_col())), dim[0])
+        sql = self._cx_grouped_join(ctx, [dim], base, measure, hits)
+        if sql is None:
+            return None
+        return self._ok(ctx.intent, sql,
+                        f"{dim[1]} totals via catalog joins from "
+                        f"{base.name}.", 0.94)
+
+    # ---- HAVING threshold / repeat entity ----------------------------
+    def _cx_having(self, ctx):
+        return self._cx_repeat(ctx) or self._cx_having_threshold(ctx)
+
+    def _cx_repeat(self, ctx):
+        """Repeat entities: related-row count above one (or a stated
+        threshold), listed or counted."""
+        q = ctx.q
+        threshold = re.search(r"\bmore than ([\d,]+)\b", q)
+        if not (re.search(r"\brepeat\b", q)
+                or re.search(r"\bmore than once\b|\bat least twice\b", q)):
+            return None
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        targets = self._cx_related(ctx, entity, hits)
+        if not targets:
+            return None
+        built = self._cx_tree(ctx, entity, targets)
+        if built is None:
+            return None
+        from_sql, aliases = built
+        limit = int(threshold.group(1).replace(",", "")) \
+            if threshold else 1
+        key, label = self._cx_key(entity), entity.label_col()
+        where = self._where(self._cx_hit_clauses(hits, aliases))
+        grouped = (f"SELECT e.{key} FROM {from_sql}{where} "
+                   f"GROUP BY e.{key} HAVING COUNT(*) > {limit}")
+        if any(w in q for w in ("how many", "count", "number of")):
+            return self._ok(ctx.intent,
+                            f"SELECT COUNT(*) AS total FROM ({grouped}) "
+                            f"oa_repeat",
+                            f"Repeat {entity.name} via HAVING subquery.",
+                            0.94)
+        sql = (f"SELECT e.{label}, COUNT(*) AS count FROM {from_sql}"
+               f"{where} GROUP BY e.{key}, e.{label} "
+               f"HAVING COUNT(*) > {limit}")
+        return self._ok(ctx.table_intent, sql,
+                        f"Repeat {entity.name} (related count above "
+                        f"{limit}).", 0.94)
+
+    def _cx_having_threshold(self, ctx):
+        q = ctx.q
+        match = re.search(
+            r"\b(more than|above|over|exceeding|greater than|at least) "
+            r"([\d,]+(?:\.\d+)?)", q)
+        if not match or any(w in q for w in ("bucket", "tier", "repeat",
+                                             "monthly", "top ")):
+            return None
+        op = ">=" if match.group(1) == "at least" else ">"
+        threshold = match.group(2).replace(",", "")
+        # Dimension subject first: 'cities with revenue above X',
+        # '<qualified dimension plural> with <measure> above X'.
+        head = " ".join(q.strip().split()[:3])
+        dim = None
+        for width in (2, 1):
+            dim = self._cx_dimension(
+                ctx, " ".join(head.split()[:width]))
+            if dim:
+                break
+        entity = self._cx_entity(ctx)
+        subject_is_dim = dim is not None and (
+            entity is None or dim[0] is entity
+            or q.strip().startswith(
+                (dim[1], _singular(dim[1]),
+                 _singular(dim[0].name) + " ")))
+        if subject_is_dim and not re.search(r"\bwho\b", q):
+            return self._cx_having_dimension(ctx, dim, op, threshold)
+        if entity is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        measure = self._cx_measure(
+            ctx, entity, filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        targets = self._cx_related(ctx, entity, hits)
+        if measure:
+            targets = [measure[0]] + [t for t in targets
+                                      if t is not measure[0]]
+        if not targets:
+            return None
+        built = self._cx_tree(ctx, entity, targets)
+        if built is None:
+            return None
+        from_sql, aliases = built
+        agg = f"SUM({aliases[measure[0].name]}.{measure[1]})" \
+            if measure else "COUNT(*)"
+        key, label = self._cx_key(entity), entity.label_col()
+        where = self._where(self._cx_hit_clauses(hits, aliases))
+        sql = (f"SELECT e.{label}, {agg} AS total FROM {from_sql}{where} "
+               f"GROUP BY e.{key}, e.{label} HAVING {agg} {op} "
+               f"{threshold}")
+        return self._ok(ctx.table_intent, sql,
+                        f"HAVING on aggregated {entity.name} "
+                        f"{measure[1] if measure else 'count'}.", 0.94)
+
+    def _cx_having_dimension(self, ctx, dim, op, threshold):
+        hits = self._cx_pick_hits(ctx, anchor=dim[0])
+        measure = self._cx_measure(
+            ctx, dim[0], filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        if measure is None:
+            return None
+        sql = self._cx_grouped_join(ctx, [dim], measure[0], measure, hits)
+        if sql is None:
+            return None
+        # Rebuild with the measure alias the tree actually used.
+        built = self._cx_tree(ctx, measure[0],
+                              [dim[0]] + [h["table"] for h in hits])
+        agg = f"SUM({built[1][measure[0].name]}.{measure[1]})"
+        return self._ok(ctx.table_intent,
+                        f"{sql} HAVING {agg} {op} {threshold}",
+                        f"HAVING on {dim[1]} {measure[1]}.", 0.94)
+
+    # ---- monthly windows / share -------------------------------------
+    def _cx_monthly(self, ctx):
+        q = ctx.q
+        monthly = bool(re.search(
+            r"\b(monthly|by month|month over month|month-over-month|"
+            r"mom)\b", q))
+        if monthly and re.search(r"\bdistinct\b", q):
+            result = self._cx_distinct_by_period(ctx)
+            if result:
+                return result
+        if monthly:
+            result = self._cx_monthly_windows(ctx)
+            if result:
+                return result
+        if re.search(r"\bshare\b", q) and " by " in q:
+            return self._cx_share_by_dimension(ctx)
         return None
 
-    def _complex_cohort_rates(self, q, intent):
-        # --- cohort / above-average / rates ---
-        if "signup month" in q:
-            return self._ok(intent,
-                "SELECT substr(c.signup_date,1,7) AS period, "
-                "COUNT(DISTINCT c.customer_id) AS customers, "
-                "SUM(o.total_amount) AS total FROM customers c "
-                "LEFT JOIN orders o ON o.customer_id=c.customer_id GROUP BY period",
-                "Signup-month cohort with revenue (LEFT JOIN).", 0.94)
-        if "above the average customer spending" in q:
-            return self._ok(intent,
-                "WITH x AS (SELECT customer_id, SUM(total_amount) AS total "
-                "FROM orders GROUP BY customer_id) SELECT COUNT(*) AS total "
-                "FROM x WHERE total > (SELECT AVG(total) FROM x)",
-                "Above-average spenders via CTE + subquery.", 0.94)
-        if "above the average price in their category" in q:
-            return self._ok(intent,
-                "SELECT COUNT(*) AS total FROM products p WHERE p.unit_price > "
-                "(SELECT AVG(unit_price) FROM products q WHERE q.category=p.category)",
-                "Correlated subquery vs category average.", 0.94)
-        if "above the average order amount" in q:
-            return self._ok(intent,
-                "SELECT COUNT(*) AS total FROM orders WHERE total_amount > "
-                "(SELECT AVG(total_amount) FROM orders)",
-                "Orders above average via scalar subquery.", 0.94)
-        if "completed revenue as a percentage" in q:
-            return self._ok(intent,
-                "SELECT ROUND(100.0*SUM(CASE WHEN status='completed' "
-                "THEN total_amount ELSE 0 END)/SUM(total_amount),2) "
-                "AS completed_pct FROM orders",
-                "Conditional aggregation for completed share.", 0.94)
-        if "cancellation rate" in q and "channel" in q:
-            return self._ok(intent,
-                "SELECT channel, ROUND(100.0*SUM(CASE WHEN status='cancelled' "
-                "THEN 1 ELSE 0 END)/COUNT(*),2) AS cancellation_pct "
-                "FROM orders GROUP BY channel",
-                "Cancellation rate by channel.", 0.94)
-        if "refund rate" in q and "city" in q:
-            return self._ok(intent,
-                "SELECT c.city, ROUND(100.0*SUM(CASE WHEN o.status='refunded' "
-                "THEN 1 ELSE 0 END)/COUNT(*),2) AS refund_pct FROM orders o "
-                "JOIN customers c ON c.customer_id=o.customer_id GROUP BY c.city",
-                "Refund rate by city via join.", 0.94)
-        if "signed up in" in q and "segment" in q:
-            year = re.search(r"\b(20\d{2})\b", q)
-            channel = next((c for c in ("app", "web", "store")
-                            if f" {c} " in q), None)
-            if year and channel:
-                return self._ok(intent,
-                    "SELECT c.segment, SUM(o.total_amount) AS total "
-                    "FROM customers c JOIN orders o ON o.customer_id=c.customer_id "
-                    f"WHERE substr(c.signup_date,1,4)='{year.group(1)}' "
-                    f"AND o.channel='{channel}' GROUP BY c.segment",
-                    "Cohort + channel filtered join.", 0.94)
-        return None
+    def _cx_fact_table(self, ctx, anchor=None):
+        """Measure+date table: mentioned first, else nearest to anchor,
+        else the catalog's measure table with a date column."""
+        candidates = [t for t in ctx.tables
+                      if t.measure_col() and t.date_col()]
+        if not candidates:
+            candidates = [t for t in ctx.tables if t.date_col()]
+        if not candidates:
+            return None
+        def score(table):
+            dist = 99
+            if anchor is not None:
+                path = self._join_path(ctx.joins, anchor.name, table.name)
+                dist = len(path) if path is not None else 99
+            return (table not in ctx.mentioned, dist,
+                    -len(self._cx_neighbors(ctx, table)))
+        return min(candidates, key=score)
+
+    def _cx_distinct_by_period(self, ctx):
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        fact = self._cx_fact_table(ctx, anchor=entity)
+        if fact is None or fact is entity:
+            return None
+        path = self._join_path(ctx.joins, fact.name, entity.name)
+        if not path:
+            return None
+        fk, date_col = path[0][1], fact.date_col()
+        sql = (f"SELECT substr(CAST({date_col} AS TEXT),1,7) AS period, "
+               f"COUNT(DISTINCT {fk}) AS {entity.name} FROM {fact.name} "
+               f"GROUP BY period")
+        return self._ok(ctx.intent, sql,
+                        f"Distinct active {entity.name} per month.",
+                        0.94)
+
+    def _cx_monthly_windows(self, ctx):
+        q = ctx.q
+        fact = self._cx_fact_table(ctx)
+        if fact is None:
+            return None
+        date_col = next((c for c in fact.columns if fact.is_date(c)
+                         and c.replace("_", " ").split()[0] in q),
+                        fact.date_col())
+        wants_count = bool(re.search(r"\b(count|number of)\b", q)) \
+            or (fact.name in q or _singular(fact.name) in q) \
+            and not any(w in q for w in _REVENUE_WORDS)
+        measure = fact.measure_col()
+        agg = "COUNT(*) AS total" if wants_count or not measure \
+            else f"SUM({measure}) AS total"
+        base = (f"WITH m AS (SELECT substr(CAST({date_col} AS TEXT),1,7) "
+                f"AS period, {agg} FROM {fact.name} GROUP BY period) ")
+        if "growth" in q:
+            sql = base + ("SELECT period, total, ROUND(100.0*(total-"
+                          "LAG(total) OVER (ORDER BY period))/LAG(total) "
+                          "OVER (ORDER BY period),2) AS growth_pct FROM m")
+            note = "Month-over-month growth with LAG window."
+        elif "share" in q:
+            sql = base + ("SELECT period, total, ROUND(100.0*total/"
+                          "SUM(total) OVER (),2) AS share_pct FROM m")
+            note = "Monthly share of total."
+        elif "running total" in q or "cumulative" in q:
+            sql = base + ("SELECT period, total, SUM(total) OVER "
+                          "(ORDER BY period) AS running_total FROM m")
+            note = "Running total window over monthly totals."
+        elif "moving average" in q:
+            sql = base + ("SELECT period, total, AVG(total) OVER "
+                          "(ORDER BY period ROWS BETWEEN 2 PRECEDING AND "
+                          "CURRENT ROW) AS moving_average FROM m")
+            note = "3-month moving average window."
+        else:
+            sql = base + "SELECT period, total FROM m ORDER BY period"
+            note = f"Monthly totals from {fact.name}."
+        return self._ok(ctx.intent, sql, note, 0.94)
+
+    def _cx_share_by_dimension(self, ctx):
+        match = re.search(r"\bby ((?:\w+ )?\w+)", ctx.q)
+        found = self._cx_dimension_phrase(ctx, match.group(1)) \
+            if match else None
+        dim = (found[0], found[1]) if found else None
+        if dim is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=dim[0])
+        measure = self._cx_measure(
+            ctx, dim[0], filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        base = measure[0] if measure else next(
+            (t for t in ctx.mentioned if t.date_col()), dim[0])
+        sql = self._cx_grouped_join(ctx, [dim], base, measure, hits)
+        if sql is None:
+            return None
+        built = self._cx_tree(ctx, base,
+                              [dim[0]] + [h["table"] for h in hits])
+        if measure:
+            agg = f"SUM({built[1][measure[0].name]}.{measure[1]})"
+        else:
+            agg = "COUNT(*)"
+        sql = sql.replace(
+            " FROM ", f", ROUND(100.0*{agg}/SUM({agg}) OVER (),2) "
+            f"AS share_pct FROM ", 1)
+        return self._ok(ctx.intent, sql,
+                        f"Share percentage by {dim[1]}.", 0.94)
+
+    # ---- top per group / rank ----------------------------------------
+    def _cx_top_per_group(self, ctx):
+        return self._cx_top_in_each(ctx) or self._cx_rank(ctx)
+
+    def _cx_top_in_each(self, ctx):
+        match = re.search(r"\btop (\w+) (?:in each|per|for each) (\w+)",
+                          ctx.q)
+        if not match:
+            return None
+        entity = next((t for t in ctx.tables
+                       if match.group(1) in (t.name, _singular(t.name))),
+                      None)
+        dim = self._cx_dimension(ctx, match.group(2))
+        if entity is None or dim is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        measure = self._cx_measure(
+            ctx, entity, filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        if measure is None:
+            return None
+        built = self._cx_tree(
+            ctx, entity, [measure[0], dim[0]]
+            + [h["table"] for h in hits])
+        if built is None:
+            return None
+        from_sql, aliases = built
+        dim_expr = f"{aliases[dim[0].name]}.{dim[1]}"
+        agg = f"SUM({aliases[measure[0].name]}.{measure[1]})"
+        key, label = self._cx_key(entity), entity.label_col()
+        where = self._where(self._cx_hit_clauses(hits, aliases))
+        sql = (f"WITH x AS (SELECT {dim_expr} AS {dim[1]}, e.{label}, "
+               f"{agg} AS total, ROW_NUMBER() OVER (PARTITION BY "
+               f"{dim_expr} ORDER BY {agg} DESC) AS rn FROM {from_sql}"
+               f"{where} GROUP BY {dim_expr}, e.{key}, e.{label}) "
+               f"SELECT {dim[1]}, {label}, total FROM x WHERE rn=1")
+        return self._ok(ctx.table_intent, sql,
+                        f"Top {_singular(entity.name)} per {dim[1]} via "
+                        f"ROW_NUMBER partition.", 0.94)
+
+    def _cx_rank(self, ctx):
+        match = re.search(r"\btop (\d+)\b.*\brank\b", ctx.q)
+        if not match:
+            return None
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        measure = self._cx_measure(
+            ctx, entity, filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        if measure is None:
+            return None
+        built = self._cx_tree(ctx, entity,
+                              [measure[0]] + [h["table"] for h in hits])
+        if built is None:
+            return None
+        from_sql, aliases = built
+        agg = f"SUM({aliases[measure[0].name]}.{measure[1]})"
+        key, label = self._cx_key(entity), entity.label_col()
+        where = self._where(self._cx_hit_clauses(hits, aliases))
+        sql = (f"WITH x AS (SELECT e.{label}, {agg} AS total FROM "
+               f"{from_sql}{where} GROUP BY e.{key}, e.{label}) "
+               f"SELECT {label}, total, RANK() OVER (ORDER BY total DESC) "
+               f"AS rank FROM x ORDER BY total DESC "
+               f"LIMIT {match.group(1)}")
+        return self._ok(ctx.table_intent, sql,
+                        f"{entity.name} ranking with RANK window.", 0.94)
+
+    # ---- CASE buckets / tiers ----------------------------------------
+    def _cx_buckets(self, ctx):
+        q = ctx.q
+        bounds = [int(x.replace(",", "")) for pair in
+                  re.findall(r"under ([\d,]+)|above ([\d,]+)", q)
+                  for x in pair if x]
+        if len(bounds) < 2 or not re.search(r"\b(bucket|tier)s?\b", q):
+            return None
+        lo, hi = bounds[0], bounds[-1]
+        case = (f"CASE WHEN {{expr}} < {lo} THEN 'under {lo}' "
+                f"WHEN {{expr}} <= {hi} THEN '{lo} to {hi}' "
+                f"ELSE 'above {hi}' END")
+        entity = self._cx_entity(ctx)
+        if "tier" in q and entity is not None:
+            measure = self._cx_measure(ctx, entity, entity_anchor=True)
+            if measure and measure[0] is not entity:
+                path = self._join_path(ctx.joins, measure[0].name,
+                                       entity.name)
+                if path:
+                    fk = path[0][1]
+                    sql = (f"WITH x AS (SELECT {fk}, SUM({measure[1]}) "
+                           f"AS total FROM {measure[0].name} "
+                           f"GROUP BY {fk}) SELECT "
+                           f"{case.format(expr='total')} AS tier, "
+                           f"COUNT(*) AS count FROM x GROUP BY tier")
+                    return self._ok(
+                        ctx.intent, sql,
+                        f"CASE {_singular(entity.name)} spending tiers "
+                        f"over a CTE.", 0.94)
+        fact = next((t for t in ctx.mentioned if t.measure_col()), None) \
+            or self._cx_fact_table(ctx)
+        if fact is None:
+            return None
+        explicit = self._cx_explicit_measure(ctx)
+        col = explicit[1] if explicit and explicit[0] is fact \
+            else fact.measure_col()
+        if not col:
+            return None
+        sql = (f"SELECT {case.format(expr=col)} AS bucket, "
+               f"COUNT(*) AS count FROM {fact.name} GROUP BY bucket")
+        return self._ok(ctx.intent, sql,
+                        f"CASE {fact.name} {col} buckets.", 0.94)
+
+    # ---- cohort / above-average / rates ------------------------------
+    def _cx_cohort_rates(self, ctx):
+        return (self._cx_cohort_month(ctx)
+                or self._cx_above_average(ctx)
+                or self._cx_rate(ctx)
+                or self._cx_cohort_filter(ctx))
+
+    def _cx_cohort_month(self, ctx):
+        """Entities by their own date-column month with joined revenue
+        (entities by their joined/created month)."""
+        match = re.search(r"\b(\w+) month\b", ctx.q)
+        if not match:
+            return None
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        date_col = next((c for c in entity.columns
+                         if entity.is_date(c)
+                         and c.split("_")[0] == match.group(1)), None)
+        if date_col is None:
+            return None
+        measure = self._cx_measure(ctx, entity, entity_anchor=True)
+        key = self._cx_key(entity)
+        period = f"substr(CAST(e.{date_col} AS TEXT),1,7)"
+        if measure:
+            built = self._cx_tree(ctx, entity, [measure[0]], left=True)
+            if built is None:
+                return None
+            from_sql, aliases = built
+            total = f", SUM({aliases[measure[0].name]}.{measure[1]}) AS total"
+        else:
+            from_sql, total = f"{entity.name} e", ""
+        sql = (f"SELECT {period} AS period, COUNT(DISTINCT e.{key}) AS "
+               f"{entity.name}{total} FROM {from_sql} GROUP BY period")
+        return self._ok(ctx.intent, sql,
+                        f"{date_col} cohort with joined totals "
+                        f"(LEFT JOIN).", 0.94)
+
+    def _cx_above_average(self, ctx):
+        q = ctx.q
+        if not re.search(r"\b(above|over|higher than)\b.*\baverage\b", q):
+            return None
+        entity = self._cx_entity(ctx)
+        if entity is None:
+            return None
+        dims = [(t, c) for _p, t, c in self._cx_dimensions_named(ctx)
+                if t is entity]
+        explicit = self._cx_explicit_measure(ctx)
+        # Correlated vs same-dimension average (priced above the
+        # average price in their dimension group).
+        if dims and explicit and explicit[0] is entity:
+            dim_col = dims[0][1]
+            sql = (f"SELECT COUNT(*) AS total FROM {entity.name} e WHERE "
+                   f"e.{explicit[1]} > (SELECT AVG({explicit[1]}) FROM "
+                   f"{entity.name} x WHERE x.{dim_col} = e.{dim_col})")
+            return self._ok(ctx.intent, sql,
+                            f"Correlated subquery vs {dim_col} average.",
+                            0.94)
+        # Per-entity aggregate above its average (spending).
+        if any(w in q for w in ("spending", "spent", "revenue", "sales")) \
+                and not (explicit and explicit[0] is entity):
+            measure = self._cx_measure(ctx, entity, entity_anchor=True)
+            if measure and measure[0] is not entity:
+                path = self._join_path(ctx.joins, measure[0].name,
+                                       entity.name)
+                if path:
+                    fk = path[0][1]
+                    sql = (f"WITH x AS (SELECT {fk}, SUM({measure[1]}) "
+                           f"AS total FROM {measure[0].name} "
+                           f"GROUP BY {fk}) SELECT COUNT(*) AS total "
+                           f"FROM x WHERE total > "
+                           f"(SELECT AVG(total) FROM x)")
+                    return self._ok(
+                        ctx.intent, sql,
+                        f"Above-average {_singular(entity.name)} totals "
+                        f"via CTE + subquery.", 0.94)
+        # Row-level measure above its average (fact rows above the
+        # average order amount).
+        table = explicit[0] if explicit else entity
+        col = explicit[1] if explicit else table.measure_col()
+        if not col:
+            return None
+        sql = (f"SELECT COUNT(*) AS total FROM {table.name} WHERE {col} "
+               f"> (SELECT AVG({col}) FROM {table.name})")
+        return self._ok(ctx.intent, sql,
+                        f"{table.name} above average {col} via scalar "
+                        f"subquery.", 0.94)
+
+    def _cx_rate(self, ctx):
+        """Value share/rate: conditional aggregation over the table
+        carrying the named value, optionally grouped by a dimension."""
+        q = ctx.q
+        if not re.search(r"\b(rate|percentage|percent|share)\b", q):
+            return None
+        entity = self._cx_entity(ctx)
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        if not hits:
+            return None
+        hit = hits[0]
+        base = hit["table"]
+        word = re.search(r"\b(\w+) rate\b", q)
+        alias = (f"{word.group(1)}_pct" if word else
+                 re.sub(r"[^a-z0-9]+", "_",
+                        str(hit["value"]).lower()) + "_pct")
+        cond = (f"{hit['col']} = '{self._cx_escape(hit['value'])}'")
+        dim_match = re.search(r"\bby ((?:\w+ )?\w+)", q)
+        found = self._cx_dimension_phrase(ctx, dim_match.group(1)) \
+            if dim_match else None
+        dim = (found[0], found[1]) if found else None
+        if dim is not None:
+            built = self._cx_tree(ctx, base, [dim[0]])
+            if built is None:
+                return None
+            from_sql, aliases = built
+            dim_expr = f"{aliases[dim[0].name]}.{dim[1]}"
+            cond = f"e.{cond}"
+            sql = (f"SELECT {dim_expr} AS {dim[1]}, ROUND(100.0*SUM(CASE "
+                   f"WHEN {cond} THEN 1 ELSE 0 END)/COUNT(*),2) AS "
+                   f"{alias} FROM {from_sql} GROUP BY {dim_expr}")
+            return self._ok(ctx.intent, sql,
+                            f"{hit['value']} rate by {dim[1]}.", 0.94)
+        measure = base.measure_col()
+        if not measure:
+            return None
+        sql = (f"SELECT ROUND(100.0*SUM(CASE WHEN {cond} THEN {measure} "
+               f"ELSE 0 END)/SUM({measure}),2) AS {alias} FROM {base.name}")
+        return self._ok(ctx.intent, sql,
+                        f"Conditional aggregation for {hit['value']} "
+                        f"share of {measure}.", 0.94)
+
+    def _cx_cohort_filter(self, ctx):
+        """Grouped measure for entities from a stated year with a
+        related-table value filter (signed up in 2025, ordered via
+        a named channel, revenue by dimension)."""
+        q = ctx.q
+        year = re.search(r"\b(20\d{2})\b", q)
+        dim_match = re.search(r"\bby ((?:\w+ )?\w+)", q)
+        if not year or not dim_match:
+            return None
+        found = self._cx_dimension_phrase(ctx, dim_match.group(1))
+        dim = (found[0], found[1]) if found else None
+        entity = dim[0] if dim else None
+        if dim is None or entity.date_col() is None:
+            return None
+        date_col = entity.date_col()
+        stem = date_col.split("_")[0]
+        if not any(tok.startswith(stem[:4]) or stem.startswith(tok[:4])
+                   for tok in re.findall(r"[a-z]+", q) if len(tok) >= 4):
+            return None
+        hits = self._cx_pick_hits(ctx, anchor=entity)
+        measure = self._cx_measure(
+            ctx, entity, filter_tables=[h["table"] for h in hits],
+            entity_anchor=True)
+        if measure is None:
+            return None
+        sql = self._cx_grouped_join(ctx, [dim], measure[0], measure, hits)
+        if sql is None:
+            return None
+        built = self._cx_tree(ctx, measure[0],
+                              [dim[0]] + [h["table"] for h in hits])
+        year_clause = (f"substr(CAST({built[1][entity.name]}.{date_col} "
+                       f"AS TEXT),1,4) = '{year.group(1)}'")
+        sql = (sql.replace(" GROUP BY ",
+                           f"{' AND ' if ' WHERE ' in sql else ' WHERE '}"
+                           f"{year_clause} GROUP BY ", 1))
+        return self._ok(ctx.intent, sql,
+                        f"Cohort year + value filtered join by "
+                        f"{dim[1]}.", 0.94)
+
 
     # ---------------------------------------------------------- top N
     def _top_n(self, q, tables, joins, intent):
@@ -1031,8 +2084,19 @@ class MockLlmProvider:
             r"\btop\s+\d+\s+(\w+)\s+by\s+(revenue|sales|spending|count)", q)
         if top_dim and _singular(top_dim.group(1)) != _singular(entity.name):
             return None
-        wants_count = any(w in q for w in ("most orders", "number of orders",
-                                           "order count", "most purchases"))
+        wants_count = "most purchases" in q or any(
+            phrase in q for table in tables if table is not entity
+            for form in (table.name, _singular(table.name))
+            for phrase in (f"most {form}", f"number of {form}",
+                           f"{form} count"))
+        by_entity = re.search(r"\bby (\w+)\s*$", q.strip())
+        if by_entity and "most" in q:
+            # 'most <related> by <entity>': rank entities by related
+            # row count, not the related table by its measure.
+            named = next((t for t in tables if by_entity.group(1) in
+                          (t.name, _singular(t.name))), None)
+            if named is not None and named is not entity:
+                entity, wants_count = named, True
         if entity.measure_col() and not wants_count and not any(
                 w in q for w in _REVENUE_WORDS + ("spending", "sales")):
             label = entity.label_col()
@@ -1041,16 +2105,16 @@ class MockLlmProvider:
             return self._ok(Intent.TABLE if intent is Intent.ANSWER else intent,
                             sql, f"Top {limit} {entity.name} by "
                             f"{entity.measure_col()}.", confidence=0.9)
-        # Join entity -> measure table when they differ (top customers by spend).
+        # Join entity -> measure table when they differ (top entity by spend).
         measure_table = self._measure_table(q, tables)
         if measure_table is None or measure_table.name == entity.name:
-            # "top 5 customers" with no measure word: rank by joined spend.
+            # Top entity with no measure word: rank by joined spend.
             candidates = [t for t in tables if t.name != entity.name
                           and t.measure_col()
                           and self._join_path(joins, entity.name, t.name)]
             candidates.sort(key=lambda t: (
                 len(self._join_path(joins, entity.name, t.name)),
-                0 if "total_amount" in t.columns else 1))
+                t.date_col() is None))
             measure_table = candidates[0] if candidates else measure_table
         joined = self._top_n_joined(entity, measure_table, joins,
                                     wants_count, limit, intent)
@@ -1074,7 +2138,7 @@ class MockLlmProvider:
                 label = entity.label_col()
                 agg = "COUNT(*)" if wants_count else \
                     f"SUM(m.{measure_table.measure_col()})"
-                alias = "orders" if wants_count else "total"
+                alias = "count" if wants_count else "total"
                 aliases = {entity.name: "e", measure_table.name: "m"}
                 from_sql = f"{entity.name} e"
                 for i, (frm, fcol, to, tcol) in enumerate(path):
@@ -1222,7 +2286,7 @@ class MockLlmProvider:
         if not temporal:
             dim_expr = f"d.{dim_col}" if joined else dim_col
         if label_join is not None and not joined:
-            # orders grouped by customer_id -> show customer_name via join
+            # fact rows grouped by entity id -> show the entity label via join
             from_sql = (f"{measure_table.name} m JOIN {label_join.name} d "
                         f"ON m.{dim_col} = d.{dim_col}")
             dim_expr = f"d.{label_join.label_col()}"
@@ -1263,7 +2327,7 @@ class MockLlmProvider:
             table, col = explicit
         elif wants_total and not wants_revenue and not any(
                 w in q for w in ("amount", "price", "value")):
-            table = self._mentioned(q, tables)  # "total orders" = count
+            table = self._mentioned(q, tables)  # "total <table>" = count
             if table is None:
                 return None
             clauses = [c for c in self._filters(q, [table] + tables, grounded)

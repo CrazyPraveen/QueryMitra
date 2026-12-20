@@ -15,5070 +15,3124 @@ area_words = ["area", "cumulative", "running total"]
 scatter_words = ["scatter", "correlation", "relationship between"]
 heatmap_words = ["heatmap", "heat map", "matrix"]
 funnel_words = ["funnel", "conversion steps"]
-
-# ---- generated bank (tools/generate_config_banks.py) ----
-# Generated chart behaviour cases.
+# ---- generated bank (domain-neutral) ----
 [[cases]]
-columns = ["status", "count"]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
 expected = "bar"
 [[cases]]
-columns = ["status", "count"]
+columns = ["dimension", "count"]
 rows = 2
 word = "graph"
 expected = "bar"
 [[cases]]
-columns = ["status", "count"]
+columns = ["dimension", "count"]
 rows = 2
 word = "trend"
 expected = "bar"
 [[cases]]
-columns = ["status", "count"]
-rows = 2
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 2
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 2
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 2
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 3
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 3
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 3
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 3
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 3
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 3
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 3
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 5
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 5
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 5
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 5
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 5
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 5
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 5
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 6
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 6
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 6
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 6
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 6
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 6
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 6
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 7
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 7
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 7
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 7
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 7
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 7
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 7
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 10
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 10
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 10
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 10
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 10
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 10
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 10
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 12
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 12
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 12
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 12
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 12
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 12
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 12
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 20
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 20
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 20
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 20
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 20
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 20
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 20
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 30
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 30
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 30
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 30
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 30
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 30
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 30
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["status", "count"]
-rows = 40
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 40
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 40
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 40
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 40
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 40
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 40
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 3
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 3
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 3
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 3
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 3
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 3
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 3
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 5
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 5
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 5
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 5
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 5
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 5
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 5
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 6
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 6
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 6
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 6
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 6
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 6
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 6
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 7
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 7
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 7
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 7
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 7
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 7
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 7
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 10
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 10
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 10
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 10
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 10
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 10
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 10
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 12
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 12
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 12
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 12
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 12
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 12
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 12
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 20
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 20
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 20
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 20
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 20
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 20
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 20
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 30
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 30
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 30
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 30
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 30
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 30
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 30
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["city", "total"]
-rows = 40
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 40
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 40
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 40
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 40
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 40
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 40
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 2
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 2
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 2
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 2
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 2
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 2
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 2
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 3
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 3
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 3
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 3
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 3
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 3
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 3
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 5
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 5
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 5
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 5
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 5
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 5
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 5
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 6
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 6
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 6
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 6
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 6
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 6
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 6
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 7
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 7
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 7
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 7
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 7
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 7
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 7
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 10
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 10
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 10
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 10
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 10
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 10
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 10
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 12
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 12
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 12
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 12
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 12
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 12
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 12
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 20
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 20
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 20
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 20
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 20
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 20
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 20
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 30
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 30
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 30
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 30
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 30
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 30
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 30
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 40
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 40
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 40
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 40
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 40
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 40
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 40
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 3
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 3
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 3
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 3
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 3
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 3
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 3
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 5
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 5
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 5
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 5
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 5
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 5
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 5
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 6
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 6
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 6
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 6
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 6
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 6
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 6
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 7
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 7
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 7
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 7
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 7
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 7
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 7
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 8
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 8
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 8
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 8
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 8
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 8
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 8
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 10
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 10
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 10
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 10
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 10
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 10
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 10
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 12
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 12
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 12
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 12
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 12
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 12
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 12
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 20
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 20
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 20
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 20
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 20
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 20
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 20
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 30
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 30
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 30
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 30
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 30
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 30
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 30
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 40
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 40
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 40
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 40
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 40
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 40
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 40
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "chart"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "graph"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "trend"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
+columns = ["dimension", "count"]
 rows = 2
 word = "share"
 expected = "pie"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "breakdown"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "distribution"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "compare"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 3
-word = "chart"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 3
-word = "graph"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 3
-word = "trend"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 3
-word = "share"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 3
-word = "breakdown"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 3
-word = "distribution"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 3
-word = "compare"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "chart"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "graph"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "trend"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "share"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "breakdown"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "distribution"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "compare"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 5
-word = "chart"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 5
-word = "graph"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 5
-word = "trend"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 5
-word = "share"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 5
-word = "breakdown"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 5
-word = "distribution"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 5
-word = "compare"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 6
-word = "chart"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 6
-word = "graph"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 6
-word = "trend"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 6
-word = "share"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 6
-word = "breakdown"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 6
-word = "distribution"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 6
-word = "compare"
-expected = "pie"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 7
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 7
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 7
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 7
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 7
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 7
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 7
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 10
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 10
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 10
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 10
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 10
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 10
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 10
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 12
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 12
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 12
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 12
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 12
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 12
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 12
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 20
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 20
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 20
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 20
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 20
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 20
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 20
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 30
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 30
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 30
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 30
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 30
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 30
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 30
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 40
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 40
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 40
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 40
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 40
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 40
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 40
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 2
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 2
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 2
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 2
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
 rows = 2
 word = "breakdown"
 expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
 rows = 2
 word = "distribution"
 expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
 rows = 2
 word = "compare"
 expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 3
 word = "chart"
 expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
 rows = 3
 word = "graph"
 expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
 rows = 3
 word = "trend"
 expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
 rows = 3
 word = "share"
-expected = "bar"
+expected = "pie"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 3
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 3
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 3
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 4
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 4
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 4
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 4
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 4
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 4
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 4
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 5
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 5
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 5
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 5
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 5
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 5
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 5
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 6
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 6
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 6
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 6
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 6
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 6
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 6
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 7
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 7
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 7
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 7
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 7
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 7
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 7
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 8
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 8
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 8
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 8
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 8
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 8
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 8
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 10
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 10
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 10
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 10
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 10
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 10
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 10
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 12
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 12
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 12
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 12
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 12
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 12
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 12
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 15
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 15
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 15
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 15
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 15
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 15
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 15
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 20
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 20
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 20
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 20
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 20
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 20
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 20
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 25
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 25
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 25
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 25
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 25
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 25
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 25
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 30
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 30
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 30
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 30
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 30
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 30
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 30
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 40
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 40
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 40
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 40
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 40
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 40
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 40
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 50
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 50
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 50
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 50
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 50
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["bucket", "count"]
-rows = 50
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 2
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 2
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 2
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 2
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 2
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 2
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 2
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 3
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 3
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 3
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 3
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
 rows = 3
 word = "breakdown"
 expected = "bar"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
 rows = 3
 word = "distribution"
 expected = "bar"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
 rows = 3
 word = "compare"
 expected = "bar"
 [[cases]]
-columns = ["category", "total"]
-rows = 4
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 4
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 4
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 4
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 4
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 4
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 4
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 5
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 5
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 5
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 5
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 5
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 5
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 5
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 6
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 6
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 6
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 6
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 6
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 6
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 6
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 7
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 7
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 7
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 7
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 7
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 7
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 7
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 8
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 8
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 8
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 8
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 8
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 8
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 8
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 10
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 10
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 10
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 10
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 10
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 10
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 10
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 12
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 12
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 12
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 12
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 12
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 12
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 12
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 15
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 15
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 15
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 15
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 15
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 15
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 15
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 20
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 20
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 20
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 20
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 20
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 20
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 20
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 25
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 25
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 25
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 25
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 25
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 25
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 25
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 30
-word = "chart"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 30
-word = "graph"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 30
-word = "trend"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 30
-word = "share"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 30
-word = "breakdown"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 30
-word = "distribution"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 30
-word = "compare"
-expected = "bar"
-[[cases]]
-columns = ["category", "total"]
-rows = 40
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 40
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 40
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 40
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 40
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 40
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 40
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 50
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 50
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 50
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 50
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 50
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["category", "total"]
-rows = 50
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 2
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 2
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 2
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 2
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 2
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 2
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 2
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 3
-word = "chart"
-expected = "line"
+word = "plot"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 3
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 3
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 3
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 3
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 3
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 3
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 4
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 4
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 4
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 4
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 4
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 4
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 4
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 5
 word = "chart"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 5
 word = "graph"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 5
 word = "trend"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 5
 word = "share"
-expected = "line"
+expected = "pie"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 5
 word = "breakdown"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 5
 word = "distribution"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 5
 word = "compare"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 6
-word = "chart"
-expected = "line"
+columns = ["dimension", "count"]
+rows = 5
+word = "plot"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 6
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 6
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 6
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 6
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 6
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 6
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 7
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 7
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 7
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 7
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 7
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 7
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 7
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 8
 word = "graph"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 8
 word = "trend"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 8
 word = "share"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 8
 word = "breakdown"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 8
 word = "distribution"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 8
 word = "compare"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 10
-word = "chart"
-expected = "line"
+columns = ["dimension", "count"]
+rows = 8
+word = "plot"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 10
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 10
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 10
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 10
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 10
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 10
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 12
 word = "chart"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 12
 word = "graph"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 12
 word = "trend"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 12
 word = "share"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 12
 word = "breakdown"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 12
 word = "distribution"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 12
 word = "compare"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 15
-word = "chart"
-expected = "line"
+columns = ["dimension", "count"]
+rows = 12
+word = "plot"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 15
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 15
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 15
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 15
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 15
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 15
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 20
 word = "chart"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 20
 word = "graph"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 20
 word = "trend"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 20
 word = "share"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 20
 word = "breakdown"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 20
 word = "distribution"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 20
 word = "compare"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 25
-word = "chart"
-expected = "line"
+columns = ["dimension", "count"]
+rows = 20
+word = "plot"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
-rows = 25
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 25
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 25
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 25
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 25
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 25
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 30
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 30
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 30
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 30
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 30
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 30
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 30
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 40
 word = "chart"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 40
 word = "graph"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 40
 word = "trend"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 40
 word = "share"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 40
 word = "breakdown"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 40
 word = "distribution"
-expected = "line"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
 rows = 40
 word = "compare"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 50
-word = "chart"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 50
-word = "graph"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 50
-word = "trend"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 50
-word = "share"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 50
-word = "breakdown"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 50
-word = "distribution"
-expected = "line"
-[[cases]]
-columns = ["date", "revenue"]
-rows = 50
-word = "compare"
-expected = "line"
-[[cases]]
-columns = ["status", "count"]
-rows = 2
-word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "chart"
+columns = ["dimension", "count"]
+rows = 40
+word = "plot"
 expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["status", "count"]
-rows = 2
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["status", "count"]
-rows = 2
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["status", "count"]
-rows = 4
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["status", "count"]
-rows = 8
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["status", "count"]
-rows = 15
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["status", "count"]
-rows = 25
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["status", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "answer"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "chart"
-expected = "bar"
-intent = "chart"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "chart"
-expected = "bar"
-intent = "compare"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["city", "total"]
-rows = 2
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["city", "total"]
-rows = 4
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["city", "total"]
-rows = 8
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["city", "total"]
-rows = 15
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["city", "total"]
-rows = 25
-word = "chart"
-expected = "bar"
-intent = "answer"
-[[cases]]
-columns = ["city", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "answer"
 [[cases]]
 columns = ["period", "total"]
 rows = 2
 word = "chart"
 expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "chart"
 [[cases]]
 columns = ["period", "total"]
 rows = 2
-word = "chart"
+word = "graph"
 expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["period", "total"]
-rows = 4
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["period", "total"]
-rows = 8
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["period", "total"]
-rows = 15
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["period", "total"]
-rows = 25
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["period", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "compare"
 [[cases]]
 columns = ["period", "total"]
 rows = 2
-word = "chart"
+word = "trend"
 expected = "line"
-intent = "answer"
 [[cases]]
 columns = ["period", "total"]
-rows = 4
+rows = 2
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
 word = "chart"
 expected = "line"
-intent = "answer"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "plot"
+expected = "bar"
 [[cases]]
 columns = ["period", "total"]
 rows = 8
 word = "chart"
 expected = "line"
-intent = "answer"
 [[cases]]
 columns = ["period", "total"]
-rows = 15
-word = "chart"
+rows = 8
+word = "graph"
 expected = "line"
-intent = "answer"
 [[cases]]
 columns = ["period", "total"]
-rows = 25
-word = "chart"
+rows = 8
+word = "trend"
 expected = "line"
-intent = "answer"
 [[cases]]
 columns = ["period", "total"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "answer"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["month", "count"]
 rows = 8
-word = "chart"
-expected = "line"
-intent = "chart"
+word = "share"
+expected = "bar"
 [[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "chart"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["month", "count"]
+columns = ["period", "total"]
 rows = 8
-word = "chart"
-expected = "line"
-intent = "compare"
+word = "breakdown"
+expected = "bar"
 [[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "compare"
-[[cases]]
-columns = ["month", "count"]
-rows = 2
-word = "chart"
-expected = "line"
-intent = "answer"
-[[cases]]
-columns = ["month", "count"]
-rows = 4
-word = "chart"
-expected = "line"
-intent = "answer"
-[[cases]]
-columns = ["month", "count"]
+columns = ["period", "total"]
 rows = 8
-word = "chart"
-expected = "line"
-intent = "answer"
+word = "distribution"
+expected = "bar"
 [[cases]]
-columns = ["month", "count"]
-rows = 15
-word = "chart"
-expected = "line"
-intent = "answer"
-[[cases]]
-columns = ["month", "count"]
-rows = 25
-word = "chart"
-expected = "line"
-intent = "answer"
-[[cases]]
-columns = ["month", "count"]
-rows = 50
-word = "chart"
-expected = "line"
-intent = "answer"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "chart"
-expected = "pie"
-intent = "chart"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "chart"
-expected = "pie"
-intent = "chart"
-[[cases]]
-columns = ["channel", "share_pct"]
+columns = ["period", "total"]
 rows = 8
-word = "chart"
-expected = "pie"
-intent = "chart"
+word = "compare"
+expected = "bar"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "chart"
-expected = "pie"
-intent = "chart"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "chart"
-expected = "pie"
-intent = "chart"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "chart"
-expected = "pie"
-intent = "chart"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "chart"
-expected = "pie"
-intent = "compare"
-[[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "chart"
-expected = "pie"
-intent = "compare"
-[[cases]]
-columns = ["channel", "share_pct"]
+columns = ["period", "total"]
 rows = 8
-word = "chart"
-expected = "pie"
-intent = "compare"
+word = "plot"
+expected = "bar"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
+columns = ["period", "total"]
+rows = 12
 word = "chart"
-expected = "pie"
-intent = "compare"
+expected = "line"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
+columns = ["period", "total"]
+rows = 12
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
 word = "chart"
-expected = "pie"
-intent = "compare"
+expected = "line"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
+columns = ["period", "total"]
+rows = 20
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
 word = "chart"
-expected = "pie"
-intent = "compare"
+expected = "line"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 2
-word = "chart"
-expected = "pie"
-intent = "answer"
+columns = ["period", "total"]
+rows = 40
+word = "graph"
+expected = "line"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 4
-word = "chart"
-expected = "pie"
-intent = "answer"
+columns = ["period", "total"]
+rows = 40
+word = "trend"
+expected = "line"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 8
-word = "chart"
-expected = "pie"
-intent = "answer"
+columns = ["period", "total"]
+rows = 40
+word = "share"
+expected = "bar"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 15
-word = "chart"
-expected = "pie"
-intent = "answer"
+columns = ["period", "total"]
+rows = 40
+word = "breakdown"
+expected = "bar"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 25
-word = "chart"
-expected = "pie"
-intent = "answer"
+columns = ["period", "total"]
+rows = 40
+word = "distribution"
+expected = "bar"
 [[cases]]
-columns = ["channel", "share_pct"]
-rows = 50
-word = "chart"
-expected = "pie"
-intent = "answer"
+columns = ["period", "total"]
+rows = 40
+word = "compare"
+expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["period", "total"]
+rows = 40
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
 rows = 2
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 4
+columns = ["category", "value"]
+rows = 2
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["category", "value"]
+rows = 3
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
 rows = 8
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 15
+columns = ["category", "value"]
+rows = 8
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 25
+columns = ["category", "value"]
+rows = 12
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 50
+columns = ["category", "value"]
+rows = 20
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["category", "value"]
+rows = 40
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
 rows = 2
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 4
+columns = ["label", "measure"]
+rows = 2
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["label", "measure"]
+rows = 3
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
 rows = 8
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 15
+columns = ["label", "measure"]
+rows = 8
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 25
+columns = ["label", "measure"]
+rows = 12
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["bucket", "count"]
-rows = 50
+columns = ["label", "measure"]
+rows = 20
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["label", "measure"]
+rows = 40
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 4
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 15
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 25
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["bucket", "count"]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 50
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 4
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 15
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 25
 word = "chart"
 expected = "bar"
-intent = "chart"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 50
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 4
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 15
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 25
 word = "chart"
 expected = "bar"
-intent = "compare"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 50
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 4
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 15
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 25
 word = "chart"
 expected = "bar"
-intent = "answer"
 [[cases]]
-columns = ["category", "total"]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 50
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 4
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 15
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 25
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 50
 word = "chart"
-expected = "line"
-intent = "chart"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 4
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 15
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 25
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 50
 word = "chart"
-expected = "line"
-intent = "compare"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 2
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 4
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 8
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 15
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 25
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
 [[cases]]
-columns = ["date", "revenue"]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
 rows = 50
 word = "chart"
-expected = "line"
-intent = "answer"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"

@@ -92,9 +92,9 @@ def _narrate_empty(th, tpl, bank):
         insights.append(_narrator_pick(
             bank, "empty",
             tpl.get("empty_template", "No matching rows found.")))
-    return {"insights": insights,
-            "followups": ["Show counts by a dimension",
-                          "Remove filters and show again"]}
+    followups = tpl.get("followup_empty") or [
+        "Show counts by a dimension", "Remove filters and show again"]
+    return {"insights": insights, "followups": list(followups)}
 
 
 def _narrate_top(insights, tpl, rows, vals, total):
@@ -215,10 +215,29 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
         _narrate_bottom_spread(insights, tpl, bank, rows, vals, total)
         _narrate_growth_stable_forecast(insights, th, tpl, bank, vals,
                                         temporal)
-    followups = [f"Only {top_label}", f"Compare {columns[0]} with previous period",
-                 f"Chart {columns[1]} by {columns[0]}",
-                 f"Exclude {top_label} and show again",
-                 f"Top 5 {columns[0]} by {columns[1]}"]
+    # Domain-neutral follow-ups from narrator templates, filled only with
+    # result columns/labels; "previous period" only for time series.
+    def _followup(key, fallback, **fields):
+        try:
+            return tpl.get(key, fallback).format(**fields)
+        except (KeyError, IndexError, ValueError):
+            return fallback.format(**fields)
+    followups = [_followup("followup_only_template", "Only {label}",
+                           label=top_label)]
+    if temporal:
+        followups.append(_followup(
+            "followup_previous_template",
+            "Compare {label_column} with previous period",
+            label_column=columns[0]))
+    followups += [
+        _followup("followup_chart_template",
+                  "Chart {value_column} by {label_column}",
+                  value_column=columns[1], label_column=columns[0]),
+        _followup("followup_exclude_template",
+                  "Exclude {label} and show again", label=top_label),
+        _followup("followup_top_template",
+                  "Top 5 {label_column} by {value_column}",
+                  label_column=columns[0], value_column=columns[1])]
     return {"insights": insights[:int(th.get("max_insights", 3))], "followups": followups}
 
 

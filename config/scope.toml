@@ -3,7 +3,7 @@
 greeting_regex = '^\s*(hi+|hello|hey+|vanakkam|namaste|good\s*(morning|afternoon|evening|night)|thanks?|thank\s*you|bye|goodbye|ok(ay)?|yes|no|cool|great|nice|super)\b[\s!.]*$'
 vague_regex = '^\s*(show|tell|give|get)?\s*(me\s+)?(something|anything|data|details|info|information|report)\s*[?.!]*$'
 metadata_regex = '\b(what tables|which columns|schema|describe|list tables|what data|what metrics|glossary)\b|^\s*(show|list|give|tell)?\s*(me\s+)?(tables?|columns?|schema)\s*[?.!]*$'
-data_words = ["count","total","sum","average","avg","revenue","sales","orders","customers","users","top","list","show","chart","trend","compare","growth","rate","percentage","by","per","how","many","much","which","what","table","column","schema","data","records","rows","amount","quantity","price","status","city","channel","category","month","year","daily","weekly","monthly","yearly","filter","group","share","distinct","events","viewed","purchased","signup","cohort","tier","bucket","rank","unique","duplicate","latest","recent","summary","overview"]
+data_words = ["count","total","sum","average","avg","top","list","show","chart","trend","compare","growth","rate","percentage","by","per","how","many","much","which","what","table","column","schema","data","records","rows","amount","value","quantity","status","type","category","month","year","daily","weekly","monthly","yearly","filter","group","share","distinct","tier","bucket","rank","unique","duplicate","latest","recent","summary","overview"]
 [[out_of_scope]]
 label = "weather"
 pattern_regex = '\b(weather|temperature outside|rain|forecast|climate today)\b'
@@ -109,7 +109,7 @@ ranges = "between A and B -> >= A AND <= B"
 
 [temporal]
 relative = ["last N days/weeks/months/years", "last month", "this month", "today"]
-absolute = ["in YYYY", "signed up in YYYY (signup date column, not order date)"]
+absolute = ["in YYYY", "dated in YYYY (date column)"]
 granularity = ["daily", "weekly", "monthly", "quarterly", "yearly", "histogram buckets"]
 
 [context]
@@ -125,7 +125,7 @@ never_guess = true
 
 [multilingual]
 languages = ["english", "tamil", "tanglish"]
-voice_homophones = ["some of -> sum of", "buy -> by (context)", "odours -> orders"]
+voice_homophones = ["some of -> sum of", "buy -> by (context)"]
 typo_correction = "fuzzy vs catalog vocabulary incl. 3-letter words; known-words protected"
 
 [security]

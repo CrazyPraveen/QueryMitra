@@ -2,9 +2,11 @@
 glossary, metrics and few-shot examples — never hardcoded table names.
 
 Priority: approved/history/seed few-shot questions (diverse across
-tables) -> metric questions -> catalog-derived questions (counts,
-group-by a low-cardinality dimension, top values) -> generic fallback
-when nothing is connected yet.
+tables) -> metric questions (capped, so a large generic metric layer
+cannot crowd out the catalog) -> catalog-derived questions (counts,
+group-by a low-cardinality dimension, total measure by dimension)
+-> generic fallback when nothing is connected yet. Every question is
+built from catalog/glossary/metric names; no domain words are added.
 """
 from collections import Counter
 
@@ -44,10 +46,13 @@ def _add_metrics(store, add, out, limit):
         metrics = store.load_metrics()
     except Exception:
         metrics = []
+    added = 0
     for m in metrics:
-        if len(out) >= limit:
+        if len(out) >= limit or added >= 3:
             break
+        before = len(out)
         add(f"What is {_human(m.get('name', ''))}?", "metric")
+        added += len(out) - before
 
 
 def _add_catalog(store, add, out, limit):
@@ -66,20 +71,37 @@ def _add_catalog(store, add, out, limit):
                 break
             dims = [c for c in t.columns
                     if not c.is_primary_key and not c.pii_tag
+                    and not c.name.lower().endswith(("_id", "_ts", "_date"))
+                    and not any(k in (c.data_type or "").upper() for k in
+                                ("INT", "REAL", "DECIMAL", "FLOAT",
+                                 "NUMERIC", "DATE", "TIME"))
                     and c.distinct_count is not None
                     and 2 <= c.distinct_count <= 50]
             if dims:
                 add(f"Count of {_human(t.name)} by "
                     f"{_human(dims[0].name)}", "catalog")
+                measures = [c for c in t.columns
+                            if not c.is_primary_key
+                            and not c.name.lower().endswith("_id")
+                            and any(k in (c.data_type or "").upper()
+                                    for k in ("INT", "REAL", "DECIMAL",
+                                              "FLOAT", "NUMERIC"))]
+                if measures and len(out) < limit:
+                    add(f"Total {_human(measures[0].name)} by "
+                        f"{_human(dims[0].name)} in {_human(t.name)}",
+                        "catalog")
         try:
             terms = store.load_glossary()
         except Exception:
             terms = []
+        glossary_added = 0
         for term in terms:
-            if len(out) >= limit:
+            if len(out) >= limit or glossary_added >= 2:
                 break
             if getattr(term, "kind", "") == "metric":
+                before = len(out)
                 add(f"What is {_human(term.term)}?", "glossary")
+                glossary_added += len(out) - before
     return catalog
 
 

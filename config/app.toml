@@ -145,8 +145,8 @@ prompt_version = "v1"
 canary_prompt_version = "v2"
 config_version = "v1"
 fairness_check = true          # warn on sensitive-attribute grouping/filtering
-# role_deny_columns = { analyst = ["customers.email", "customers.phone"] }
-# role_allow_columns = { analyst = ["orders.*", "customers.city"] }
+# role_deny_columns = { analyst = ["table.column", "table.other_column"] }
+# role_allow_columns = { analyst = ["table.*", "table.dimension"] }
 
 [logging]
 level = "INFO"                 # DEBUG | INFO | WARNING | ERROR (OA_LOG_LEVEL overrides)

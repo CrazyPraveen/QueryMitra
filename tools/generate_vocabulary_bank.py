@@ -72,7 +72,7 @@ CURATED = {
     "text_search": ["contains", "starts with", "ends with", "like",
                     "matching", "search", "find text", "keyword"],
     "relationships": ["related", "belongs to", "linked", "connected",
-                      "per customer", "per order"],
+                      "per record", "per entity"],
     "join_types": ["inner join", "left join", "right join",
                    "full join", "cross join", "anti join",
                    "semi join", "self join"],
@@ -119,7 +119,7 @@ CURATED = {
     "hindi": ["kitne", "kitna", "dikhao", "batao", "chahiye",
               "sabse", "mahina", "saal", "aaj", "kal", "nahi",
               "aur", "ya", "sirf", "bina"],
-    "hinglish": ["kitne orders", "total batao", "top dikhao",
+    "hinglish": ["kitne records", "total batao", "top dikhao",
                  "mahine ka", "saal ka", "exclude karo",
                  "group karo", "sort karo", "chart banao"],
 }

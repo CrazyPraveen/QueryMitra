@@ -6,10 +6,7 @@ not model speed; run with a real model to measure end-to-end latency.
 import statistics
 import time
 
-QUESTIONS = ["how many customers are there?",
-             "total order amount by channel",
-             "top 5 products by revenue",
-             "how many orders by status?"]
+QUESTIONS = ["how many rows are in {table}?", "count by {dimension} in {table}", "top 5 {dimension} values in {table} by count"]
 
 
 def _percentile(values: list[float], pct: float) -> float:
@@ -22,7 +19,14 @@ def _percentile(values: list[float], pct: float) -> float:
 
 def run_bench(app, questions: list[str] | None = None, repeats: int = 3,
               profile: bool = True) -> dict:
-    questions = questions or QUESTIONS
+    if not questions:
+        try:
+            catalog = app.store.load_catalog()
+            questions = []
+            for table in catalog.tables[:4]:
+                questions.append(f"how many {table.name} are there?")
+        except Exception:
+            questions = QUESTIONS
     latencies, outcomes = [], {}
     for _ in range(max(1, repeats)):
         for question in questions:

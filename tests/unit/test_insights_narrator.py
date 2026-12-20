@@ -87,6 +87,19 @@ def test_no_forecast_or_trend_on_categorical():
         ["period", "count"],
         [["2026-03", 1], ["2026-01", 2], ["2026-02", 3]])
 
+def test_followups_domain_neutral_and_temporal_gated():
+    categorical = insights.narrate(
+        ["ward", "count"], [["ICU", 10], ["General", 5]])
+    assert "Only ICU" in categorical["followups"]
+    assert not any("previous period" in f
+                   for f in categorical["followups"])
+    temporal = insights.narrate(
+        ["month", "count"], [["2026-01", 10], ["2026-02", 20]])
+    assert any("previous period" in f for f in temporal["followups"])
+    joined = " ".join(categorical["followups"] + temporal["followups"])
+    for business in ("revenue", "customer", "order", "sales"):
+        assert business not in joined.lower()
+
 
 if __name__ == "__main__":
     run_tests(globals())

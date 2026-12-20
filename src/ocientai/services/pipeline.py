@@ -269,29 +269,80 @@ def _humanise(name: str) -> str:
     return name.replace("_", " ").strip()
 
 
+# Business synonyms attach only when a trigger word is actually in the
+# catalog: a hospital bill_amount must not acquire "revenue" as a synonym,
+# while orders.total_amount (order in catalog) may.
+_BUSINESS_SYNONYM_TRIGGERS = {
+    "revenue": {"revenue", "sales", "order"},
+    "sales": {"sales", "revenue", "order"},
+    "sale": {"sale", "sales", "order"},
+    "profit": {"profit", "revenue", "sales"},
+    "purchase": {"purchase", "order"},
+    "transaction": {"transaction", "order", "payment"},
+    "client": {"client", "customer"},
+    "buyer": {"buyer", "customer", "order"},
+}
+
+
+def _catalog_tokens(catalog: Catalog) -> set:
+    tokens = set()
+    for table in catalog.tables:
+        for name in [table.name] + [c.name for c in table.columns]:
+            tokens.update(w[:-1] if w.endswith("s") else w
+                          for w in name.lower().split("_") if w)
+    return tokens
+
+
+def _gated_synonyms(synonyms, catalog_tokens: set) -> list:
+    return [s for s in synonyms
+            if s.lower() not in _BUSINESS_SYNONYM_TRIGGERS
+            or _BUSINESS_SYNONYM_TRIGGERS[s.lower()] & catalog_tokens]
+
+
 def generate_glossary(catalog: Catalog) -> list[GlossaryTerm]:
+    """Catalog-derived glossary: entity + column terms for every table/
+    column, plus a ``total <column>`` metric term for every numeric
+    non-key column (any domain — bed_days, marks, amount alike).
+    No term or business synonym is invented for words the catalog
+    does not contain."""
     terms: list[GlossaryTerm] = []
+    catalog_tokens = _catalog_tokens(catalog)
+    # Column names repeated across tables need table-qualified metric terms,
+    # otherwise de-duplication would silently drop all but the first.
+    col_counts: dict = {}
+    for table in catalog.tables:
+        for col in table.columns:
+            col_counts[col.name.lower()] = col_counts.get(col.name.lower(), 0) + 1
     for table in catalog.tables:
         singular = table.name[:-1] if table.name.endswith("s") else table.name
         terms.append(GlossaryTerm(
             term=_humanise(singular), kind="entity", maps_to=table.qualified,
             definition=f"Records in the {table.name} table"
                        + (f" ({table.row_count} rows)" if table.row_count else "") + ".",
-            synonyms=SYNONYMS.get(singular, [])))
+            synonyms=_gated_synonyms(SYNONYMS.get(singular, []),
+                                     catalog_tokens)))
         for col in table.columns:
             words = col.name.split("_")
-            synonyms = sorted({s for w in words for s in SYNONYMS.get(w, [])})
+            synonyms = _gated_synonyms(
+                sorted({s for w in words for s in SYNONYMS.get(w, [])}),
+                catalog_tokens)
             definition = f"{_humanise(col.name)} of a {_humanise(singular)} ({col.data_type or 'value'})"
             if col.distinct_values:
                 definition += f"; values include {', '.join(map(str, col.distinct_values[:6]))}"
             terms.append(GlossaryTerm(term=_humanise(col.name), definition=definition + ".",
                                       synonyms=synonyms, maps_to=f"{table.name}.{col.name}"))
-            if any(w in col.name for w in ("amount", "price", "revenue", "total")) and \
-                    any(t in col.data_type.upper() for t in ("INT", "REAL", "DECIMAL", "FLOAT", "NUMERIC", "DOUBLE", "LONG", "")):
+            if _is_numeric(col):
+                qualifier = (f"{_humanise(singular)} "
+                             if col_counts.get(col.name.lower(), 0) > 1 else "")
                 terms.append(GlossaryTerm(
-                    term=f"total {_humanise(col.name)}", kind="metric",
+                    term=f"total {qualifier}{_humanise(col.name)}",
+                    kind="metric",
                     definition=f"Sum of {col.name} across {table.name}.",
-                    synonyms=["revenue", "sales"] if "amount" in col.name else [],
+                    synonyms=_gated_synonyms(
+                        [f"sum of {_humanise(col.name)}", "revenue", "sales"]
+                        if "amount" in col.name
+                        else [f"sum of {_humanise(col.name)}"],
+                        catalog_tokens),
                     maps_to=f"SUM({table.name}.{col.name})"))
     # de-duplicate by term, keep first
     seen, unique = set(), []

@@ -1,11 +1,16 @@
 """Synthetic text-to-SQL dataset generator (Phase 1 specialised model).
 
-Template families are parameterised by *profiled* values from the sample DB
-(distinct values, numeric/date ranges), paraphrased, wrapped in the four
-output intents, then execution-filtered: only SQL that runs read-only and
-returns sane results survives. Output is the exact chat-format SFT JSONL
-that training/train_qlora.py consumes, plus synthetic DPO hard negatives
-(wrong column / SELECT * / missing TimeKey filter) and dataset stats.
+Template families are parameterised by the *catalog* — tables, dimension
+columns and their profiled distinct values, numeric measures, time
+columns, foreign keys and the join graph — never by a sample schema.
+The same families generate training data for a commerce DB, a hospital
+DB or an education DB, using only words those catalogs contain.
+Candidates are paraphrased, wrapped in the four output intents, then
+execution-filtered: only SQL that runs read-only and returns sane
+results survives. Output is the exact chat-format SFT JSONL that
+training/train_qlora.py consumes, plus synthetic DPO hard negatives
+(inverted negation / dropped time filter / wrong aggregate column /
+SELECT *) and dataset stats.
 
 No LLM, no GPU, no extra deps — deterministic for a given seed, so the
 dataset is reproducible and diff-able in git.
@@ -21,22 +26,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ocientai.adapters.llm_common import SYSTEM_PROMPT
-from ocientai.domain.catalog import Catalog, Column, GlossaryTerm, Join, Table
+from ocientai.domain.catalog import Catalog, Column, GlossaryTerm, Table
 from ocientai.services import retrieval
 from ocientai.services.guardrails import validate_sql
 from ocientai.core.logging_setup import get_logger
-from ocientai.services.pipeline import generate_glossary
+from ocientai.services.pipeline import _infer_joins, _pii_tag, generate_glossary
 
 log = get_logger('synthdata')
 
-# Ocient teaching annotations for the sample schema: order_ts/event_ts act as
-# the TimeKey, customer_id as the Clustering Key (see MODEL_PLAN.md).
-TIME_KEYS = {"orders": "order_ts", "events": "event_ts"}
-CLUSTERING_KEYS = {"orders": ["customer_id"], "events": ["customer_id"]}
-JOINS = [Join("orders", "customer_id", "customers", "customer_id", "declared"),
-         Join("order_items", "order_id", "orders", "order_id", "declared"),
-         Join("order_items", "product_id", "products", "product_id", "declared"),
-         Join("events", "customer_id", "customers", "customer_id", "inferred")]
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_NUMERIC_TYPES = ("INT", "REAL", "DECIMAL", "FLOAT", "NUMERIC", "DOUBLE",
+                  "LONG", "NUMBER")
+# Dimension words used ONLY as absent-column clarify negatives, and only
+# when the catalog does not contain them.
+_ABSENT_DIMS = ("region", "salesperson", "satisfaction", "profit margin",
+                "weather", "manager")
 
 
 @dataclass
@@ -59,41 +63,114 @@ class Example:
 
 
 # ---------------------------------------------------------------- profiling
+def _is_time_col(col: Column) -> bool:
+    dtype = (col.data_type or "").upper()
+    return any(t in dtype for t in ("DATE", "TIME", "TIMESTAMP")) or \
+        col.name.lower().endswith(("_ts", "_date", "_at", "_time"))
+
+
 def build_catalog(db_path: str) -> Catalog:
-    """Introspect the sample DB + profiling values into a Catalog."""
+    """Introspect any SQLite DB + profiling values into a Catalog.
+
+    TimeKey = first date/time column, Clustering Keys = foreign-key
+    columns, joins inferred from primary-key name matches — all derived
+    from the schema itself, for any domain."""
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     catalog = Catalog(database=Path(db_path).stem, adapter="sqlite")
     names = [r[0] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
     for name in names:
-        table = Table(name=name, time_key=TIME_KEYS.get(name, ""),
-                      clustering_key=CLUSTERING_KEYS.get(name, []),
-                      row_count=conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0])
-        for _, col_name, col_type, _, _, pk in conn.execute(f"PRAGMA table_info({name})"):
+        if not _IDENT.match(name):
+            continue
+        table = Table(name=name, row_count=conn.execute(
+            f'SELECT COUNT(*) FROM "{name}"').fetchone()[0])
+        for _, col_name, col_type, _, _, pk in conn.execute(
+                f'PRAGMA table_info("{name}")'):
+            if not _IDENT.match(col_name):
+                continue
             col = Column(name=col_name, data_type=col_type or "TEXT",
-                         is_primary_key=bool(pk))
-            distinct = conn.execute(
-                f"SELECT COUNT(DISTINCT {col_name}) FROM {name}").fetchone()[0]
-            col.distinct_count = distinct
-            if distinct <= 20 and "email" not in col_name and "name" not in col_name:
+                         is_primary_key=bool(pk), pii_tag=_pii_tag(col_name))
+            col.distinct_count = conn.execute(
+                f'SELECT COUNT(DISTINCT "{col_name}") FROM "{name}"'
+            ).fetchone()[0]
+            if col.distinct_count <= 20 and not col.pii_tag and \
+                    not col_name.lower().endswith("_name"):
                 col.distinct_values = [r[0] for r in conn.execute(
-                    f"SELECT DISTINCT {col_name} FROM {name} WHERE {col_name} IS NOT NULL "
-                    f"ORDER BY 1 LIMIT 20")]
-            lo, hi = conn.execute(
-                f"SELECT MIN({col_name}), MAX({col_name}) FROM {name}").fetchone()
-            col.min_value, col.max_value = lo, hi
+                    f'SELECT DISTINCT "{col_name}" FROM "{name}" '
+                    f'WHERE "{col_name}" IS NOT NULL ORDER BY 1 LIMIT 20')]
+            col.min_value, col.max_value = conn.execute(
+                f'SELECT MIN("{col_name}"), MAX("{col_name}") FROM "{name}"'
+            ).fetchone()
             table.columns.append(col)
+        time_col = next((c for c in table.columns if _is_time_col(c)), None)
+        table.time_key = time_col.name if time_col else ""
+        table.clustering_key = [c.name for c in table.columns
+                                if c.name.lower().endswith("_id")
+                                and not c.is_primary_key]
         catalog.tables.append(table)
     conn.close()
-    catalog.joins = [j for j in JOINS
-                     if catalog.table(j.left_table) and catalog.table(j.right_table)]
+    catalog.joins = _infer_joins(catalog)
     return catalog
 
 
-def _values(catalog: Catalog, table: str, column: str) -> list:
-    tbl = catalog.table(table)
-    col = tbl.column(column) if tbl else None
-    return list(col.distinct_values) if col else []
+# ------------------------------------------------------- catalog role helpers
+def _human(name: str) -> str:
+    return name.replace("_", " ").strip()
+
+
+def _esc(value) -> str:
+    return str(value).replace("'", "''")
+
+
+def _dims(table: Table) -> list[Column]:
+    """Low-cardinality text dimensions with profiled values."""
+    return [c for c in table.columns
+            if not c.is_primary_key and not c.pii_tag
+            and not c.name.lower().endswith("_id")
+            and not _is_time_col(c)
+            and 2 <= len([v for v in (c.distinct_values or [])
+                          if isinstance(v, str) and v]) <= 20]
+
+
+def _dim_values(col: Column) -> list:
+    return [v for v in (col.distinct_values or [])
+            if isinstance(v, str) and v]
+
+
+def _numerics(table: Table) -> list[Column]:
+    return [c for c in table.columns
+            if not c.is_primary_key
+            and not c.name.lower().endswith("_id")
+            and any(t in (c.data_type or "").upper()
+                    for t in _NUMERIC_TYPES)]
+
+
+def _time_col(table: Table) -> Column | None:
+    if table.time_key:
+        col = table.column(table.time_key)
+        if col:
+            return col
+    return next((c for c in table.columns if _is_time_col(c)), None)
+
+
+def _fk_cols(table: Table) -> list[Column]:
+    return [c for c in table.columns
+            if c.name.lower().endswith("_id") and not c.is_primary_key]
+
+
+def _label_col(table: Table) -> Column | None:
+    """Human label for top-N: a *_name column, else PK, else first text."""
+    return (next((c for c in table.columns
+                  if c.name.lower().endswith("_name")), None)
+            or next((c for c in table.columns if c.is_primary_key), None)
+            or next((c for c in table.columns
+                     if "TEXT" in (c.data_type or "").upper()
+                     or "CHAR" in (c.data_type or "").upper()), None))
+
+
+def _year_of(value) -> int | None:
+    match = re.match(r"(\d{4})", str(value or ""))
+    return int(match.group(1)) if match else None
 
 
 # ---------------------------------------------------------------- templates
@@ -101,19 +178,6 @@ def _q(text: str) -> str:
     return text[0].upper() + text[1:] + ("?" if not text.endswith("?") else "")
 
 
-@dataclass(frozen=True)
-class _ProfileValues:
-    """Profiled distinct values the template families parameterise over."""
-    cities: list
-    segments: list
-    statuses: list
-    channels: list
-    categories: list
-    event_types: list
-    devices: list
-
-
-# (question, sql, family, difficulty, tags, chart, intent, explanation) -> None
 _AddFn = Callable[..., None]
 
 
@@ -122,7 +186,6 @@ def _make_add(ex: list[Example]) -> _AddFn:
             difficulty: str = "easy", tags: Iterable[str] = (),
             chart: dict | None = None, intent: str | None = None,
             explanation: str = "") -> None:
-        # Intent wrappers are applied later; default from shape.
         ex.append(Example(question=question, intent=intent or "answer", sql=sql,
                           explanation=explanation or f"Answers: {question}",
                           family=family, difficulty=difficulty,
@@ -130,308 +193,373 @@ def _make_add(ex: list[Example]) -> _AddFn:
     return add
 
 
-def _candidates_counts(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
-    cities = vals.cities
-    segments = vals.segments
-    statuses = vals.statuses
-    channels = vals.channels
-    categories = vals.categories
-    event_types = vals.event_types
-    # --- counts & filters (answer) ---
-    for city in cities:
-        add(f"how many customers are in {city}",
-            f"SELECT COUNT(*) AS customers FROM customers WHERE city = '{city}'",
-            "count_filter", tags=["filter", "value_grounding"])
-        add(f"how many {city} customers signed up in 2025",
-            f"SELECT COUNT(*) AS customers FROM customers WHERE city = '{city}' "
-            "AND signup_date >= '2025-01-01' AND signup_date < '2026-01-01'",
-            "count_filter_date", "medium", ["filter", "date_range"])
-    for seg in segments:
-        add(f"how many {seg} customers do we have",
-            f"SELECT COUNT(*) AS customers FROM customers WHERE segment = '{seg}'",
-            "count_filter", tags=["filter", "value_grounding"])
-    for status in statuses:
-        add(f"how many orders are {status}",
-            f"SELECT COUNT(*) AS orders FROM orders WHERE status = '{status}'",
-            "count_filter", tags=["filter", "value_grounding"])
-    for ch in channels:
-        add(f"how many orders came through the {ch} channel",
-            f"SELECT COUNT(*) AS orders FROM orders WHERE channel = '{ch}'",
-            "count_filter", tags=["filter", "value_grounding", "synonym"])
-    for cat in categories:
-        add(f"how many products are in the {cat} category",
-            f"SELECT COUNT(*) AS products FROM products WHERE category = '{cat}'",
-            "count_filter", tags=["filter", "value_grounding"])
-    for ev in event_types:
-        add(f"how many {ev} events were recorded",
-            f"SELECT COUNT(*) AS events FROM events WHERE event_type = '{ev}'",
-            "count_filter", tags=["filter", "value_grounding"])
+def _chart(label: str, x: str, y: str = "value",
+           chart_type: str = "bar") -> dict:
+    return {"chart_type": chart_type, "x": x, "y": y, "title": label.title()}
 
 
-def _candidates_aggregates(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
-    statuses = vals.statuses
-    cities = vals.cities
-    # --- aggregates (answer / table / chart shapes) ---
-    groupings = [
-        ("customers by city", "SELECT city, COUNT(*) AS customers FROM customers "
-         "GROUP BY city ORDER BY customers DESC"),
-        ("customers by segment", "SELECT segment, COUNT(*) AS customers FROM customers "
-         "GROUP BY segment ORDER BY customers DESC"),
-        ("orders by status", "SELECT status, COUNT(*) AS orders FROM orders "
-         "GROUP BY status ORDER BY orders DESC"),
-        ("orders by channel", "SELECT channel, COUNT(*) AS orders FROM orders "
-         "GROUP BY channel ORDER BY orders DESC"),
-        ("revenue by status", "SELECT status, ROUND(SUM(total_amount), 2) AS revenue "
-         "FROM orders GROUP BY status ORDER BY revenue DESC"),
-        ("revenue by channel", "SELECT channel, ROUND(SUM(total_amount), 2) AS revenue "
-         "FROM orders GROUP BY channel ORDER BY revenue DESC"),
-        ("average order value by channel",
-         "SELECT channel, ROUND(AVG(total_amount), 2) AS avg_order_value FROM orders "
-         "GROUP BY channel ORDER BY avg_order_value DESC"),
-        ("products by category", "SELECT category, COUNT(*) AS products FROM products "
-         "GROUP BY category ORDER BY products DESC"),
-        ("average product price by category",
-         "SELECT category, ROUND(AVG(unit_price), 2) AS avg_price FROM products "
-         "GROUP BY category ORDER BY avg_price DESC"),
-        ("events by type", "SELECT event_type, COUNT(*) AS events FROM events "
-         "GROUP BY event_type ORDER BY events DESC"),
-        ("events by device", "SELECT device, COUNT(*) AS events FROM events "
-         "GROUP BY device ORDER BY events DESC"),
-    ]
-    for label, sql in groupings:
-        add(label, sql, "group_by", tags=["aggregate", "group_by"],
-            chart={"chart_type": "bar", "x": sql.split()[1].rstrip(","),
-                   "y": "value", "title": label.title()})
-    for status in statuses:
-        add(f"total revenue from {status} orders",
-            f"SELECT ROUND(SUM(total_amount), 2) AS revenue FROM orders "
-            f"WHERE status = '{status}'", "aggregate_filter",
-            tags=["aggregate", "filter", "glossary_metric"])
-    for city in cities:
-        add(f"average order value for customers in {city}",
-            "SELECT ROUND(AVG(o.total_amount), 2) AS avg_order_value FROM orders o "
-            f"JOIN customers c ON o.customer_id = c.customer_id WHERE c.city = '{city}'",
-            "join_aggregate_filter", "medium", ["join", "aggregate", "filter"])
-    add("what is the total revenue", "SELECT ROUND(SUM(total_amount), 2) AS revenue FROM orders",
-        "aggregate", tags=["aggregate", "glossary_metric"])
-    add("what is the average order value",
-        "SELECT ROUND(AVG(total_amount), 2) AS avg_order_value FROM orders",
-        "aggregate", tags=["aggregate"])
-    add("what is the most expensive product price",
-        "SELECT MAX(unit_price) AS max_price FROM products", "aggregate",
-        tags=["aggregate"])
-    add("how many distinct customers have placed an order",
-        "SELECT COUNT(DISTINCT customer_id) AS customers FROM orders",
-        "distinct_count", "medium", ["distinct"])
+def _table_counts(add: _AddFn, table: Table) -> None:
+    ent = _human(table.name)
+    add(f"how many {ent} are there",
+        f"SELECT COUNT(*) AS count FROM {table.name}",
+        "count", tags=["count"])
+    for col in _dims(table):
+        dim = _human(col.name)
+        for value in _dim_values(col):
+            add(f"how many {ent} have {dim} {value}",
+                f"SELECT COUNT(*) AS count FROM {table.name} "
+                f"WHERE {col.name} = '{_esc(value)}'",
+                "count_filter", tags=["filter", "value_grounding"])
+        add(f"which {dim} values appear in {ent}",
+            f"SELECT DISTINCT {col.name} FROM {table.name} "
+            f"ORDER BY {col.name}", "distinct_list", tags=["distinct"])
+    dims = _dims(table)
+    for i, first in enumerate(dims):
+        for second in dims[i + 1:]:
+            for v1 in _dim_values(first)[:3]:
+                for v2 in _dim_values(second)[:3]:
+                    add(f"how many {ent} have {_human(first.name)} {v1} "
+                        f"and {_human(second.name)} {v2}",
+                        f"SELECT COUNT(*) AS count FROM {table.name} WHERE "
+                        f"{first.name} = '{_esc(v1)}' AND "
+                        f"{second.name} = '{_esc(v2)}'",
+                        "count_filter2", tags=["filter", "value_grounding"])
+    for fk in _fk_cols(table):
+        add(f"how many distinct {_human(fk.name)} values are in {ent}",
+            f"SELECT COUNT(DISTINCT {fk.name}) AS count FROM {table.name}",
+            "distinct_count", "medium", ["distinct"])
 
 
-def _join_groupings(add: _AddFn) -> None:
-    # --- joins (2 and 3 tables) ---
-    join_groupings = [
-        ("revenue by city", "SELECT c.city, ROUND(SUM(o.total_amount), 2) AS revenue "
-         "FROM orders o JOIN customers c ON o.customer_id = c.customer_id "
-         "GROUP BY c.city ORDER BY revenue DESC"),
-        ("orders by city", "SELECT c.city, COUNT(*) AS orders FROM orders o "
-         "JOIN customers c ON o.customer_id = c.customer_id "
-         "GROUP BY c.city ORDER BY orders DESC"),
-        ("revenue by customer segment",
-         "SELECT c.segment, ROUND(SUM(o.total_amount), 2) AS revenue FROM orders o "
-         "JOIN customers c ON o.customer_id = c.customer_id "
-         "GROUP BY c.segment ORDER BY revenue DESC"),
-        ("units sold by product category",
-         "SELECT p.category, SUM(oi.quantity) AS units FROM order_items oi "
-         "JOIN products p ON oi.product_id = p.product_id "
-         "GROUP BY p.category ORDER BY units DESC"),
-        ("revenue by product category",
-         "SELECT p.category, ROUND(SUM(oi.line_amount), 2) AS revenue "
-         "FROM order_items oi JOIN products p ON oi.product_id = p.product_id "
-         "GROUP BY p.category ORDER BY revenue DESC"),
-        ("events by customer city",
-         "SELECT c.city, COUNT(*) AS events FROM events e "
-         "JOIN customers c ON e.customer_id = c.customer_id "
-         "GROUP BY c.city ORDER BY events DESC"),
-    ]
-    for label, sql in join_groupings:
-        add(label, sql, "join_group_by", "medium", ["join", "aggregate", "group_by"],
-            chart={"chart_type": "bar", "x": label.split()[-1], "y": "value",
-                   "title": label.title()})
+def _table_aggregates(add: _AddFn, table: Table) -> None:
+    ent = _human(table.name)
+    dims, numerics = _dims(table), _numerics(table)
+    for dim in dims:
+        label = f"{ent} by {_human(dim.name)}"
+        add(label, f"SELECT {dim.name}, COUNT(*) AS count FROM {table.name} "
+                   f"GROUP BY {dim.name} ORDER BY count DESC",
+            "group_by", tags=["aggregate", "group_by"],
+            chart=_chart(label, dim.name, "count"))
+        add(f"share of {ent} by {_human(dim.name)} as a percentage",
+            f"SELECT {dim.name}, COUNT(*) AS count, "
+            f"ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct "
+            f"FROM {table.name} GROUP BY {dim.name} ORDER BY count DESC",
+            "window", "hard", ["window", "aggregate"])
+        threshold = max(1, (table.row_count or 10)
+                        // max(2, len(_dim_values(dim)) * 2))
+        add(f"{_human(dim.name)} values with more than {threshold} {ent}",
+            f"SELECT {dim.name}, COUNT(*) AS count FROM {table.name} "
+            f"GROUP BY {dim.name} HAVING COUNT(*) > {threshold} "
+            f"ORDER BY count DESC",
+            "having", "medium", ["group_by", "having"])
+    for col in numerics:
+        measure = _human(col.name)
+        add(f"what is the total {measure} in {ent}",
+            f"SELECT ROUND(SUM({col.name}), 2) AS total FROM {table.name}",
+            "aggregate", tags=["aggregate", "glossary_metric"])
+        add(f"what is the average {measure} in {ent}",
+            f"SELECT ROUND(AVG({col.name}), 2) AS average FROM {table.name}",
+            "aggregate", tags=["aggregate"])
+        add(f"what is the maximum {measure} in {ent}",
+            f"SELECT MAX({col.name}) AS maximum FROM {table.name}",
+            "aggregate", tags=["aggregate"])
+        for dim in dims[:3]:
+            label = f"total {measure} by {_human(dim.name)} in {ent}"
+            add(label,
+                f"SELECT {dim.name}, ROUND(SUM({col.name}), 2) AS total "
+                f"FROM {table.name} GROUP BY {dim.name} ORDER BY total DESC",
+                "group_by", tags=["aggregate", "group_by"],
+                chart=_chart(label, dim.name, "total"))
+            add(f"average {measure} by {_human(dim.name)} in {ent}",
+                f"SELECT {dim.name}, ROUND(AVG({col.name}), 2) AS average "
+                f"FROM {table.name} GROUP BY {dim.name} "
+                f"ORDER BY average DESC",
+                "group_by", tags=["aggregate", "group_by"])
+            for value in _dim_values(dim)[:4]:
+                add(f"total {measure} in {ent} where "
+                    f"{_human(dim.name)} is {value}",
+                    f"SELECT ROUND(SUM({col.name}), 2) AS total "
+                    f"FROM {table.name} WHERE {dim.name} = '{_esc(value)}'",
+                    "aggregate_filter",
+                    tags=["aggregate", "filter", "glossary_metric"])
 
 
-def _candidates_joins(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
-    cities = vals.cities
-    categories = vals.categories
-    segments = vals.segments
-    _join_groupings(add)
-    for n in (5, 10, 20):
-        add(f"top {n} customers by revenue",
-            "SELECT c.customer_name, ROUND(SUM(o.total_amount), 2) AS revenue "
-            "FROM orders o JOIN customers c ON o.customer_id = c.customer_id "
-            f"GROUP BY c.customer_name ORDER BY revenue DESC LIMIT {n}",
-            "top_n_join", "medium", ["join", "top_n", "limit"])
-        add(f"top {n} products by units sold",
-            "SELECT p.product_name, SUM(oi.quantity) AS units FROM order_items oi "
-            "JOIN products p ON oi.product_id = p.product_id "
-            f"GROUP BY p.product_name ORDER BY units DESC LIMIT {n}",
-            "top_n_join", "medium", ["join", "top_n", "limit"])
-    for city in cities:
-        add(f"top 5 customers by revenue in {city}",
-            "SELECT c.customer_name, ROUND(SUM(o.total_amount), 2) AS revenue "
-            "FROM orders o JOIN customers c ON o.customer_id = c.customer_id "
-            f"WHERE c.city = '{city}' GROUP BY c.customer_name "
-            "ORDER BY revenue DESC LIMIT 5",
-            "top_n_join_filter", "hard", ["join", "top_n", "filter"])
-    # 3-table joins
-    for cat in categories:
-        add(f"revenue from {cat} products by channel",
-            "SELECT o.channel, ROUND(SUM(oi.line_amount), 2) AS revenue "
-            "FROM order_items oi JOIN orders o ON oi.order_id = o.order_id "
-            "JOIN products p ON oi.product_id = p.product_id "
-            f"WHERE p.category = '{cat}' GROUP BY o.channel ORDER BY revenue DESC",
-            "join3_group_by", "hard", ["join3", "aggregate", "filter"])
-    for seg in segments:
-        add(f"units sold to {seg} customers by category",
-            "SELECT p.category, SUM(oi.quantity) AS units FROM order_items oi "
-            "JOIN orders o ON oi.order_id = o.order_id "
-            "JOIN customers c ON o.customer_id = c.customer_id "
-            "JOIN products p ON oi.product_id = p.product_id "
-            f"WHERE c.segment = '{seg}' GROUP BY p.category ORDER BY units DESC",
-            "join4_group_by", "hard", ["join3", "aggregate", "filter"])
+def _table_ranges_bands(add: _AddFn, table: Table) -> None:
+    ent = _human(table.name)
+    for col in _numerics(table):
+        lo, hi = col.min_value, col.max_value
+        if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)) \
+                or hi <= lo:
+            continue
+        measure = _human(col.name)
+        q1, q3 = lo + (hi - lo) / 4, lo + 3 * (hi - lo) / 4
+        add(f"how many {ent} have {measure} between {q1:.2f} and {q3:.2f}",
+            f"SELECT COUNT(*) AS count FROM {table.name} "
+            f"WHERE {col.name} >= {q1:.2f} AND {col.name} < {q3:.2f}",
+            "range_filter", "medium", ["filter", "range"])
+        mid1, mid2 = lo + (hi - lo) / 3, lo + 2 * (hi - lo) / 3
+        add(f"{measure} bands in {ent}: how many are low, medium and high",
+            f"SELECT CASE WHEN {col.name} < {mid1:.2f} THEN 'low' "
+            f"WHEN {col.name} < {mid2:.2f} THEN 'medium' ELSE 'high' END "
+            f"AS band, COUNT(*) AS count FROM {table.name} "
+            f"GROUP BY band ORDER BY count DESC",
+            "case_when", "hard", ["case", "group_by"])
+        label = _label_col(table)
+        if label is not None:
+            for n in (5, 10):
+                add(f"top {n} {ent} by {measure}",
+                    f"SELECT {label.name}, {col.name} FROM {table.name} "
+                    f"ORDER BY {col.name} DESC LIMIT {n}",
+                    "top_n", "medium", ["top_n", "limit"])
 
 
-def _candidates_time(add: _AddFn, vals: _ProfileValues, ex: list[Example], rng: random.Random) -> None:
-    event_types = vals.event_types
-    # --- time / TimeKey-aware (Ocient-style) ---
+def _table_time(add: _AddFn, table: Table, rng: random.Random) -> None:
+    ent = _human(table.name)
+    tcol = _time_col(table)
+    if tcol is None:
+        return
+    year = _year_of(tcol.max_value) or _year_of(tcol.min_value)
+    label = f"monthly {ent} trend"
+    add(label, f"SELECT substr({tcol.name}, 1, 7) AS month, "
+               f"COUNT(*) AS count FROM {table.name} "
+               f"GROUP BY month ORDER BY month LIMIT 24",
+        "time_bucket", "medium", ["timekey", "trend"],
+        chart=_chart(label, "month", "count", "line"),
+        explanation=f"Buckets on the {tcol.name} time column.")
+    numerics = _numerics(table)
+    if numerics:
+        col = numerics[0]
+        label = f"monthly total {_human(col.name)} trend in {ent}"
+        add(label, f"SELECT substr({tcol.name}, 1, 7) AS month, "
+                   f"ROUND(SUM({col.name}), 2) AS total FROM {table.name} "
+                   f"GROUP BY month ORDER BY month LIMIT 24",
+            "time_bucket", "medium", ["timekey", "trend", "glossary_metric"],
+            chart=_chart(label, "month", "total", "line"))
+    if year is None:
+        return
     for month in range(1, 13):
-        add(f"how many orders were placed in 2026-{month:02d}",
-            f"SELECT COUNT(*) AS orders FROM orders WHERE order_ts >= '2026-{month:02d}-01' "
-            f"AND order_ts < '2026-{month % 12 + 1:02d}-01'"
-            if month < 12 else
-            "SELECT COUNT(*) AS orders FROM orders WHERE order_ts >= '2026-12-01' "
-            "AND order_ts < '2027-01-01'",
-            "timekey_range", "medium", ["ocient_timekey", "date_range"],
-            explanation="Filters on the order_ts TimeKey so Ocient prunes segments.")
-    add("monthly order trend in 2026",
-        "SELECT substr(order_ts, 1, 7) AS month, COUNT(*) AS orders FROM orders "
-        "WHERE order_ts >= '2026-01-01' AND order_ts < '2027-01-01' "
-        "GROUP BY month ORDER BY month", "time_bucket", "medium",
-        ["ocient_timekey", "trend"],
-        chart={"chart_type": "line", "x": "month", "y": "orders",
-               "title": "Monthly orders"})
-    add("monthly revenue trend in 2026",
-        "SELECT substr(order_ts, 1, 7) AS month, ROUND(SUM(total_amount), 2) AS revenue "
-        "FROM orders WHERE order_ts >= '2026-01-01' AND order_ts < '2027-01-01' "
-        "GROUP BY month ORDER BY month", "time_bucket", "medium",
-        ["ocient_timekey", "trend", "glossary_metric"],
-        chart={"chart_type": "line", "x": "month", "y": "revenue",
-               "title": "Monthly revenue"})
-    add("daily events in December 2026",
-        "SELECT substr(event_ts, 1, 10) AS day, COUNT(*) AS events FROM events "
-        "WHERE event_ts >= '2026-12-01' AND event_ts < '2027-01-01' "
-        "GROUP BY day ORDER BY day", "time_bucket", "medium",
-        ["ocient_timekey", "trend"],
-        chart={"chart_type": "line", "x": "day", "y": "events", "title": "Daily events"})
-    # TimeKey + Clustering Key together (the Ocient fast path)
-    for cid in rng.sample(range(1, 201), 12):
-        add(f"orders by customer {cid} in the second half of 2026",
-            "SELECT order_id, order_ts, status, total_amount FROM orders "
-            f"WHERE customer_id = {cid} AND order_ts >= '2026-07-01' "
-            "AND order_ts < '2027-01-01' ORDER BY order_ts LIMIT 100",
-            "timekey_clustering", "medium",
-            ["ocient_timekey", "ocient_clustering", "filter"],
-            explanation="Filters on Clustering Key customer_id and TimeKey order_ts.")
-        add(f"total spent by customer {cid} in 2026",
-            "SELECT ROUND(SUM(total_amount), 2) AS revenue FROM orders "
-            f"WHERE customer_id = {cid} AND order_ts >= '2026-01-01' "
-            "AND order_ts < '2027-01-01'",
-            "timekey_clustering", "medium",
-            ["ocient_timekey", "ocient_clustering", "aggregate"])
-    for ev in event_types:
-        add(f"{ev} events by device in December 2026",
-            "SELECT device, COUNT(*) AS events FROM events "
-            f"WHERE event_type = '{ev}' AND event_ts >= '2026-12-01' "
-            "AND event_ts < '2027-01-01' GROUP BY device ORDER BY events DESC",
-            "timekey_group_by", "medium", ["ocient_timekey", "group_by", "filter"])
+        end = (f"{year}-{month + 1:02d}-01" if month < 12
+               else f"{year + 1}-01-01")
+        add(f"how many {ent} were recorded in {year}-{month:02d}",
+            f"SELECT COUNT(*) AS count FROM {table.name} "
+            f"WHERE {tcol.name} >= '{year}-{month:02d}-01' "
+            f"AND {tcol.name} < '{end}'",
+            "timekey_range", "medium", ["timekey", "date_range"],
+            explanation=f"Filters on the {tcol.name} time column so "
+                        "segments can be pruned.")
+    for dim in _dims(table)[:2]:
+        for value in _dim_values(dim)[:3]:
+            add(f"{ent} with {_human(dim.name)} {value} by month in {year}",
+                f"SELECT substr({tcol.name}, 1, 7) AS month, "
+                f"COUNT(*) AS count FROM {table.name} "
+                f"WHERE {dim.name} = '{_esc(value)}' "
+                f"AND {tcol.name} >= '{year}-01-01' "
+                f"AND {tcol.name} < '{year + 1}-01-01' "
+                f"GROUP BY month ORDER BY month",
+                "timekey_group_by", "medium",
+                ["timekey", "group_by", "filter"])
+    _table_time_clustering(add, table, tcol, year, rng)
 
 
-def _candidates_harder(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
-    statuses = vals.statuses
-    channels = vals.channels
-    cities = vals.cities
-    segments = vals.segments
-    # --- harder SQL shapes ---
-    add("customers who have never placed an order",
-        "SELECT c.customer_id, c.customer_name, c.city FROM customers c "
-        "LEFT JOIN orders o ON o.customer_id = c.customer_id "
-        "WHERE o.order_id IS NULL LIMIT 100", "anti_join", "hard", ["join", "null"])
-    add("cities with more than 30 customers",
-        "SELECT city, COUNT(*) AS customers FROM customers GROUP BY city "
-        "HAVING COUNT(*) > 30 ORDER BY customers DESC", "having", "medium",
-        ["group_by", "having"])
-    add("channels with average order value above 50000",
-        "SELECT channel, ROUND(AVG(total_amount), 2) AS avg_order_value FROM orders "
-        "GROUP BY channel HAVING AVG(total_amount) > 50000 "
-        "ORDER BY avg_order_value DESC", "having", "medium", ["group_by", "having"])
-    add("share of orders by status as a percentage",
-        "SELECT status, COUNT(*) AS orders, "
-        "ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct "
-        "FROM orders GROUP BY status ORDER BY orders DESC", "window", "hard",
-        ["window", "aggregate"])
-    add("customers whose total spend is above the average customer spend",
-        "WITH spend AS (SELECT customer_id, SUM(total_amount) AS total FROM orders "
-        "GROUP BY customer_id) SELECT customer_id, ROUND(total, 2) AS total_spend "
-        "FROM spend WHERE total > (SELECT AVG(total) FROM spend) "
-        "ORDER BY total_spend DESC LIMIT 50", "cte_subquery", "hard",
-        ["cte", "subquery", "aggregate"])
-    add("order value bands: how many orders are small, medium and large",
-        "SELECT CASE WHEN total_amount < 10000 THEN 'small' "
-        "WHEN total_amount < 50000 THEN 'medium' ELSE 'large' END AS band, "
-        "COUNT(*) AS orders FROM orders GROUP BY band ORDER BY orders DESC",
-        "case_when", "hard", ["case", "group_by"])
-    for status in statuses:
-        for ch in channels:
-            add(f"revenue from {status} orders on the {ch} channel",
-                "SELECT ROUND(SUM(total_amount), 2) AS revenue FROM orders "
-                f"WHERE status = '{status}' AND channel = '{ch}'",
-                "aggregate_filter2", "medium", ["aggregate", "filter", "glossary_metric"])
-    for city in cities:
-        for seg in segments:
-            add(f"how many {seg} customers are in {city}",
-                "SELECT COUNT(*) AS customers FROM customers "
-                f"WHERE city = '{city}' AND segment = '{seg}'",
-                "count_filter2", tags=["filter", "value_grounding"])
-    for lo, hi in [(1000, 10000), (10000, 50000), (50000, 100000)]:
-        add(f"how many orders are between {lo} and {hi} in value",
-            f"SELECT COUNT(*) AS orders FROM orders WHERE total_amount >= {lo} "
-            f"AND total_amount < {hi}", "range_filter", "medium",
-            ["filter", "range"])
-    add("which cities have customers", "SELECT DISTINCT city FROM customers ORDER BY city",
-        "distinct_list", tags=["distinct"])
-    add("list the product categories", "SELECT DISTINCT category FROM products ORDER BY category",
-        "distinct_list", tags=["distinct"])
+def _table_time_clustering(add, table, tcol, year, rng) -> None:
+    """Time + foreign-key (clustering) filter together: the fast path."""
+    ent = _human(table.name)
+    safe_cols = [c.name for c in table.columns if not c.pii_tag][:6]
+    numerics = _numerics(table)
+    for fk in _fk_cols(table)[:2]:
+        ids = [v for v in (fk.distinct_values or [])
+               if isinstance(v, int)]
+        if not ids and isinstance(fk.min_value, int) \
+                and isinstance(fk.max_value, int) \
+                and fk.max_value > fk.min_value:
+            ids = rng.sample(range(fk.min_value, fk.max_value + 1),
+                             min(8, fk.max_value - fk.min_value + 1))
+        for fk_id in ids[:8]:
+            add(f"{ent} for {_human(fk.name)} {fk_id} in {year}",
+                f"SELECT {', '.join(safe_cols)} FROM {table.name} "
+                f"WHERE {fk.name} = {fk_id} "
+                f"AND {tcol.name} >= '{year}-01-01' "
+                f"AND {tcol.name} < '{year + 1}-01-01' "
+                f"ORDER BY {tcol.name} LIMIT 100",
+                "timekey_clustering", "medium",
+                ["timekey", "clustering", "filter"],
+                explanation=f"Filters on key {fk.name} and time "
+                            f"column {tcol.name}.")
+            if numerics:
+                col = numerics[0]
+                add(f"total {_human(col.name)} in {ent} for "
+                    f"{_human(fk.name)} {fk_id} in {year}",
+                    f"SELECT ROUND(SUM({col.name}), 2) AS total "
+                    f"FROM {table.name} WHERE {fk.name} = {fk_id} "
+                    f"AND {tcol.name} >= '{year}-01-01' "
+                    f"AND {tcol.name} < '{year + 1}-01-01'",
+                    "timekey_clustering", "medium",
+                    ["timekey", "clustering", "aggregate"])
 
 
-def _candidates_hard_negatives(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
-    # --- hard negatives: ambiguous / unanswerable -> clarify, never guess ---
-    for question, why in [
-        ("show me the best customers", "Best by revenue, orders, or recency?"),
-        ("how are sales doing", "Which metric and time period?"),
-        ("revenue by region", "There is no region column; city is available."),
-        ("orders by salesperson", "There is no salesperson column in the schema."),
-        ("customer satisfaction by city", "No satisfaction data in the schema."),
-        ("profit by category", "Cost data is absent, so profit cannot be computed."),
-        ("top products", "Top by units, revenue, or price — and how many?"),
-        ("recent orders", "How recent, and which columns?"),
-    ]:
+def _join_candidates(add: _AddFn, catalog: Catalog) -> None:
+    for join in catalog.joins:
+        left, right = catalog.table(join.left_table), \
+            catalog.table(join.right_table)
+        if left is None or right is None:
+            continue
+        on = f"l.{join.left_column} = r.{join.right_column}"
+        lent, rent = _human(left.name), _human(right.name)
+        numerics = _numerics(left)
+        for dim in _dims(right)[:2]:
+            label = f"{lent} by {rent} {_human(dim.name)}"
+            add(label, f"SELECT r.{dim.name}, COUNT(*) AS count "
+                       f"FROM {left.name} l JOIN {right.name} r ON {on} "
+                       f"GROUP BY r.{dim.name} ORDER BY count DESC",
+                "join_group_by", "medium", ["join", "aggregate", "group_by"],
+                chart=_chart(label, dim.name, "count"))
+            if numerics:
+                col = numerics[0]
+                label = (f"total {_human(col.name)} in {lent} by "
+                         f"{rent} {_human(dim.name)}")
+                add(label, f"SELECT r.{dim.name}, "
+                           f"ROUND(SUM(l.{col.name}), 2) AS total "
+                           f"FROM {left.name} l JOIN {right.name} r ON {on} "
+                           f"GROUP BY r.{dim.name} ORDER BY total DESC",
+                    "join_group_by", "medium",
+                    ["join", "aggregate", "group_by"],
+                    chart=_chart(label, dim.name, "total"))
+                for value in _dim_values(dim)[:3]:
+                    add(f"average {_human(col.name)} in {lent} where "
+                        f"{rent} {_human(dim.name)} is {value}",
+                        f"SELECT ROUND(AVG(l.{col.name}), 2) AS average "
+                        f"FROM {left.name} l JOIN {right.name} r ON {on} "
+                        f"WHERE r.{dim.name} = '{_esc(value)}'",
+                        "join_aggregate_filter", "medium",
+                        ["join", "aggregate", "filter"])
+        label_col = _label_col(right)
+        if label_col is not None:
+            for n in (5, 10):
+                add(f"top {n} {rent} by number of {lent}",
+                    f"SELECT r.{label_col.name}, COUNT(*) AS count "
+                    f"FROM {left.name} l JOIN {right.name} r ON {on} "
+                    f"GROUP BY r.{label_col.name} "
+                    f"ORDER BY count DESC LIMIT {n}",
+                    "top_n_join", "medium", ["join", "top_n", "limit"])
+                if numerics:
+                    col = numerics[0]
+                    add(f"top {n} {rent} by total {_human(col.name)} "
+                        f"in {lent}",
+                        f"SELECT r.{label_col.name}, "
+                        f"ROUND(SUM(l.{col.name}), 2) AS total "
+                        f"FROM {left.name} l JOIN {right.name} r ON {on} "
+                        f"GROUP BY r.{label_col.name} "
+                        f"ORDER BY total DESC LIMIT {n}",
+                        "top_n_join", "medium", ["join", "top_n", "limit"])
+        # anti-join: right rows with no matching left row
+        safe = [c.name for c in right.columns if not c.pii_tag][:4]
+        add(f"{rent} with no matching {lent}",
+            f"SELECT {', '.join('r.' + c for c in safe)} "
+            f"FROM {right.name} r LEFT JOIN {left.name} l ON {on} "
+            f"WHERE l.{join.left_column} IS NULL LIMIT 100",
+            "anti_join", "hard", ["join", "null"])
+    _multi_join_candidates(add, catalog)
+
+
+def _multi_join_candidates(add: _AddFn, catalog: Catalog) -> None:
+    """Three-table shapes: one table joining to two others."""
+    by_left: dict[str, list] = {}
+    for join in catalog.joins:
+        by_left.setdefault(join.left_table, []).append(join)
+    for table_name, joins in by_left.items():
+        if len(joins) < 2:
+            continue
+        table = catalog.table(table_name)
+        numerics = _numerics(table) if table else []
+        first, second = joins[0], joins[1]
+        r1, r2 = catalog.table(first.right_table), \
+            catalog.table(second.right_table)
+        if table is None or r1 is None or r2 is None:
+            continue
+        base = (f"FROM {table.name} t "
+                f"JOIN {r1.name} a ON t.{first.left_column} = "
+                f"a.{first.right_column} "
+                f"JOIN {r2.name} b ON t.{second.left_column} = "
+                f"b.{second.right_column}")
+        dims1, dims2 = _dims(r1), _dims(r2)
+        if dims1 and dims2:
+            add(f"{_human(table.name)} by {_human(r1.name)} "
+                f"{_human(dims1[0].name)} and {_human(r2.name)} "
+                f"{_human(dims2[0].name)}",
+                f"SELECT a.{dims1[0].name}, b.{dims2[0].name}, "
+                f"COUNT(*) AS count {base} "
+                f"GROUP BY a.{dims1[0].name}, b.{dims2[0].name} "
+                f"ORDER BY count DESC LIMIT 20",
+                "join3_group_by", "hard", ["join3", "aggregate", "group_by"])
+        if numerics and dims1 and dims2:
+            col = numerics[0]
+            for value in _dim_values(dims1[0])[:3]:
+                add(f"total {_human(col.name)} in {_human(table.name)} "
+                    f"by {_human(r2.name)} {_human(dims2[0].name)} where "
+                    f"{_human(r1.name)} {_human(dims1[0].name)} is {value}",
+                    f"SELECT b.{dims2[0].name}, "
+                    f"ROUND(SUM(t.{col.name}), 2) AS total {base} "
+                    f"WHERE a.{dims1[0].name} = '{_esc(value)}' "
+                    f"GROUP BY b.{dims2[0].name} ORDER BY total DESC",
+                    "join3_group_by", "hard",
+                    ["join3", "aggregate", "filter"])
+
+
+def _cte_candidates(add: _AddFn, table: Table) -> None:
+    numerics, fks = _numerics(table), _fk_cols(table)
+    if not numerics or not fks:
+        return
+    col, fk = numerics[0], fks[0]
+    add(f"{_human(fk.name)} values whose total {_human(col.name)} in "
+        f"{_human(table.name)} is above the average",
+        f"WITH totals AS (SELECT {fk.name}, SUM({col.name}) AS total "
+        f"FROM {table.name} GROUP BY {fk.name}) "
+        f"SELECT {fk.name}, ROUND(total, 2) AS total FROM totals "
+        f"WHERE total > (SELECT AVG(total) FROM totals) "
+        f"ORDER BY total DESC LIMIT 50",
+        "cte_subquery", "hard", ["cte", "subquery", "aggregate"])
+
+
+def _clarify_candidates(add: _AddFn, catalog: Catalog,
+                        ex: list[Example]) -> None:
+    """Hard negatives: ambiguous / unanswerable -> clarify, never guess.
+    Parameterised by catalog tables; absent-dimension negatives only for
+    words the catalog does not contain."""
+    tokens = set()
+    for table in catalog.tables:
+        tokens.update(_human(table.name).split())
+        for col in table.columns:
+            tokens.update(_human(col.name).split())
+    questions = []
+    for table in catalog.tables[:3]:
+        ent = _human(table.name)
+        questions += [(f"show me the best {ent}",
+                       "Best by which measure, and how many?"),
+                      (f"how are {ent} doing",
+                       "Which measure and time period?"),
+                      (f"top {ent}", "Top by what, and how many?")]
+        if _time_col(table) is not None:
+            questions.append((f"recent {ent}",
+                              "How recent, and which columns?"))
+    absent = [d for d in _ABSENT_DIMS
+              if not set(d.split()) & tokens]
+    for table in catalog.tables[:2]:
+        numerics = _numerics(table)
+        if numerics and absent:
+            questions.append(
+                (f"total {_human(numerics[0].name)} by {absent.pop(0)}",
+                 "That dimension is not in the schema."))
+    for question, why in questions:
         ex.append(Example(question=question, intent="clarify", sql=None,
                           explanation=why, family="hard_negative_clarify",
                           difficulty="hard", tags=["hard_negative", "clarify"],
                           assumptions=[why]))
 
 
-def _candidates_paraphrases(add: _AddFn, vals: _ProfileValues, ex: list[Example]) -> None:
-    # --- paraphrase variants (glossary synonyms teach wording robustness) ---
-    swaps = [("revenue", "sales"), ("customers", "clients"), ("orders", "purchases"),
-             ("how many", "count of"), ("total", "overall")]
+def _paraphrase_candidates(ex: list[Example]) -> None:
+    """Wording variants from generic swaps only (no domain synonyms)."""
+    swaps = [("how many", "count of"), ("total", "overall"),
+             ("average", "mean"), ("maximum", "highest"),
+             (" by ", " per ")]
     variants = []
     for cand in list(ex):
         if cand.intent == "clarify":
@@ -439,37 +567,33 @@ def _candidates_paraphrases(add: _AddFn, vals: _ProfileValues, ex: list[Example]
         for old, new in swaps:
             if old in cand.question:
                 variants.append(Example(
-                    question=cand.question.replace(old, new, 1), intent=cand.intent,
-                    sql=cand.sql, explanation=cand.explanation, family=cand.family,
+                    question=cand.question.replace(old, new, 1),
+                    intent=cand.intent, sql=cand.sql,
+                    explanation=cand.explanation, family=cand.family,
                     difficulty=cand.difficulty, chart=cand.chart,
-                    assumptions=cand.assumptions, tags=cand.tags + ["paraphrase"]))
+                    assumptions=cand.assumptions,
+                    tags=cand.tags + ["paraphrase"]))
                 break
     ex.extend(variants)
 
 
-
 def _scenario_column(add: _AddFn, table, col, numeric) -> None:
-    def esc(v):
-        return str(v).replace("'", "''")
-    vals = [v for v in (col.distinct_values or [])
-            if isinstance(v, str) and v]
+    vals = _dim_values(col)
     if not (2 <= len(vals) <= 20) or col.is_primary_key:
         return
-    dim = col.name.replace("_", " ")
-    ent = table.name.replace("_", " ")
+    dim, ent = _human(col.name), _human(table.name)
     a, b = vals[0], vals[1]
-    grouped = (f"SELECT {col.name}, COUNT(*) AS count FROM "
-               f"{table.name} WHERE {col.name} NOT IN "
-               f"('{esc(a)}', '{esc(b)}') GROUP BY {col.name} "
-               f"ORDER BY count DESC LIMIT 10")
     add(f"Get me {ent} and its sum of {ent}. All {ent} should be "
         f"unique values. Club up them by {dim} and list out "
         f"top 10. {dim} must not be in {a} and {b}.",
-        grouped, "scenario_negation_group_top", "hard",
+        f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
+        f"WHERE {col.name} NOT IN ('{_esc(a)}', '{_esc(b)}') "
+        f"GROUP BY {col.name} ORDER BY count DESC LIMIT 10",
+        "scenario_negation_group_top", "hard",
         ("negation", "group", "top", "unique"))
     add(f"{ent} by {dim} excluding {a}. Top 5.",
         f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
-        f"WHERE {col.name} NOT IN ('{esc(a)}') "
+        f"WHERE {col.name} NOT IN ('{_esc(a)}') "
         f"GROUP BY {col.name} ORDER BY count DESC LIMIT 5",
         "scenario_negation_group_top", "medium",
         ("negation", "group", "top"))
@@ -483,73 +607,68 @@ def _scenario_column(add: _AddFn, table, col, numeric) -> None:
         "scenario_ranking", "medium", ("ranking", "bottom"))
     add(f"Distinct values of {dim} in {ent} with count and "
         f"list few samples",
-        f"SELECT {col.name} AS value, COUNT(*) AS distinct_count "
-        f"FROM {table.name} GROUP BY {col.name} "
-        f"ORDER BY distinct_count DESC",
+        f"SELECT {col.name} AS value, COUNT(*) AS count "
+        f"FROM {table.name} GROUP BY {col.name} ORDER BY count DESC",
         "scenario_distinct", "medium", ("distinct",))
     add(f"{ent} by {dim}, not {a}, {b} instead",
         f"SELECT {col.name}, COUNT(*) AS count FROM {table.name} "
-        f"WHERE {col.name} = '{esc(b)}' GROUP BY {col.name}",
+        f"WHERE {col.name} = '{_esc(b)}' GROUP BY {col.name}",
         "scenario_correction", "hard", ("correction",))
     if numeric:
         m = numeric[0]
-        add(f"How many {ent} with {m.name.replace('_', ' ')} "
-            f"between 100 and 10000?",
-            f"SELECT COUNT(*) AS total FROM {table.name} WHERE "
-            f"{m.name} >= 100 AND {m.name} <= 10000",
-            "scenario_range", "medium", ("range", "comparison"))
-        add(f"Average {m.name.replace('_', ' ')} by {dim} "
-            f"excluding {a}. Top 3.",
+        lo, hi = m.min_value, m.max_value
+        if isinstance(lo, (int, float)) and isinstance(hi, (int, float)) \
+                and hi > lo:
+            q1, q3 = lo + (hi - lo) / 4, lo + 3 * (hi - lo) / 4
+            add(f"How many {ent} with {_human(m.name)} "
+                f"between {q1:.2f} and {q3:.2f}?",
+                f"SELECT COUNT(*) AS count FROM {table.name} WHERE "
+                f"{m.name} >= {q1:.2f} AND {m.name} <= {q3:.2f}",
+                "scenario_range", "medium", ("range", "comparison"))
+        add(f"Average {_human(m.name)} by {dim} excluding {a}. Top 3.",
             f"SELECT {col.name}, AVG({m.name}) AS average FROM "
-            f"{table.name} WHERE {col.name} NOT IN ('{esc(a)}') "
+            f"{table.name} WHERE {col.name} NOT IN ('{_esc(a)}') "
             f"GROUP BY {col.name} ORDER BY average DESC LIMIT 3",
             "scenario_aggregation", "medium",
             ("avg", "negation", "top"))
 
 
-def _candidates_scenarios_generic(add: _AddFn, catalog: Catalog) -> None:
+def _scenario_candidates(add: _AddFn, catalog: Catalog) -> None:
     """Scenario-matrix families parameterised by ANY catalog: negation
     scope, club/unique grouping, top/bottom ranking, quantifiers,
-    comparisons/ranges, corrections, distinct-positive. No table or
-    column names are assumed — dimensions/values come from profiling,
-    so a hospital/education DB generates its own training data."""
+    comparisons/ranges, corrections, distinct-positive."""
     for table in catalog.tables:
-        numeric = [c for c in table.columns
-                   if any(k in (c.data_type or "").upper()
-                          for k in ("INT", "REAL", "NUM", "DEC", "FLOAT"))
-                   and not c.name.endswith("_id")
-                   and not c.is_primary_key]
-        for col in table.columns:
+        numeric = _numerics(table)
+        for col in _dims(table):
             _scenario_column(add, table, col, numeric)
 
 
-def generate_candidates(catalog: Catalog, rng: random.Random) -> list[Example]:
-    """All template families, parameterised by profiled values."""
-    vals = _ProfileValues(
-        cities=_values(catalog, "customers", "city"),
-        segments=_values(catalog, "customers", "segment"),
-        statuses=_values(catalog, "orders", "status"),
-        channels=_values(catalog, "orders", "channel"),
-        categories=_values(catalog, "products", "category"),
-        event_types=_values(catalog, "events", "event_type"),
-        devices=_values(catalog, "events", "device"))
+def generate_candidates(catalog: Catalog,
+                        rng: random.Random) -> list[Example]:
+    """All template families, parameterised by the catalog alone."""
     ex: list[Example] = []
     add = _make_add(ex)
-    if not {"customers", "orders", "products", "events"} <= \
-            set(catalog.tables if isinstance(catalog.tables, dict)
-                else [t.name for t in catalog.tables]):
-        # non-sample schema: generic scenario families only
-        _candidates_scenarios_generic(add, catalog)
-        return ex
-    _candidates_counts(add, vals, ex)
-    _candidates_aggregates(add, vals, ex)
-    _candidates_joins(add, vals, ex)
-    _candidates_time(add, vals, ex, rng)
-    _candidates_harder(add, vals, ex)
-    _candidates_hard_negatives(add, vals, ex)
-    _candidates_paraphrases(add, vals, ex)
-    _candidates_scenarios_generic(add, catalog)
-    return ex
+    for table in catalog.tables:
+        if not _IDENT.match(table.name) or not table.columns:
+            continue
+        _table_counts(add, table)
+        _table_aggregates(add, table)
+        _table_ranges_bands(add, table)
+        _table_time(add, table, rng)
+        _cte_candidates(add, table)
+    _join_candidates(add, catalog)
+    _scenario_candidates(add, catalog)
+    _clarify_candidates(add, catalog, ex)
+    _paraphrase_candidates(ex)
+    # Families can converge on the same question+SQL (range vs scenario);
+    # keep first so train/val splits never share a question.
+    seen, unique = set(), []
+    for cand in ex:
+        key = (cand.question.lower(), cand.sql)
+        if key not in seen:
+            seen.add(key)
+            unique.append(cand)
+    return unique
 
 
 # ---------------------------------------------------------------- intents
@@ -674,28 +793,55 @@ def to_sft_row(ex: Example, catalog: Catalog, glossary: list[GlossaryTerm]) -> d
                       "intent": ex.intent, "tags": ex.tags, "source": "synthetic"}}
 
 
+def _wrong_variant(sql: str, catalog: Catalog) -> str | None:
+    """A plausible wrong SQL for DPO, derived from the SQL + catalog."""
+    if "NOT IN" in sql:            # inverted negation (the bug)
+        return sql.replace("NOT IN", "IN")
+    time_filter = re.search(
+        r"\b(\w+) >= '(\d{4}-\d{2}-\d{2})'", sql)
+    if time_filter:                # drop the time filter (anti-pattern)
+        col = time_filter.group(1)
+        wrong = re.sub(rf"\s*AND {col} >= '[^']+'( AND {col} < '[^']+')?",
+                       "", sql)
+        wrong = re.sub(rf"WHERE {col} >= '[^']+' AND ", "WHERE ", wrong)
+        wrong = re.sub(rf"WHERE {col} >= '[^']+'", "", wrong)
+        return wrong
+    agg = re.search(r"\b(SUM|AVG)\((?:\w+\.)?(\w+)\)", sql)
+    if agg:                        # aggregate a key column instead
+        table = next((t for t in catalog.tables
+                      if t.column(agg.group(2))), None)
+        key = next((c for c in table.columns
+                    if c.is_primary_key or c.name.endswith("_id")),
+                   None) if table else None
+        if key is not None and key.name != agg.group(2):
+            return sql.replace(agg.group(0),
+                               f"{agg.group(1)}({key.name})", 1)
+        other = "AVG" if agg.group(1) == "SUM" else "SUM"
+        return sql.replace(agg.group(0),
+                           f"{other}({agg.group(2)})", 1)
+    if "COUNT(DISTINCT" in sql:
+        return sql.replace("COUNT(DISTINCT", "COUNT(")
+    if "GROUP BY" in sql:          # SELECT * instead of the aggregate
+        match = re.search(r"FROM (\w+)", sql)
+        if match:
+            return "SELECT * FROM " + match.group(1)
+    return None
+
+
 def hard_negative_dpo(examples: list[Example], catalog: Catalog,
-                      glossary: list[GlossaryTerm], limit: int = 200) -> list[dict]:
+                      glossary: list[GlossaryTerm],
+                      limit: int = 200) -> list[dict]:
     """Synthetic preference pairs: correct SQL vs a plausible wrong variant."""
     pairs = []
     for ex in examples:
         if not ex.sql or len(pairs) >= limit:
             continue
-        wrong = None
-        if "NOT IN" in ex.sql:            # inverted negation (the bug)
-            wrong = ex.sql.replace("NOT IN", "IN")
-        elif "order_ts >=" in ex.sql:      # drop the TimeKey filter (Ocient anti-pattern)
-            wrong = re.sub(r"\s*AND order_ts >= '[^']+'( AND order_ts < '[^']+')?",
-                           "", ex.sql)
-            wrong = re.sub(r"WHERE order_ts >= '[^']+' AND ", "WHERE ", wrong)
-        elif "SUM(total_amount)" in ex.sql:   # wrong aggregate column
-            wrong = ex.sql.replace("SUM(total_amount)", "SUM(customer_id)")
-        elif "GROUP BY" in ex.sql:            # SELECT * instead of the aggregate
-            wrong = "SELECT * FROM " + re.search(r"FROM (\w+)", ex.sql).group(1)
+        wrong = _wrong_variant(ex.sql, catalog)
         if not wrong or wrong == ex.sql:
             continue
         row = to_sft_row(ex, catalog, glossary)
-        rejected = Example(ex.question, ex.intent, wrong, ex.explanation, ex.family)
+        rejected = Example(ex.question, ex.intent, wrong,
+                           ex.explanation, ex.family)
         pairs.append({"prompt": row["messages"][:2],
                       "chosen": [row["messages"][2]],
                       "rejected": [{"role": "assistant",

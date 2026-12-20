@@ -40,9 +40,13 @@ def test_seed_metrics_canonical_expressions():
     assert by_name["average_order_value"]["expression"] == "AVG(orders.total_amount)"
     assert all(x["source"] == "auto" for x in metrics)
     assert m.seed_metrics(Catalog()) == []
-    # revenue template must not attach to a non-orders table
+    # revenue template must not attach to a non-orders table; instead the
+    # catalog gets generic seeds named from its own words
     odd = Catalog(tables=[Table("invoices", columns=[Column("amount", "REAL")])])
-    assert m.seed_metrics(odd) == []
+    odd_metrics = {x["name"]: x for x in m.seed_metrics(odd)}
+    assert "revenue" not in odd_metrics
+    assert odd_metrics["total_amount"]["expression"] == "SUM(invoices.amount)"
+    assert odd_metrics["invoice_count"]["expression"].startswith("COUNT(")
 
 
 def test_match_metrics_by_name_and_synonym():
@@ -103,5 +107,42 @@ def test_infer_joins_from_pk_names_without_duplicates():
     assert len(again) == len(joins)  # no duplicates added
 
 
+
+
+
+def test_seed_metrics_and_glossary_catalog_derived_non_commerce():
+    """Hospital schema: generic seeds only, no revenue/order/customer."""
+    hospital = Catalog(tables=[
+        Table("patients", columns=[
+            Column("patient_id", "INTEGER", is_primary_key=True),
+            Column("ward", "TEXT", distinct_count=2,
+                   distinct_values=["ICU", "General"])]),
+        Table("admissions", columns=[
+            Column("admission_id", "INTEGER", is_primary_key=True),
+            Column("patient_id", "INTEGER"),
+            Column("bed_days", "INTEGER"),
+            Column("bill_amount", "REAL")])])
+    metrics = {x["name"]: x for x in m.seed_metrics(hospital)}
+    assert metrics["patient_count"]["expression"] == \
+        "COUNT(patients.patient_id)"
+    assert metrics["total_bed_days"]["expression"] == \
+        "SUM(admissions.bed_days)"
+    assert metrics["average_bill_amount"]["expression"] == \
+        "AVG(admissions.bill_amount)"
+    for business in ("revenue", "order_count", "customer_count",
+                     "average_order_value"):
+        assert business not in metrics
+    assert not any("revenue" in syn or "sales" in syn
+                   for x in metrics.values() for syn in x["synonyms"])
+    terms = pipeline.generate_glossary(hospital)
+    metric_terms = {t.term: t for t in terms if t.kind == "metric"}
+    assert metric_terms["total bed days"].maps_to == \
+        "SUM(admissions.bed_days)"
+    assert "revenue" not in metric_terms["total bill amount"].synonyms
+    # substring trap: reorder_points is not an orders table
+    trap = Catalog(tables=[Table("reorder_points", columns=[
+        Column("amount", "REAL"),
+        Column("status", "TEXT", distinct_values=["open"])])])
+    assert "revenue" not in {x["name"] for x in m.seed_metrics(trap)}
 if __name__ == "__main__":
     run_tests(globals())

@@ -243,6 +243,16 @@ class ChatEngine:
         ctx.tables = retrieval.link_schema(ctx.question, ctx.catalog, ctx.glossary,
                                            self.config.top_k_tables,
                                            embedder=self.embedder)
+        from ocientai.adapters.mock_llm import MockLlmProvider
+        if isinstance(self.llm, MockLlmProvider):
+            # The mock is a local rule engine, not a token-billed model:
+            # its catalog-derived composers need the whole catalog
+            # (schema linking alone omits join partners a shape needs,
+            # e.g. the fact table behind 'monthly revenue').  Linked
+            # tables stay first so prompt truncation drops the rest.
+            linked = {t.name for t in ctx.tables}
+            ctx.tables = ctx.tables + [t for t in ctx.catalog.tables
+                                       if t.name not in linked]
         ctx.grounded = retrieval.ground_values(ctx.question, ctx.tables)
         if cfg.ai_flag("entity_linking", True):
             ctx.entities = entity_link.link_entities(ctx.question, ctx.tables,
@@ -318,6 +328,12 @@ class ChatEngine:
         from ocientai.adapters.mock_llm import MockLlmProvider
         if isinstance(self.llm, MockLlmProvider) \
                 and ctx.understanding is not None:
+            if re.search(r"\baverage\b.*\bper \w+\b.*\bby \w+",
+                         ctx.question, re.IGNORECASE):
+                # Nested aggregate (average X per entity by dimension):
+                # flat AVG composition is wrong here; the mock's
+                # catalog-derived nested-average composer owns it.
+                return None
             composed = understanding_svc.compose_sql(
                 ctx.understanding, ctx.catalog,
                 getattr(self.adapter, "dialect", "sqlite"))

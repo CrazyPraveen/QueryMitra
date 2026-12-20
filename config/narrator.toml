@@ -32,6 +32,13 @@ growth_template = "Growth of {pct}% from first to last."
 decline_template = "Decline of {pct}% from first to last."
 forecast_template = "If the trend continues, next period is roughly {value} ({direction})."
 compare_template = "{label} ({value}) vs {other_label} ({other_value}): {diff_pct}% difference."
+# Follow-ups are filled only from result columns/labels — never domain words.
+followup_only_template = "Only {label}"
+followup_exclude_template = "Exclude {label} and show again"
+followup_chart_template = "Chart {value_column} by {label_column}"
+followup_top_template = "Top 5 {label_column} by {value_column}"
+followup_previous_template = "Compare {label_column} with previous period"
+followup_empty = ["Show counts by a dimension", "Remove filters and show again"]
 
 # ---- generated narrator bank (tools/generate_narrator_intent_banks.py) ----
 [bank]

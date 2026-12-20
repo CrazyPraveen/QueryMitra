@@ -49,14 +49,14 @@ def test_export_dpo_only_from_contrasting_feedback():
 
 
 def test_golden_set_and_grow_golden():
-    assert len(eval_svc.GOLDEN) == 11
+    assert eval_svc.GOLDEN and "{table}" in eval_svc.GOLDEN[0]["question"]
     assert all(set(g) == {"question", "gold_sql"} for g in eval_svc.GOLDEN)
     with tempfile.TemporaryDirectory() as tmp:
         store = _store(tmp)
         grown = eval_svc.grow_golden(store)
         questions = [g["question"] for g in grown]
-        # "orders by status" is already golden; only the other is learned
-        assert len(grown) == len(eval_svc.GOLDEN) + 1
+        # catalog-generated golden + learned examples, deduped
+        assert len(grown) >= 2
         assert "how many customers?" in questions
         assert "orders by status" in questions
         # duplicate of a golden question is not re-added
@@ -71,8 +71,8 @@ def test_golden_set_and_grow_golden():
 def test_run_eval_scores_and_records():
     with tempfile.TemporaryDirectory() as tmp:
         app = make_app(tmp, run_all=True)
-        report = eval_svc.run_eval(app, golden=eval_svc.GOLDEN[:3])
-        assert report["total"] == 3 and report["passed"] >= 2
+        report = eval_svc.run_eval(app)
+        assert report["total"] >= 3 and report["passed"] >= 2
         assert 0 <= report["execution_accuracy"] <= 1
         assert all("latency_ms" in r for r in report["results"])
         assert app.store.eval_history()  # recorded for regression tracking

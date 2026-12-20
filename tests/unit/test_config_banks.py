@@ -98,7 +98,7 @@ def test_tenant_override_and_validation_and_hot_reload(tmp_path=None):
 
 def test_prompt_example_retrieval_top_k_only():
     from ocientai.adapters.llm_common import prompt_examples
-    found = prompt_examples("distinct status values in orders")
+    found = prompt_examples("distinct dimension values in table")
     assert 0 < len(found) <= 3, found
 
 

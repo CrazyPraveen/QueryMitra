@@ -20,7 +20,14 @@ from ocientai.services.bench import QUESTIONS, _percentile
 def run_loadtest(app, users: int = 50, questions_per_user: int = 4,
                  questions: list[str] | None = None,
                  tenant_id: str = "default") -> dict:
-    pool_q = questions or QUESTIONS
+    pool_q = questions
+    if not pool_q:
+        try:
+            catalog = app.store.load_catalog()
+            pool_q = [f"how many {table.name} are there?"
+                      for table in catalog.tables[:4]] or QUESTIONS
+        except Exception:
+            pool_q = QUESTIONS
     latencies: list[float] = []
     outcomes: dict[str, int] = {}
     cached = errors = 0
