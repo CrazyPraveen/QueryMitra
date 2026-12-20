@@ -43,7 +43,15 @@ def test_recommend_chart_types():
     chart = insights.recommend_chart(["channel", "total"], rows, "chart",
                                      "chart orders by channel")
     assert chart == {"chart_type": "bar", "x": "channel", "y": "total",
+                     "series": ["total"], "series_column": None,
                      "title": "total by channel"}
+    # two label columns + measure: y is the measure, never a label
+    multi = insights.recommend_chart(
+        ["segment", "day_type", "count"],
+        [["retail", "weekday", 5], ["retail", "weekend", 3]],
+        "chart", "chart it")
+    assert multi["y"] == "count" and multi["series"] == ["count"], multi
+    assert multi["series_column"] == "day_type", multi
     line = insights.recommend_chart(
         ["month", "revenue"], [["2026-01", 1], ["2026-02", 2]], "chart",
         "revenue trend")

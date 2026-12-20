@@ -243,7 +243,7 @@ class MockLlmProvider:
         q = " " + question.lower().strip(" ?.!,") + " "
         q = re.sub(r"[,;:()]", " ", q)
         tables = [_Table(name, cols) for name, cols in
-                  re.findall(r"TABLE (\w+) \(([^)]*)\)", user_prompt)]
+                  re.findall(r"TABLE (?:\w+\.)?(\w+) \(([^)]*)\)", user_prompt)]
         # compound/spaced spellings of any schema table, derived from
         # the schema itself: joined/spaced spellings -> underscored name
         for table in sorted(tables, key=lambda t: -len(t.name)):

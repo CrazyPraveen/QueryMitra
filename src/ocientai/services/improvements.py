@@ -336,8 +336,10 @@ def chart_spec(columns, rows, requested="") -> dict | None:
     numeric = [i for i in range(len(columns)) if any(isinstance(r[i], (int, float)) for r in rows if i < len(r))]
     temporal = any(w in columns[0].lower() for w in ("date", "time", "month", "day", "year", "_ts"))
     kind = req if req in CHART_TYPES else "line" if temporal else "scatter" if len(numeric) >= 2 and len(rows) > 20 else "bar"
-    return {"chart_type": kind, "x": columns[0], "y": columns[numeric[0]] if numeric else columns[1],
-            "series": columns[2] if len(columns) > 2 else None,
+    from ocientai.services.insights import chart_axes
+    x_col, y_cols, series_col = chart_axes(columns, rows)
+    return {"chart_type": kind, "x": x_col, "y": y_cols[0],
+            "series": y_cols, "series_column": series_col,
             "export_formats": ["csv", "json", "svg"]}
 
 def chart_export_svg(columns, rows, title="") -> str:

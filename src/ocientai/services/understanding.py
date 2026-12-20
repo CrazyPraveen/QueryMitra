@@ -2676,7 +2676,15 @@ def _slot_normalise(text: str, vocab: _Vocab) -> str:
             for width in (3, 2, 1):
                 if len(out) >= width:
                     phrase = " ".join(out[-width:])
-                    if phrase in vocab.candidates and phrase not in (
+                    _dim_phrase = any(
+                        t[0] == "column" and _col_kind(
+                            next((c for tb in vocab.catalog.tables
+                                  if tb.name == t[1]
+                                  for c in tb.columns if c.name == t[2]),
+                                 None), vocab.cfg) in
+                        ("dimension", "id", "label")
+                        for _st, t in vocab.candidates.get(phrase, []))
+                    if _dim_phrase and phrase not in (
                             "month", "week", "day", "year", "hour"):
                         out[-width:-width] = ["by"]
                         placed = True
@@ -2772,6 +2780,19 @@ def _resolve(mention, vocab, role, prefer=()):
                 _is_dimension_col(col, vocab.cfg)
                 or (col_kind == "measure"
                     and mention["phrase"] == " ".join(_col_parts(col)))):
+            continue
+        if role == "dimension" and col_kind == "id" and \
+                mention["phrase"] != " ".join(_col_parts(col)) and \
+                _singular(mention["phrase"]) == " ".join(
+                    _col_base(col, vocab.cfg)) and any(
+                    kind == "table" and t == tname
+                    for _s, (kind, t, _c) in mention["targets"]):
+            # identity column named by its row noun ("by trips",
+            # "top trips"): the noun counts/lists rows of that
+            # entity, it is not a grouping dimension.  Explicit
+            # "by trip id" (full phrase) still groups.  Foreign
+            # dimension ids (vendor_id, pu_location_id) have no
+            # same-table entity target and are unaffected.
             continue
         if role == "date" and col_kind != "date":
             continue
@@ -2994,7 +3015,11 @@ def _analytic_parse(text, original, vocab, cfg):
                     "unique", "distinct", "values", "value", "it",
                     "only", "top", "list", "show", "chart", "graph",
                     "excluding", "exclude", "without", "not", "no",
-                    "must", "should", "please", "sample"):
+                    "must", "should", "please", "sample", "together",
+                    "combine", "combined", "need", "want", "group",
+                    "grouped", "them", "they", "give", "get", "find",
+                    "tell", "know", "see", "display", "fetch", "summary",
+                    "overview", "report", "details", "detail"): 
             return ""
         return token
 
@@ -3044,6 +3069,55 @@ def _analytic_parse(text, original, vocab, cfg):
                 date_filter["column"] = resolved["column"]
                 break
 
+    # origin/destination pair: "from location 132 to 230",
+    # "from 132 to 230", "origin zone 4 destination zone 9".
+    # Columns are catalog-derived pairs sharing a suffix
+    # (pu_location_id/do_location_id, from_city/to_city,
+    # origin_zone/destination_zone, source_*/target_*).
+    _ORIGIN = ("pu", "pickup", "origin", "from", "source", "start",
+               "departure", "boarding")
+    _DEST = ("do", "dropoff", "destination", "to", "target", "end",
+             "arrival", "alighting")
+    def _route_columns(table):
+        pairs = []
+        for col in table.columns:
+            parts = _col_parts(col)
+            if len(parts) < 2 or parts[0] not in _ORIGIN:
+                continue
+            suffix = parts[1:]
+            for other in table.columns:
+                oparts = _col_parts(other)
+                if len(oparts) >= 2 and oparts[0] in _DEST and \
+                        oparts[1:] == suffix:
+                    pairs.append((col, other, suffix))
+        return pairs
+    _route = re.search(
+        r"\bfrom\s+(?:([a-z]+)\s+)?(\d+)\s+to\s+"
+        r"(?:([a-z]+)\s+)?(\d+)\b", text) or re.search(
+        r"\b(?:origin|pickup|source|start)\s+([a-z]+)?\s*(\d+)"
+        r"\s+(?:destination|dropoff|target|end)\s+([a-z]+)?\s*(\d+)\b",
+        text)
+    if _route and 1900 <= int(_route.group(2)) <= 2099 and \
+            1900 <= int(_route.group(4)) <= 2099 and not (
+                _route.group(1) or _route.group(3)):
+        _route = None  # "from 2022 to 2024" is a year range, not a route
+    if _route:
+        noun = _route.group(1) or _route.group(3) or ""
+        for tname in (entity_tables or list(vocab.tables)):
+            table = vocab.table(tname)
+            if table is None:
+                continue
+            for origin_col, dest_col, suffix in _route_columns(table):
+                if noun and _singular(noun) not in suffix:
+                    continue
+                add_filter(tname, origin_col.name, "=",
+                           int(_route.group(2)), "route_pair")
+                add_filter(tname, dest_col.name, "=",
+                           int(_route.group(4)), "route_pair")
+                break
+            if filters and filter_kinds & {"route_pair"}:
+                break
+
     # dimension/measure-number and value filters, measure comparisons
     for mention in mentions:
         start, end = mention["start"], mention["end"]
@@ -3087,8 +3161,11 @@ def _analytic_parse(text, original, vocab, cfg):
                     if want and cname.startswith(want + "_"):
                         target = {"table": tname, "column": cname}
                         break
-            add_filter(target["table"], target["column"], "=",
-                       int(number_after), "dim_number", pos=start)
+            if not any(f["column"] == target["column"]
+                       and str(f["value"]) == number_after
+                       for f in filters):
+                add_filter(target["table"], target["column"], "=",
+                           int(number_after), "dim_number", pos=start)
             consumed.add(start)
             continue
         # measure comparison: fare zero / tip is zero / distance
@@ -3149,8 +3226,7 @@ def _analytic_parse(text, original, vocab, cfg):
                     before in ("only", "where", "for")
                     or tokens[start - 2:start] == ["only", value]
                     or (start >= 2 and tokens[start - 2] in (
-                        "only", "in", "for"))
-                    or re.search(r"\b(only|where)\b", text)):
+                        "only", "in", "for"))):
                 add_filter(dim["table"], dim["column"], "=",
                            original_case.get(value, value),
                            "value_dim", ci=True)
@@ -3364,6 +3440,13 @@ def _analytic_parse(text, original, vocab, cfg):
             # "top 5 cities by customers": by <entity> is the
             # counted metric, the earlier noun is the dimension
             continue
+        if dim_res:
+            _pk_col = vocab.column(dim_res["table"], dim_res["column"])
+            if _pk_col is not None and _pk_col.is_primary_key and \
+                    mention["phrase"] != " ".join(_col_parts(_pk_col)) and \
+                    (dims or re.search(r"\btop\s+\d+\b", text)):
+                continue  # "by trips": row noun counts rows, not a
+                          # second grouping by the primary key
         if dim_res and _col_kind(
                 vocab.column(dim_res["table"], dim_res["column"]),
                 cfg) == "measure" and re.search(
@@ -4619,7 +4702,7 @@ def _analytic_parse(text, original, vocab, cfg):
                                      "column": "", "alias": "count"})
         limit, sort = order_limit()
         order = []
-        sorted_by = re.search(r"\bsorted by\s+(.+)$", text)
+        sorted_by = re.search(r"\bsorted\s+(?:by\s+)?(.+)$", text)
         if sorted_by:
             # multi-key: "sorted city then count desc", "sorted by
             # segment ascending, total descending"
@@ -4627,9 +4710,36 @@ def _analytic_parse(text, original, vocab, cfg):
                              sorted_by.group(1).strip())
             keys = [(d["alias"], d["column"].replace("_", " "))
                     for d in dims if d.get("column")] + [
+                    (d["alias"], " ".join(_col_base(
+                        vocab.column(d["table"], d["column"]), cfg)))
+                    for d in dims if d.get("column")] + [
                     (m["alias"], (m.get("column") or m["alias"]).replace(
                         "_", " ")) for m in spec_measures] + [
                     (m["alias"], m["alias"]) for m in spec_measures]
+            # spoken measure phrases: "total tip", "average fare",
+            # "trip count" (agg word + column base / entity noun)
+            _agg_words = {"sum": ("total", "sum"), "avg": ("average",
+                          "avg", "mean"), "count": ("count",),
+                          "max": ("maximum", "max", "highest"),
+                          "min": ("minimum", "min", "lowest")}
+            for m in spec_measures:
+                base_words = []
+                if m.get("column"):
+                    col = vocab.column(m["table"], m["column"])
+                    if col is not None:
+                        base_words = [" ".join(_col_base(col, cfg)),
+                                      _col_base(col, cfg)[0]]
+                for word in _agg_words.get(m["agg"], ()):
+                    for base_word in base_words:
+                        keys.append((m["alias"],
+                                     f"{word} {base_word}"))
+                if m["agg"] == "count":
+                    for tname in entity_tables:
+                        keys.append((m["alias"],
+                                     f"{_singular(tname)} count"))
+                        keys.append((m["alias"], "count"))
+            # longest phrase first so "total tip" beats "tip"
+            keys.sort(key=lambda item: -len(item[1]))
             for part in parts:
                 part = part.strip()
                 if not part:

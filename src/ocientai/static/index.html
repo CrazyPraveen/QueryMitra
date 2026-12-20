@@ -341,43 +341,63 @@ function closeOnMobile(){if(isMobile()&&sidebarOpen())setSidebar(false);}
 /* ---------- charts (inline SVG: bar / line / pie) ---------- */
 const COLORS=['#38bdf8','#a78bfa','#34d399','#fbbf24','#f87171','#60a5fa','#f472b6','#4ade80'];
 let chartSeq=0;const chartData={};
-function chartBlock(spec,rows){
+function chartBlock(spec,rows,columns){
  if(!rows||!rows.length||!rows[0]||rows[0].length<2)return'';
- const id='chart'+(++chartSeq);chartData[id]=rows;
+ const id='chart'+(++chartSeq);chartData[id]={rows:rows,spec:spec||{},columns:columns||[]};
  const type=(spec&&spec.chart_type)||'bar';
  return '<div class="chart-btns" role="group" aria-label="Chart type">'+
   ['bar','line','pie','donut','scatter','area','heatmap'].map(t=>'<button type="button" data-chart="'+id+'" data-type="'+t+
    '" aria-pressed="'+(t===type)+'">'+t+'</button>').join('')+
-  '</div><div id="'+id+'" role="img" aria-label="'+esc(type)+' chart">'+renderChart(type,rows)+'</div>';}
-function renderChart(type,rows){
+  '</div><div id="'+id+'" role="img" aria-label="'+esc(type)+' chart">'+renderChart(type,chartData[id])+'</div>';}
+function chartSeries(entry){
+ /* spec-aware: x label, optional series_column (segment/day_type/count),
+    every y measure kept (payment_type/count/avg_fare -> two series) */
+ const rows=Array.isArray(entry)?entry:entry.rows, spec=entry.spec||{}, cols=entry.columns||[];
+ const xi=Math.max(0,cols.indexOf(spec.x));
+ const ys=(spec.series&&spec.series.length?spec.series:[spec.y]).map(c=>cols.indexOf(c)).filter(i=>i>=0);
+ const yIdx=ys.length?ys:[1];
+ const si=spec.series_column?cols.indexOf(spec.series_column):-1;
+ const labels=[],seriesNames=si>=0?[...new Set(rows.map(r=>String(r[si])))]:(yIdx.map(i=>cols[i]||('value '+(i))));
+ const data={};
+ rows.slice(0,60).forEach(r=>{const label=String(r[xi]);if(!labels.includes(label))labels.push(label);
+  data[label]=data[label]||{};
+  if(si>=0)data[label][String(r[si])]=+r[yIdx[0]]||0;
+  else yIdx.forEach((yi,j)=>{data[label][seriesNames[j]]=+r[yi]||0;});});
+ return {labels:labels.slice(0,15),seriesNames:seriesNames,data:data};}
+function renderChart(type,entry){
  if(type==='donut')type='pie'; if(type==='area')type='line'; if(type==='scatter'||type==='heatmap')type='bar';
- const data=rows.slice(0,15).map(r=>[String(r[0]),+r[1]||0]);
- if(!data.length)return'';
+ const cs=chartSeries(entry),labels=cs.labels,names=cs.seriesNames;
+ if(!labels.length)return'';
  const txt='style="fill:var(--text)"',mut='style="fill:var(--muted)"';
- if(type==='line'){const max=Math.max(...data.map(d=>d[1]),1),W=640,H=220,P=36;
-  const pts=data.map((d,i)=>[P+i*(W-2*P)/Math.max(data.length-1,1),H-P-(d[1]/max)*(H-2*P)]);
-  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%"><polyline fill="none" stroke="#38bdf8" '+
-   'stroke-width="2.5" points="'+pts.map(p=>p.join(',')).join(' ')+'"/>'+
-   pts.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3.5" fill="#a78bfa"/>'+
-    '<text x="'+p[0]+'" y="'+(H-10)+'" '+mut+' font-size="11" text-anchor="middle">'+esc(data[i][0])+'</text>'+
-    '<text x="'+p[0]+'" y="'+(p[1]-8)+'" '+txt+' font-size="11" text-anchor="middle">'+esc(data[i][1])+'</text>').join('')+'</svg>';}
- if(type==='pie'){const total=data.reduce((a,d)=>a+Math.max(d[1],0),0)||1;
-  let angle=-Math.PI/2;const cx=110,cy=110,r=95;let paths='',legend='';
+ const legend=names.length>1?names.map((n,i)=>'<span style="color:'+COLORS[i%COLORS.length]+'">■</span> '+esc(n)).join(' &nbsp; '):'';
+ if(type==='line'){const vals=labels.flatMap(l=>names.map(n=>cs.data[l][n]||0));
+  const max=Math.max(...vals,1),W=640,H=220,P=36;
+  const X=i=>P+i*(W-2*P)/Math.max(labels.length-1,1),Y=v=>H-P-(v/max)*(H-2*P);
+  return (legend?'<div>'+legend+'</div>':'')+'<svg viewBox="0 0 '+W+' '+H+'" width="100%">'+
+   names.map((n,si)=>'<polyline fill="none" stroke="'+COLORS[si%COLORS.length]+'" stroke-width="2.5" points="'+
+    labels.map((l,i)=>X(i)+','+Y(cs.data[l][n]||0)).join(' ')+'"/>'+
+    labels.map((l,i)=>'<circle cx="'+X(i)+'" cy="'+Y(cs.data[l][n]||0)+'" r="3.5" fill="'+COLORS[si%COLORS.length]+'"/>').join('')).join('')+
+   labels.map((l,i)=>'<text x="'+X(i)+'" y="'+(H-10)+'" '+mut+' font-size="11" text-anchor="middle">'+esc(l)+'</text>').join('')+'</svg>';}
+ if(type==='pie'){const data=labels.map(l=>[l,cs.data[l][names[0]]||0]);
+  const total=data.reduce((a,d)=>a+Math.max(d[1],0),0)||1;
+  let angle=-Math.PI/2;const cx=110,cy=110,r=95;let paths='',leg='';
   data.forEach((d,i)=>{const frac=Math.max(d[1],0)/total,step=frac*2*Math.PI;
    const x1=cx+r*Math.cos(angle),y1=cy+r*Math.sin(angle);angle+=step;
    const x2=cx+r*Math.cos(angle),y2=cy+r*Math.sin(angle);
    paths+='<path d="M'+cx+','+cy+' L'+x1+','+y1+' A'+r+','+r+' 0 '+(step>Math.PI?1:0)+
     ' 1 '+x2+','+y2+' Z" fill="'+COLORS[i%COLORS.length]+'"/>';
-   legend+='<text x="230" y="'+(30+i*20)+'" '+txt+' font-size="13"><tspan fill="'+
+   leg+='<text x="230" y="'+(30+i*20)+'" '+txt+' font-size="13"><tspan fill="'+
     COLORS[i%COLORS.length]+'">■</tspan> '+esc(d[0])+' — '+esc(d[1])+
     ' ('+Math.round(frac*100)+'%)</text>';});
-  return '<svg viewBox="0 0 640 230" width="100%">'+paths+legend+'</svg>';}
- const max=Math.max(...data.map(d=>d[1]),1);
- return '<svg width="100%" height="'+(data.length*26+10)+'">'+data.map((d,i)=>
-  '<text x="0" y="'+(i*26+16)+'" '+txt+' font-size="13">'+esc(d[0])+'</text>'+
-  '<rect x="160" y="'+(i*26+4)+'" width="'+Math.max(2,d[1]/max*420)+'" height="16" fill="'+
-  COLORS[i%COLORS.length]+'" rx="3"/><text x="'+(168+d[1]/max*420)+'" y="'+(i*26+16)+
-  '" '+mut+' font-size="13">'+esc(d[1])+'</text>').join('')+'</svg>';}
+  return '<svg viewBox="0 0 640 230" width="100%">'+paths+leg+'</svg>';}
+ const vals=labels.flatMap(l=>names.map(n=>cs.data[l][n]||0));
+ const max=Math.max(...vals,1),rowH=Math.max(26,names.length*18+8);
+ return (legend?'<div>'+legend+'</div>':'')+'<svg width="100%" height="'+(labels.length*rowH+10)+'">'+labels.map((l,i)=>
+  '<text x="0" y="'+(i*rowH+16)+'" '+txt+' font-size="13">'+esc(l)+'</text>'+
+  names.map((n,si)=>{const v=cs.data[l][n]||0,y=i*rowH+4+si*18;
+   return '<rect x="160" y="'+y+'" width="'+Math.max(2,Math.abs(v)/max*420)+'" height="14" fill="'+
+   COLORS[si%COLORS.length]+'" rx="3"/><text x="'+(168+Math.abs(v)/max*420)+'" y="'+(y+12)+
+   '" '+mut+' font-size="12">'+esc(v)+'</text>';}).join('')).join('')+'</svg>';}
 
 /* ---------- chat rendering ---------- */
 /* Suggestion chips are DYNAMIC: fetched from /api/suggestions, which
@@ -411,7 +431,7 @@ function answerHtml(q,d){
  if(d.mock_mode)h+='<div class="banner">Demo mode (mock): rule-based answers on sample data — connect a real model for AI answers.</div>';
  if(d.degraded)h+='<div class="banner" role="alert">⚠ Offline/degraded mode: '+esc(d.degraded)+
   ' — deterministic template answer.</div>';
- if(d.chart)h+=chartBlock(d.chart,d.rows||[]);
+ if(d.chart)h+=chartBlock(d.chart,d.rows||[],d.columns||[]);
  if(d.rows&&d.rows.length&&d.columns&&d.columns.length){
   h+='<div class="table-wrap"><table class="data"><caption class="sr-only">Result rows</caption><thead><tr>'+
    d.columns.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+

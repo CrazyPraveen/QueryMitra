@@ -349,7 +349,8 @@ def generate_glossary(catalog: Catalog) -> list[GlossaryTerm]:
                 definition += f"; values include {', '.join(map(str, col.distinct_values[:6]))}"
             terms.append(GlossaryTerm(term=_humanise(col.name), definition=definition + ".",
                                       synonyms=synonyms, maps_to=f"{table.name}.{col.name}"))
-            if _is_numeric(col):
+            if _is_numeric(col) and not col.name.lower().endswith(
+                    ("_type", "_status", "_flag", "_code", "_category")):
                 qualifier = (f"{_humanise(singular)} "
                              if col_counts.get(col.name.lower(), 0) > 1 else "")
                 terms.append(GlossaryTerm(

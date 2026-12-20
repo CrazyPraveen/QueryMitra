@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.12.0 — v1.11 live failures + conversation memory (21 Dec 2026)
+- Slot gate recognises analytic measure shapes (median window, ratio,
+  ratio-percent, conditional average, percent-of-condition, list-rows
+  order/limit) and MySQL day/hour buckets instead of demanding literal
+  aggregate functions — correct SQL no longer clarifies.
+- Confident-wrong fixes: primary-key row noun ("by trips") never groups,
+  origin/destination route pairs filter both ends, glossary no longer
+  invents SUM metrics for type/status/code columns, mock parses
+  schema-qualified tables, execution-correction failure clarifies
+  instead of HTTP 500.
+- Conversation memory: last 10 turns with structured state (slots,
+  rows, chart, offered follow-ups); explicit follow-up (inherit slots,
+  change only the named one) vs new question (reset) vs ambiguous
+  (clarify) decision for one-word, suggestion-chip, sentence and
+  compound follow-ups; grounded why-explanation from stored rows;
+  decision + context in the LLM prompt and system prompt, same
+  decision deterministically in mock mode.
+- Charts: y is always a measure, extra label column becomes series,
+  all measures kept as series; empty single value stated plainly;
+  sort-after-top-N re-sorts display without changing selection.
+- Held-out 100 questions still NOT added to few-shots.
+
 ## v1.11.0 — live 100-question review fix (20 Dec 2026)
 - Server: HTTP/1.1 keep-alive framing, complete JSON errors, bounded
   threads/payloads; startup auto metadata+profiling+glossary with honest

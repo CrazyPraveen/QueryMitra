@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, question TEXT, inten
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, rating INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, kind TEXT, status TEXT, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS metrics (name TEXT PRIMARY KEY, payload TEXT, source TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY, session_id TEXT, question TEXT, sql TEXT, answer TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY, session_id TEXT, question TEXT, sql TEXT, answer TEXT, state TEXT DEFAULT '{}', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS active_learning (id INTEGER PRIMARY KEY, question TEXT, sql TEXT, confidence REAL, reason TEXT, status TEXT DEFAULT 'pending', label_sql TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS semantic_cache (key TEXT PRIMARY KEY, question TEXT, payload TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS eval_runs (id INTEGER PRIMARY KEY, model TEXT, accuracy REAL, passed INTEGER, total INTEGER, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -106,6 +106,11 @@ class Store:
                          ("catalog_version", "INTEGER DEFAULT 0")):
             if col not in hcols:
                 self.conn.execute(f"ALTER TABLE history ADD COLUMN {col} {ddl}")
+        ccols = [r[1] for r in self.conn.execute(
+            "PRAGMA table_info(conversations)")]
+        if "state" not in ccols:  # migration: structured turn state
+            self.conn.execute(
+                "ALTER TABLE conversations ADD COLUMN state TEXT DEFAULT '{}'")
         self.conn.execute("CREATE TABLE IF NOT EXISTS meta "
                           "(key TEXT PRIMARY KEY, value TEXT)")
         # indexes after migrations so upgraded stores get them too
@@ -496,19 +501,40 @@ class Store:
 
     # --- layer 7: conversation memory + preferences ---
     @_locked
-    def add_turn(self, session_id: str, question: str, sql, answer: str) -> None:
+    def add_turn(self, session_id: str, question: str, sql,
+                 answer: str, state=None) -> None:
         if not session_id:
             return
+        try:
+            payload = json.dumps(state or {}, default=str)[:20000]
+        except (TypeError, ValueError):
+            payload = "{}"
         self.conn.execute(
-            "INSERT INTO conversations (session_id, question, sql, answer) VALUES (?,?,?,?)",
-            (session_id, question, sql, answer))
+            "INSERT INTO conversations (session_id, question, sql, "
+            "answer, state) VALUES (?,?,?,?,?)",
+            (session_id, question, sql, answer, payload))
+        # keep the last 50 turns per session (memory is 10; the rest
+        # is audit headroom, not unbounded growth)
+        self.conn.execute(
+            "DELETE FROM conversations WHERE session_id=? AND id NOT IN "
+            "(SELECT id FROM conversations WHERE session_id=? "
+            "ORDER BY id DESC LIMIT 50)", (session_id, session_id))
         self.conn.commit()
 
     def conversation(self, session_id: str, limit: int = 10) -> list[dict]:
-        cols = ["question", "sql", "answer", "created_at"]
-        return [dict(zip(cols, r)) for r in self.conn.execute(
-            "SELECT question, sql, answer, created_at FROM conversations "
-            "WHERE session_id=? ORDER BY id DESC LIMIT ?", (session_id, limit))]
+        cols = ["question", "sql", "answer", "state", "created_at"]
+        turns = []
+        for r in self.conn.execute(
+                "SELECT question, sql, answer, state, created_at "
+                "FROM conversations WHERE session_id=? "
+                "ORDER BY id DESC LIMIT ?", (session_id, limit)):
+            turn = dict(zip(cols, r))
+            try:
+                turn["state"] = json.loads(turn.get("state") or "{}")
+            except (TypeError, ValueError):
+                turn["state"] = {}
+            turns.append(turn)
+        return turns
 
     @_locked
     def set_preference(self, key: str, value: str) -> None:

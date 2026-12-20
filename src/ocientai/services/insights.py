@@ -54,7 +54,7 @@ def is_temporal_series(columns: list[str], rows: list,
     hints = th.get("temporal_column_hints") or [
         "period", "date", "month", "week", "day", "year", "quarter",
         "time", "ts", "hour"]
-    first = columns[0].lower()
+    first = str(columns[0]).lower()
     keys = [_period_key(r[0]) for r in rows]
     if all(k is not None for k in keys):
         # ordered (allow one Dec->Jan wrap for bare month names)
@@ -241,6 +241,31 @@ def narrate(columns: list[str], rows: list, intent: str = "answer",
     return {"insights": insights[:int(th.get("max_insights", 3))], "followups": followups}
 
 
+def chart_axes(columns, rows):
+    """(x, [y measures], series_column|None) from result shape.
+
+    Two label columns + a measure (segment, day_type, count) chart
+    as x=segment, series=day_type, y=count — never y=day_type.
+    One label + several measures (payment_type, count, avg_fare)
+    keeps every measure as a series."""
+    numeric = []
+    for i in range(len(columns)):
+        vals = [r[i] for r in rows if i < len(r) and r[i] is not None]
+        numeric.append(bool(vals) and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool)
+            for v in vals))
+    labels = [i for i in range(len(columns)) if not numeric[i]]
+    measures = [i for i in range(len(columns)) if numeric[i]]
+    if len(labels) >= 2 and measures:
+        return (columns[labels[0]],
+                [columns[i] for i in measures], columns[labels[1]])
+    if len(columns) >= 3 and len(measures) >= 2:
+        ys = [columns[i] for i in measures if i != 0]
+        if ys:
+            return columns[0], ys, None
+    return columns[0], [columns[1]], None
+
+
 def recommend_chart(columns: list[str], rows: list, intent: str = "answer",
                     question: str = "", tenant_id: str = "") -> dict | None:
     """Pick chart type from data shape + intent; None when a table is better."""
@@ -260,10 +285,12 @@ def recommend_chart(columns: list[str], rows: list, intent: str = "answer",
         x_col = "bucket_start" if "bucket_start" in lowered else "bucket"
         return {"chart_type": "bar", "x": x_col, "y": columns[y_idx],
                 "title": f"count by {x_col}"}
-    vals = _numeric(rows, 1)
+    x_col, y_cols, series_col = chart_axes(columns, rows)
+    y_idx = columns.index(y_cols[0])
+    vals = _numeric(rows, y_idx)
     if vals is None:
         return None
-    first = columns[0].lower()
+    first = x_col.lower()
     temporal = any(w in first for w in rules.get("temporal_hints", []))
     if any(w in q for w in rules.get("scatter_words", [])) and \
             len(columns) >= 3:
@@ -285,5 +312,6 @@ def recommend_chart(columns: list[str], rows: list, intent: str = "answer",
         chart_type = "line"  # dense series reads better as line
     else:
         chart_type = "bar"
-    return {"chart_type": chart_type, "x": columns[0], "y": columns[1],
-            "title": f"{columns[1]} by {columns[0]}"}
+    return {"chart_type": chart_type, "x": x_col, "y": y_cols[0],
+            "series": y_cols, "series_column": series_col,
+            "title": f"{', '.join(y_cols)} by {x_col}"}

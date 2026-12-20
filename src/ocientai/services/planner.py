@@ -347,6 +347,22 @@ def followup_kind(question: str, tenant_id: str = "") -> str:
             re.match(r"(show\s+)?(top|bottom)\s+\d+\s*(only)?$", q) or \
             re.match(r"limit (to )?\d+( only)?$", q):
         return "top_n"
+    if q in ("pie", "bar", "line", "donut", "doughnut", "area",
+             "scatter", "heatmap"):
+        return "chart"
+    if q in ("total", "sum", "average", "avg", "count", "maximum",
+             "max", "minimum", "min"):
+        return "aggregate_switch"
+    if re.match(r"chart\s+.+\s+by\s+.+$", q):
+        return "chart"
+    if re.match(r"top\s+\d+\s+.+\s+by\s+.+$", q):
+        return "top_n"
+    if re.match(r"show counts by\s+.+$", q):
+        return "dimension"
+    if re.match(r"compare\s+.+\s+with previous period$", q):
+        return "constraint"
+    if re.match(r"exclude\s+.+\s+and show again$", q):
+        return "constraint"
     chart_words = ("pie", "bar", "line", "donut", "doughnut", "chart",
                    "graph", "plot", "visualise", "visualize")
     if has(cfg.get("chart_phrases")) or (
@@ -625,6 +641,12 @@ def _resolve_value_filter(question: str, prev: dict, catalog,
                      "", original, flags=re.I).strip()
     cleaned = re.sub(r"\s+(only|alone|please)$", "", cleaned,
                      flags=re.I).strip()
+    cleaned = re.sub(r"^(exclude|excluding|without|not|remove)\s+", "",
+                     cleaned, flags=re.I).strip()
+    cleaned = re.sub(r"^(exclude|excluding|without)\s+", "",
+                     cleaned, flags=re.I).strip()
+    cleaned = re.sub(r"\s+and show again$", "", cleaned,
+                     flags=re.I).strip()
     if not cleaned or cleaned.lower() in _MONTHS:
         return None
     prev_tables = _prev_tables(prev, catalog) or list(catalog.tables)
@@ -654,6 +676,12 @@ def _resolve_value_filter(question: str, prev: dict, catalog,
                 if value.lower() in _AGG_WORDS or value.lower() in (
                         "chart", "table", "filter"):
                     continue
+                if re.search(r"\b(show|total|average|count|sum|by|per|"
+                             r"how|what|compare|list|top|orders?|"
+                             r"revenue)\b", value, re.I) and \
+                        not _ground_value(value, prev, catalog,
+                                          tenant_id):
+                    continue  # complete question, not a value
                 return value, table_name, column
     return None
 
@@ -682,7 +710,11 @@ def _canonical_followup(question, kind, prev, prev_q, catalog,
         segments = [s for s in segments
                     if _filter_segment_column(s, prev, catalog,
                                               tenant_id) != column.name]
-        segments.append(f"only {value} {column.name.replace('_', ' ')}")
+        _verb = "exclude" if re.search(
+            r"\b(exclude|excluding|without)\b",
+            normalise_sentence_followup(question), re.I) else "only"
+        segments.append(
+            f"{_verb} {value} {column.name.replace('_', ' ')}")
         return _join_segments(base, segments, chart)
     if kind == "remove_filters":
         target = _remove_filter_column(question, prev, catalog)
@@ -947,9 +979,26 @@ def _set_limit(sql: str, limit: int) -> str:
     return sql.rstrip().rstrip(";") + f" LIMIT {limit}"
 
 
-def _set_sort(sql: str, direction: str) -> str:
+def _set_sort(sql: str, direction: str, wrap: bool = True) -> str:
     positions = _clause_positions(sql)
     word = "DESC" if direction == "desc" else "ASC"
+    if wrap and "order by" in positions and "limit" in positions:
+        # "top 5 ... " then "sort ascending": the LIMIT selected the
+        # top rows under the old order; flipping the inner ORDER BY
+        # would select the smallest rows instead.  Wrap: inner query
+        # keeps selection, outer query re-sorts for display.
+        start = positions["order by"] + len("order by")
+        clause = sql[start:positions["limit"]].strip()
+        first = clause.partition(",")[0].strip()
+        current = "desc" if re.search(r"\bdesc$", first, re.I) else "asc"
+        if current != direction:
+            key = re.sub(r"\s+(asc|desc)$", "", first, flags=re.I)
+            # outer key must be a plain output column/alias
+            key = key.split(".")[-1].strip('"`[] ')
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                inner = sql.rstrip().rstrip(";")
+                return (f"SELECT * FROM ({inner}) AS ranked "
+                        f"ORDER BY {key} {word}")
     if "order by" in positions:
         start = positions["order by"] + len("order by")
         end = positions.get("limit", len(sql))
@@ -1105,7 +1154,35 @@ def transform_followup(question: str, history: list[dict], catalog=None,
     prev_sql = (prev.get("sql") or "").strip()
     if not prev_q or not prev_sql:
         return None
+    question = normalise_sentence_followup(question)
+    # compound edits: "only Chennai and chart it as pie",
+    # "by channel, only app" -> apply each atomic edit in order
+    for _sep in (" and ", ", "):
+        if _sep in question.lower():
+            _parts = re.split(re.escape(_sep), question, flags=re.I)
+            _kinds = [followup_kind(_p, tenant_id) for _p in _parts]
+            if len(_parts) == 2 and all(_kinds) and not all(
+                    k in ("constraint", "value_only") for k in _kinds):
+                _first = transform_followup(_parts[0], history, catalog,
+                                            tenant_id, dialect)
+                if _first:
+                    _hist = [{"question": _first["question"],
+                              "sql": _first["sql"],
+                              "answer": prev.get("answer", "")}]
+                    _second = transform_followup(
+                        _parts[1], _hist, catalog, tenant_id, dialect)
+                    if _second:
+                        _second["explanation"] = (
+                            _first["explanation"] + " " +
+                            _second["explanation"])
+                        return _second
+                break
     kind = followup_kind(question, tenant_id)
+    if not kind and len(question.split()) <= 3:
+        _hit = _match_column(question, _prev_tables(prev, catalog)
+                             or list(catalog.tables))
+        if _hit:
+            kind = "dimension"  # bare column word switches grouping
     low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
     canonical = _canonical_followup(question, kind, prev, prev_q,
                                     catalog, tenant_id)
@@ -1131,11 +1208,16 @@ def transform_followup(question: str, history: list[dict], catalog=None,
         if not hit or canonical is None:
             return None
         value, table_name, column = hit
-        condition = f"{column.name} = {_literal(value, column)}"
+        exclude = bool(re.search(
+            r"\b(exclude|excluding|without)\b",
+            normalise_sentence_followup(question), re.I))
+        op = "!=" if exclude else "="
+        condition = f"{column.name} {op} {_literal(value, column)}"
         return done(_add_where(sql, condition, replace_column=column.name),
-                    f"Filtered to {column.name} = {value}.",
+                    (f"Excluded {column.name} = {value}." if exclude
+                     else f"Filtered to {column.name} = {value}."),
                     {"filters": [{"table": table_name,
-                                  "column": column.name, "op": "=",
+                                  "column": column.name, "op": op,
                                   "value": value}]})
     if kind in ("dimension", "breakdown"):
         return _dimension_transform(question, kind, prev, prev_q, sql,
@@ -1179,7 +1261,7 @@ def transform_followup(question: str, history: list[dict], catalog=None,
         if "sort" not in prior_slots:
             direction = "asc" if m.group(1) in ("bottom", "last") \
                 else "desc"
-            new_sql = _set_sort(new_sql, direction)
+            new_sql = _set_sort(new_sql, direction, wrap=False)
             prior_slots = {**prior_slots, "sort": direction}
         return {"kind": kind, "question": rewritten,
                 "sql": new_sql, "chart": chart,
@@ -1194,6 +1276,8 @@ def transform_followup(question: str, history: list[dict], catalog=None,
                       r"((?:\w+\.)?\w+|\*)", sql, re.I)
         if not target_agg or not m:
             return None
+        if m.group(2) == "*" and target_agg != "COUNT":
+            return None  # AVG(*)/SUM(*) invalid: no measure to switch
         column = m.group(2).split(".")[-1]
         new_sql = (sql[:m.start()] + f"{target_agg}({m.group(2)}"
                    + sql[m.end():])
@@ -1311,9 +1395,19 @@ def _resolve_dimension(question, kind, prev, catalog, tenant_id=""):
     low = re.sub(r"\s+", " ", question.lower()).strip(" ?.!,")
     phrase = ""
     m = re.match(r"(?:what about|how about|by|split by|group by|"
-                 r"break (?:this|it) down by|breakdown by)\s+(.+)$", low)
+                 r"break (?:this|it) down by|breakdown by|"
+                 r"show counts by|counts by)\s+(.+)$", low)
+    if not m:
+        m = re.search(r"break (?:this|it|the previous result) down by"
+                      r"\s+(.+)$", low)
     if m:
         phrase = m.group(1).strip()
+    elif kind in ("dimension", "breakdown") and len(low.split()) <= 3:
+        # bare dimension word(s): "channel" — only on exact column
+        # phrase, else generic breakdown ("details", "drill down")
+        _exact = any(low == c.name.replace("_", " ")
+                     for t in catalog.tables for c in t.columns)
+        phrase = low if _exact else ""
     cfg = _followup_cfg(tenant_id)
     if not phrase or phrase in (cfg.get("generic_dimension_words") or []):
         phrase = _generic_dimension(prev, catalog, cfg)
@@ -1458,3 +1552,275 @@ def _dimension_transform(question, kind, prev, prev_q, prev_sql, catalog,
     return {"kind": kind, "question": canonical, "sql": sql, "chart": "",
             "slots": slots,
             "explanation": f"Grouped by {column.name} instead."}
+
+
+# ---------------------------------------------------------------------------
+# Conversation decision: follow-up (inherit slots) vs new question (reset)
+# ---------------------------------------------------------------------------
+_RESET = re.compile(
+    r"^\s*(new question|forget (that|it|the previous)|start over|"
+    r"ignore (that|the previous)|unrelated|separately|different question)"
+    r"\b[:,-]?\s*", re.I)
+_ANAPHORA = re.compile(
+    r"\b(it|that|this|those|these|them|same|previous|above|earlier|"
+    r"instead|also|now)\b", re.I)
+
+
+def normalise_sentence_followup(question: str) -> str:
+    """Sentence follow-up -> canonical short transform form.
+
+    "Can you show that only for retail please?" -> "only retail";
+    "What if we exclude Mumbai?" -> "exclude Mumbai";
+    "Please break the previous result down by segment" ->
+    "break down by segment".  Standalone questions pass through
+    unchanged (only polite wrappers are stripped when a transform
+    cue is present)."""
+    q = re.sub(r"\s+", " ", (question or "")).strip(" ?.!,\t")
+    low = q.lower()
+    # compound edit ("only X and chart it"): leave for the splitter
+    for _sep in (" and ", ", "):
+        if _sep in low:
+            _parts = re.split(re.escape(_sep), q, flags=re.I)
+            _kinds = [followup_kind(_p) for _p in _parts]
+            if len(_parts) == 2 and all(_kinds) and not all(
+                    k in ("constraint", "value_only") for k in _kinds):
+                return q
+    m = re.search(r"\b(?:break|split|group)(?:\s+(?:this|that|it|the))?"
+                  r"(?:\s+(?:previous|above|earlier))?"
+                  r"(?:\s+(?:result|answer|data))?\s+down\s+by\s+(.+)$",
+                  low)
+    if m:
+        return f"break down by {m.group(1).strip()}"
+    m = re.search(r"\b(?:show|give|display|filter)(?:\s+me)?\s+"
+                  r"(?:that|this|it|the same|same)?\s*only\s+"
+                  r"(?:for\s+)?(.+)$", low)
+    if m and _ANAPHORA.search(low):
+        return f"only {m.group(1).strip()}"
+    m = re.search(r"\bfor\s+(.+?)\s+only$", low)
+    if m and _ANAPHORA.search(low):
+        return f"only {m.group(1).strip()}"
+    m = re.search(r"\bwhat if (?:we\s+)?(exclude|excluding|remove|"
+                  r"only|just|filter to|add|include)\s+(.+)$", low)
+    if m:
+        return f"{m.group(1)} {m.group(2).strip()}"
+    m = re.search(r"\b(exclude|excluding|remove)\s+(.+?)"
+                  r"(?:\s+from\s+(?:that|this|it|the result))?$", low)
+    if m and _ANAPHORA.search(low):
+        return f"{m.group(1)} {m.group(2).strip()}"
+    m = re.search(r"\badd\s+(.+?)(?:\s+to\s+(?:that|this|it))?$", low)
+    if m and _ANAPHORA.search(low):
+        return f"add {m.group(1).strip()}"
+    m = re.search(r"\bsame\s+(?:thing|question|data|result)?\s*"
+                  r"(?:but|for|with)\s+(.+)$", low)
+    if m:
+        return f"same but {m.group(1).strip()}"
+    m = re.search(r"\bonly\s+(?:show\s+)?(?:the\s+)?"
+                  r"(top|bottom|first|last)\s+(\d+)"
+                  r"(?:\s+of\s+(?:those|these|them|that))?$", low)
+    if m:
+        return f"{m.group(1)} {m.group(2)} only"
+    m = re.search(r"\b(?:chart|graph|plot)\s+(?:that|this|it)\s+"
+                  r"(?:as\s+)?(?:a\s+)?(\w+)?\s*(?:chart|graph)?$", low)
+    if m:
+        return f"chart it as {m.group(1)}" if m.group(1) else "chart it"
+    # polite wrapper around a known short transform
+    stripped = re.sub(
+        r"^(can|could|would) you (please )?", "", low)
+    stripped = re.sub(r"^please\s+", "", stripped)
+    stripped = re.sub(r"\s+please$", "", stripped)
+    if stripped != low and followup_kind(stripped):
+        return stripped
+    return q
+
+
+def _catalog_mentions(question: str, catalog) -> int:
+    if catalog is None:
+        return 0
+    text = " " + re.sub(r"[^a-z0-9 ]", " ",
+                        (question or "").lower()) + " "
+    hits = 0
+    for table in catalog.tables:
+        names = {table.name.lower(), _singular(table.name.lower()),
+                 table.name.lower().replace("_", " ")}
+        names.update(c.name.lower().replace("_", " ")
+                     for c in table.columns)
+        names.update(c.name.lower().split("_")[0]
+                     for c in table.columns
+                     if len(c.name.split("_")[0]) > 3)
+        if any(f" {name} " in text for name in names if name):
+            hits += 1
+    return hits
+
+
+def classify_turn(question: str, history: list[dict], catalog=None,
+                  tenant_id: str = "") -> dict:
+    """Decide follow-up vs new question vs ambiguous.
+
+    Follow-up: inherit the anchor turn's slots (entity, measure,
+    dimension, filters, sort, limit, chart) and change only the
+    named slot.  New: reset — no slot inheritance, prompt says so.
+    Ambiguous: short ungrounded turn; caller clarifies instead of
+    silently inheriting or resetting."""
+    anchor = next((h for h in history or [] if h.get("sql")), None)
+    if anchor is None:
+        return {"decision": "new", "kind": "", "reason": "no anchor",
+                "anchor": None, "question": question}
+    q = re.sub(r"\s+", " ", (question or "")).strip()
+    if _RESET.search(q):
+        return {"decision": "new", "kind": "reset",
+                "reason": "explicit reset", "anchor": anchor,
+                "question": _RESET.sub("", q).strip() or q}
+    offered = []
+    state = anchor.get("state") or {}
+    if isinstance(state, dict):
+        offered = [str(x).lower().strip(" ?.!") for x in
+                   state.get("followups") or []]
+    if q.lower().strip(" ?.!") in offered:
+        return {"decision": "followup", "kind": "suggestion",
+                "reason": "selected offered follow-up",
+                "anchor": anchor,
+                "question": normalise_sentence_followup(q)}
+    normalised = normalise_sentence_followup(q)
+    _anchor_qs = {(anchor.get("question") or "").lower().strip(" ?.!,"),
+                  str((anchor.get("state") or {}).get(
+                      "raw_question", "")).lower().strip(" ?.!,")}
+    if q.lower().strip(" ?.!,") in _anchor_qs:
+        return {"decision": "new", "kind": "repeat",
+                "reason": "exact re-ask of previous question",
+                "anchor": anchor, "question": q}
+    # complete standalone question wins over a starter word:
+    # "Now show total revenue by channel" / "And how many orders
+    # by status?" reset; anaphora keeps it a follow-up.
+    _mentions0 = _catalog_mentions(q, catalog)
+    if _mentions0 and not re.search(
+            r"\b(it|that|this|those|these|them|same|previous|above|"
+            r"earlier|instead)\b", q, re.I) and re.search(
+            r"\b(how many|how much|total|average|avg|sum|count|list|"
+            r"show|top|bottom|compare)\b", q, re.I) and \
+            len(q.split()) >= 4 and re.search(r"\b(by|per)\b", q, re.I):
+        return {"decision": "new", "kind": "",
+                "reason": "complete standalone question",
+                "anchor": anchor, "question": q}
+    kind = followup_kind(normalised, tenant_id)
+    if kind:
+        return {"decision": "followup", "kind": kind,
+                "reason": f"transform cue ({kind})", "anchor": anchor,
+                "question": normalised}
+    words = normalised.lower().strip(" ?.!").split()
+    if len(words) <= 3 and catalog is not None:
+        cfg = _followup_cfg(tenant_id)
+        if _resolve_value_only(normalised, anchor,
+                               anchor.get("question", ""), catalog,
+                               cfg, tenant_id):
+            return {"decision": "followup", "kind": "value_only",
+                    "reason": "bare grounded value", "anchor": anchor,
+                    "question": normalised}
+        hit = _match_column(normalised, _prev_tables(anchor, catalog)
+                            or list(catalog.tables))
+        if hit:
+            return {"decision": "followup", "kind": "bare_column",
+                    "reason": "bare dimension/measure column",
+                    "anchor": anchor, "question": normalised}
+        return {"decision": "ambiguous", "kind": "bare_unknown",
+                "reason": "short turn grounds to nothing",
+                "anchor": anchor, "question": normalised}
+    mentions = _catalog_mentions(q, catalog)
+    standalone_cue = bool(re.search(
+        r"\b(how many|how much|total|average|avg|sum|count|list|show|"
+        r"top|bottom|by|per|where|which|what is|give me)\b", q, re.I))
+    if mentions and standalone_cue and not _ANAPHORA.search(q):
+        return {"decision": "new", "kind": "",
+                "reason": "standalone catalog question",
+                "anchor": anchor, "question": q}
+    if _ANAPHORA.search(q):
+        return {"decision": "followup", "kind": "constraint",
+                "reason": "anaphoric reference to previous result",
+                "anchor": anchor, "question": normalised}
+    if mentions and len(words) >= 5:
+        return {"decision": "new", "kind": "",
+                "reason": "catalog question, no anaphora",
+                "anchor": anchor, "question": q}
+    return {"decision": "ambiguous", "kind": "",
+            "reason": "cannot tell follow-up from new question",
+            "anchor": anchor, "question": q}
+
+
+def conversation_prompt(decision: dict, history: list[dict],
+                        slots: dict | None = None) -> str:
+    """Prompt section for a real LLM: decision + last turns + slots.
+
+    Mock mode uses the same decision/slots deterministically in
+    planner transforms; the LLM gets them as explicit context so it
+    inherits or resets exactly the same way."""
+    if not history:
+        return ""
+    lines = ["CONVERSATION CONTEXT (most recent last):"]
+    for turn in reversed((history or [])[:10]):
+        lines.append(f"Q: {turn.get('question', '')}")
+        if turn.get("sql"):
+            lines.append(f"SQL: {turn['sql']}")
+        if turn.get("answer"):
+            lines.append(f"A: {str(turn['answer'])[:200]}")
+    if decision.get("decision") == "followup":
+        lines.append(
+            "DECISION: FOLLOW-UP. Inherit every slot of the last "
+            "query (entity, measure, dimension, filters, sort, "
+            "limit, chart) and change ONLY the slot this turn "
+            f"names (kind={decision.get('kind', '')}).")
+    elif decision.get("decision") == "new":
+        lines.append(
+            "DECISION: NEW QUESTION. Reset all previous slots; do "
+            "not inherit filters, grouping, sort, limit or chart "
+            "from earlier turns.")
+    else:
+        lines.append(
+            "DECISION: AMBIGUOUS. Ask a clarifying question "
+            "instead of guessing; run no SQL.")
+    if slots:
+        lines.append(f"INHERITED SLOTS: {slots}")
+    return "\n".join(lines)
+
+
+def explain_answer(prev: dict) -> str:
+    """Grounded 'why' explanation from the stored result rows.
+
+    States what drives the number (top contributor, share, spread)
+    and that correlation in one result is not proof of cause."""
+    state = prev.get("state") or {}
+    columns = state.get("columns") or []
+    rows = state.get("rows") or []
+    lines = [f"That was the answer to: {prev.get('question', '')}",
+             str(prev.get("answer", ""))]
+    numeric = []
+    if columns and rows:
+        for idx in range(len(columns)):
+            vals = [r[idx] for r in rows
+                    if idx < len(r) and isinstance(r[idx], (int, float))]
+            if len(vals) == len(rows) and vals:
+                numeric.append((idx, vals))
+    if numeric and len(rows) >= 2:
+        idx, vals = numeric[-1]
+        total = sum(vals)
+        top_i = max(range(len(vals)), key=lambda i: vals[i])
+        label = rows[top_i][0] if rows[top_i] else top_i
+        lines.append(
+            f"Why it looks high: {label} is the largest "
+            f"{columns[idx]} at {vals[top_i]:,.2f}"
+            + (f" ({vals[top_i] / total * 100:.1f}% of the total "
+               f"{total:,.2f})" if total else "")
+            + f"; values range {min(vals):,.2f} to {max(vals):,.2f} "
+              f"across {len(rows)} groups, average "
+              f"{total / len(vals):,.2f}. The top group(s) pull the "
+              f"overall figure up.")
+    elif numeric:
+        idx, vals = numeric[-1]
+        lines.append(
+            f"The {columns[idx]} value is {vals[0]:,.2f} for the "
+            f"filters/grouping in that query; break it down by a "
+            f"dimension to see which group drives it.")
+    lines.append(
+        "That explains the composition of the result; one query "
+        "alone does not prove the underlying cause.")
+    if prev.get("sql"):
+        lines.append(f"SQL used: {prev['sql']}")
+    return "\n".join(lines)

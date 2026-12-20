@@ -234,6 +234,7 @@ _GRANULARITY_PATTERNS = {
              r"date\s*\([^)]*'weekday", r"group by[^;]*\bweek\b"],
     "day": [r"date_trunc\s*\(\s*'day'", r"substr\s*\(.+?,\s*1\s*,\s*10\s*\)",
             r"cast\s*\([^)]*as\s+date\s*\)", r"strftime\s*\(\s*'%y-%m-%d'",
+            r"date_format\s*\([^)]*'%y-%m-%d'", r"\bdate\s*\(\s*(?:\w+\.)?\w+\s*\)",
             r"group by[^;]*\b(day|date)\b"],
     "year": [r"date_trunc\s*\(\s*'year'", r"substr\s*\(.+?,\s*1\s*,\s*4\s*\)",
              r"strftime\s*\(\s*'%y'", r"extract\s*\(\s*year\b",
@@ -242,6 +243,7 @@ _GRANULARITY_PATTERNS = {
                 r"\bquarter\s*\(", r"-q'", r"group by[^;]*\bquarter\b"],
     "hour": [r"date_trunc\s*\(\s*'hour'", r"extract\s*\(\s*hour\b",
              r"\bhour\s*\(", r"strftime\s*\(\s*'%h'",
+             r"date_format\s*\([^)]*'%y-%m-%d %h'",
              r"group by[^;]*\bhour\b"],
 }
 
@@ -353,8 +355,59 @@ def validate_slots(sql: str, understanding=None, catalog=None,
         measures = [m for m in measures
                     if m["column"] != slots.get("measure_column")
                     or m in _norm_measures({}, expected)]
+    detail = slots.get("detail") or {}
+    list_rows = bool(detail.get("list_rows")) if isinstance(detail, dict) else False
     for measure in measures:
         agg, column = measure["agg"], measure["column"]
+        if column and agg.upper() in ("MEDIAN", "RATIO", "RATIO_PCT",
+                                      "PCT_CONDITION", "AVG_WHEN",
+                                      "AVG_WHEN_NOT", "GROWTH", "SHARE"):
+            # analytic measure shapes: median via ROW_NUMBER ordering,
+            # ratio/share via division, conditional avg/pct via CASE.
+            # The numerator/condition column must appear in that shape;
+            # a bare SUM(column) does not satisfy it.
+            col = re.escape(column.lower())
+            shape_ok = {
+                "MEDIAN": bool(re.search(
+                    r"\bmedian\s*\([^)]*\b" + col + r"\b", low)
+                    or (re.search(r"row_number\s*\(\s*\)\s*over\s*"
+                                  r"\(\s*order by[^)]*\b" + col + r"\b",
+                                  low)
+                        and re.search(r"\b" + col + r"\b", low))),
+                "RATIO": bool(re.search(r"\b" + col + r"\b[^;]*/", low)
+                              or re.search(r"/[^;]*\b" + col + r"\b", low)),
+                "RATIO_PCT": bool(re.search(
+                    r"100(?:\.0)?\s*\*[^;]*\b" + col + r"\b[^;]*/",
+                    low)),
+                "PCT_CONDITION": bool(re.search(
+                    r"100(?:\.0)?\s*\*\s*sum\s*\(\s*case when", low)),
+                "AVG_WHEN": bool(re.search(
+                    r"\bavg\s*\(\s*case when.{0,80}?\b" + col + r"\b",
+                    low)),
+                "AVG_WHEN_NOT": bool(re.search(
+                    r"\bavg\s*\(\s*case when\s+not\b.{0,80}?\b"
+                    + col + r"\b", low)),
+                "GROWTH": bool(re.search(r"\b" + col + r"\b", low)
+                               and "/" in low),
+                "SHARE": bool(re.search(r"\b" + col + r"\b", low)
+                              and "/" in low),
+            }[agg.upper()]
+            if not shape_ok:
+                fail("measure",
+                     f"understood measure {agg}({column}) is not in "
+                     f"the SQL")
+            continue
+        if column and list_rows and agg.upper() in ("MAX", "MIN"):
+            # top/longest rows: ORDER BY <measure> DESC/ASC LIMIT n is
+            # the max/min slot, not a MAX() aggregate
+            direction = "desc" if agg.upper() == "MAX" else "asc"
+            if not re.search(r"order by[^;]*\b"
+                             + re.escape(column.lower())
+                             + r"\b[^;]*\b" + direction + r"\b", low):
+                fail("measure",
+                     f"understood measure {agg}({column}) is not in "
+                     f"the SQL")
+            continue
         if column:
             # aggregate of an expression containing the column counts
             # (SUM(quantity * unit_price) is a unit_price measure)
@@ -483,7 +536,11 @@ def validate_slots(sql: str, understanding=None, catalog=None,
     # --- sort ------------------------------------------------------------
     sort = expected.get("sort") or slots.get("sort")
     if sort in ("asc", "desc"):
-        order_clause = _clause(low, r"order\s+by", (r"limit",))
+        # last ORDER BY wins: a wrapped top-N re-sort has an inner
+        # selection order and an outer display order
+        _orders = list(re.finditer(r"\border\s+by\b", low))
+        order_clause = low[_orders[-1].end():] if _orders else ""
+        order_clause = re.split(r"\blimit\b", order_clause)[0]
         if not order_clause:
             fail("sort", f"understood sort {sort} but SQL has no ORDER BY")
         elif sort == "desc" and not re.search(r"\bdesc\b", order_clause):
@@ -500,6 +557,18 @@ def validate_slots(sql: str, understanding=None, catalog=None,
                                "min_count", "threshold_count"}) \
             and "having" not in low:
         fail("having", "understood HAVING threshold is not in the SQL")
+    # conditional-percentage measure declared in detail (empty column)
+    for item in _detail_values(detail, {"measures"}):
+        if isinstance(item, list):
+            for m in item:
+                if isinstance(m, dict) and str(
+                        m.get("agg") or "").lower() == "pct_condition" \
+                        and not re.search(
+                            r"100(?:\.0)?\s*\*\s*sum\s*\(\s*case when",
+                            low):
+                    fail("measure",
+                         "understood percentage-of-condition measure "
+                         "is not in the SQL")
     op = str(slots.get("operation") or "").lower()
     if op in ("share", "percentage", "percent", "ratio"):
         # a per-entity ratio is often composed as nested AVG, no literal /

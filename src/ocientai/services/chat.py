@@ -70,6 +70,9 @@ class _AskContext:
     followup_explanation: str = ""
     followup_slots: dict[str, Any] = field(default_factory=dict)
     history_prev: dict[str, Any] = field(default_factory=dict)
+    history: list[dict[str, Any]] = field(default_factory=list)
+    raw_question: str = ""
+    decision: dict[str, Any] = field(default_factory=dict)
 
 
 class ChatEngine:
@@ -140,58 +143,72 @@ class ChatEngine:
         return None
 
     def _prepare_conversation(self, ctx: _AskContext) -> dict | None:
-        # Conversation context: a follow-up ("Break this down by a
-        # dimension", "only Chennai", "chart it as pie", "top 3")
-        # inherits the previous turn's entity/measure/filters. It is
-        # resolved against the catalog (generic dimension -> a real
-        # low-cardinality column) and is in-scope by construction:
-        # the scope guard below must never reject it.
+        # Conversation memory (2-10 turn chains): load the last 10
+        # turns, anchor on the most recent answered SQL turn, and
+        # DECIDE follow-up (inherit slots, apply only the named
+        # change) vs new question (reset every slot) vs ambiguous
+        # (clarify, run nothing). One-word, suggestion-chip and
+        # sentence follow-ups all go through the same decision.
         cfg = self.config
-        if ctx.session_id and cfg.ai_flag("conversation_memory", True):
-            history = self.store.conversation(ctx.session_id, limit=1)
-            kind = planner.followup_kind(ctx.question, self.tenant_id) \
-                if history else ""
-            if kind == "explain" and history:
-                prev = history[0]
-                ctx.followup = True
-                answer = (
-                    f"That was the answer to: {prev.get('question', '')}\n"
-                    f"{prev.get('answer', '')}\n"
-                    + (f"SQL used: {prev['sql']}" if prev.get("sql")
-                       else "No SQL was run for that answer."))
-                return self._finish(
-                    ctx.question, Intent.EXPLAIN, None, answer, [], [],
-                    None, [], ctx.started, scope="in_scope",
-                    outcome="answered", session_id=ctx.session_id,
-                    catalog_version=self.store.catalog_version(),
-                    live=False, followup=True)
-            ctx.history_prev = history[0] if history else {}
-            # Planner transform first: edit the previous SQL/question
-            # slots generically (filter add/replace/remove, chart,
-            # sort, top N, aggregate switch, add measure, granularity,
-            # month filter) so chains accumulate context instead of
-            # re-deriving — and losing — it each turn.
-            transform = planner.transform_followup(
-                ctx.question, history, catalog=ctx.catalog,
-                tenant_id=self.tenant_id,
-                dialect=getattr(self.adapter, "dialect", "")) \
-                if history else None
-            if transform:
-                ctx.question = transform["question"]
-                ctx.followup = True
-                ctx.followup_sql = transform["sql"]
-                ctx.followup_chart = transform.get("chart", "")
-                ctx.followup_explanation = transform.get(
-                    "explanation", "")
-                ctx.followup_slots = transform.get("slots", {})
-            else:
-                ctx.question, ctx.followup = planner.resolve_followup(
-                    ctx.question, history, catalog=ctx.catalog,
-                    tenant_id=self.tenant_id)
-                if ctx.followup:
-                    ctx.followup_slots = planner.expected_slots(
-                        ctx.question, ctx.catalog, ctx.history_prev,
-                        self.tenant_id)
+        ctx.raw_question = ctx.question
+        if not (ctx.session_id and cfg.ai_flag("conversation_memory", True)):
+            ctx.decision = {"decision": "new", "kind": "",
+                            "reason": "no session memory"}
+            return None
+        history = self.store.conversation(ctx.session_id, limit=10)
+        ctx.history = history
+        decision = planner.classify_turn(ctx.question, history,
+                                         catalog=ctx.catalog,
+                                         tenant_id=self.tenant_id)
+        ctx.decision = {k: v for k, v in decision.items()
+                        if k != "anchor"}
+        anchor = decision.get("anchor") or {}
+        ctx.history_prev = anchor
+        if decision["decision"] == "ambiguous":
+            return self._finish(
+                ctx.question, Intent.CLARIFY, None,
+                "Should that change the previous result "
+                f"({anchor.get('question', '')}) or start a new "
+                "question? Say e.g. 'only <value>', 'by <column>', "
+                "'chart it', or ask the full new question.",
+                [], [], None, [], ctx.started, scope="ambiguous",
+                outcome="clarify", session_id=ctx.session_id,
+                catalog_version=self.store.catalog_version(),
+                live=False, followup=False,
+                conversation_decision=ctx.decision)
+        if decision["decision"] == "new":
+            ctx.question = decision.get("question") or ctx.question
+            ctx.followup = False
+            return None
+        # follow-up: inherit from the anchor turn only
+        ctx.followup = True
+        kind = decision.get("kind", "")
+        question = decision.get("question") or ctx.question
+        if kind == "explain":
+            return self._finish(
+                ctx.raw_question, Intent.EXPLAIN, None,
+                planner.explain_answer(anchor), [], [], None, [],
+                ctx.started, scope="in_scope", outcome="answered",
+                session_id=ctx.session_id,
+                catalog_version=self.store.catalog_version(),
+                live=False, followup=True,
+                conversation_decision=ctx.decision)
+        transform = planner.transform_followup(
+            question, [anchor], catalog=ctx.catalog,
+            tenant_id=self.tenant_id,
+            dialect=getattr(self.adapter, "dialect", ""))
+        if transform:
+            ctx.question = transform["question"]
+            ctx.followup_sql = transform["sql"]
+            ctx.followup_chart = transform.get("chart", "")
+            ctx.followup_explanation = transform.get("explanation", "")
+            ctx.followup_slots = transform.get("slots", {})
+        else:
+            ctx.question, _ = planner.resolve_followup(
+                question, [anchor], catalog=ctx.catalog,
+                tenant_id=self.tenant_id)
+            ctx.followup_slots = planner.expected_slots(
+                ctx.question, ctx.catalog, anchor, self.tenant_id)
         return None
 
     def _prepare_understand_scope(self, ctx: _AskContext) -> dict | None:
@@ -261,9 +278,16 @@ class ChatEngine:
                         "conversation_memory", True):
                     # a cached answer is still a conversation turn:
                     # without this, the next follow-up has no context
-                    self.store.add_turn(ctx.session_id, ctx.question,
-                                        out.get("sql"),
-                                        out.get("answer", ""))
+                    self.store.add_turn(
+                        ctx.session_id, ctx.question, out.get("sql"),
+                        out.get("answer", ""),
+                        state={"raw_question": ctx.raw_question,
+                               "columns": out.get("columns", []),
+                               "rows": (out.get("rows") or [])[:20],
+                               "chart": out.get("chart"),
+                               "followups": out.get("followups", []),
+                               "decision": ctx.decision,
+                               "slots": ctx.followup_slots})
                 return out
         return None
 
@@ -338,7 +362,11 @@ class ChatEngine:
             "metrics": metric_svc.metric_prompt(ctx.matched_metrics),
             "examples": future.wrap_untrusted("examples", examples_text)
                 if cfg.future_flag("injection_defence", True) else examples_text,
-            "history": planner.plan_prompt(ctx.plan) if ctx.plan else "",
+            "history": ((planner.plan_prompt(ctx.plan) + "\n")
+                        if ctx.plan else "")
+                       + planner.conversation_prompt(
+                           ctx.decision, ctx.history,
+                           ctx.followup_slots),
             "question": ("UNDERSTANDING (parsed, catalog-grounded; correct "
                          "it in your reply if wrong): "
                          + __import__("json").dumps(
@@ -369,8 +397,11 @@ class ChatEngine:
         from ocientai.adapters.mock_llm import MockLlmProvider
         if isinstance(self.llm, MockLlmProvider) \
                 and ctx.understanding is not None:
-            if re.search(r"\baverage\b.*\bper \w+\b.*\bby \w+",
-                         ctx.question, re.IGNORECASE):
+            _per = re.search(r"\baverage\b.*\bper (\w+)\b.*\bby \w+",
+                             ctx.question, re.IGNORECASE)
+            _entities = {t.name.lower() for t in ctx.catalog.tables} | {
+                t.name.lower().rstrip("s") for t in ctx.catalog.tables}
+            if _per and _per.group(1).lower().rstrip("s") in _entities:
                 # Nested aggregate (average X per entity by dimension):
                 # flat AVG composition is wrong here; the mock's
                 # catalog-derived nested-average composer owns it.
@@ -635,6 +666,7 @@ class ChatEngine:
             ctx.columns, ctx.rows = self.adapter.execute_readonly(
                 sql, self.config.row_limit, self.config.query_timeout_seconds)
         except Exception as exc:  # one execution-feedback correction round
+          try:
             corrected = self.llm.generate_sql(
                 system_prompt(self.tenant_id),
                 ctx.prompt + f"\nEXECUTION ERROR: {exc}\nReturn corrected JSON only.")
@@ -647,6 +679,19 @@ class ChatEngine:
             ctx.columns, ctx.rows = self.adapter.execute_readonly(
                 sql, self.config.row_limit, self.config.query_timeout_seconds)
             ctx.result = corrected
+          except Exception as exc2:
+            log.warning("execution correction failed: %s", exc2)
+            return self._finish(
+                ctx.question, Intent.CLARIFY, result.sql,
+                "I couldn't run that query against the database "
+                f"({type(exc2).__name__}). Try a narrower question "
+                "or a smaller time range.",
+                [], [], None, ctx.warnings, ctx.started,
+                scope="in_scope", outcome="execution_error",
+                session_id=ctx.session_id,
+                catalog_version=ctx.catalog_version, live=False,
+                explanation=result.explanation,
+                confidence=result.confidence)
         return None
 
     def _present_rows(self, ctx: _AskContext, result):
@@ -705,6 +750,7 @@ class ChatEngine:
             warnings, ctx.started, explanation=result.explanation,
             confidence=result.confidence, assumptions=result.assumptions,
             insights=narration["insights"], followups=narration["followups"],
+            conversation_decision=ctx.decision,
             plan=ctx.plan, critic=ctx.verdict, entities=ctx.entities,
             metrics=[m["name"] for m in ctx.matched_metrics],
             language=ctx.language, followup=ctx.followup, escalated=ctx.escalated,
@@ -748,7 +794,17 @@ class ChatEngine:
                          threshold):
         cfg = self.config
         if ctx.session_id and cfg.ai_flag("conversation_memory", True):
-            self.store.add_turn(ctx.session_id, ctx.question, result.sql, answer)
+            self.store.add_turn(
+                ctx.session_id, ctx.question, result.sql, answer,
+                state={"raw_question": ctx.raw_question,
+                       "columns": out.get("columns", []),
+                       "rows": (out.get("rows") or [])[:20],
+                       "chart": out.get("chart"),
+                       "followups": out.get("followups", []),
+                       "decision": ctx.decision,
+                       "slots": ctx.followup_slots,
+                       "understanding": (ctx.understanding.to_dict()
+                                         if ctx.understanding else {})})
         if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:
             self.store.cache_put(ctx.cache_key, ctx.question, out)
             self.dist_cache.set(ctx.cache_key, out,
@@ -923,12 +979,18 @@ class ChatEngine:
         if result.intent is Intent.SQL_ONLY:
             return result.explanation or "Here is the SQL."
         if not rows:
-            return "No matching rows found."
+            return ("No matching rows found — the result is empty "
+                    "(no data matches, or the table is empty).")
         if len(rows) == 1 and len(columns) == 1:
+            if rows[0][0] is None:
+                return (f"No value for {columns[0].replace('_', ' ')} "
+                        f"— the result is empty (no matching rows, "
+                        f"or the table is empty).")
             return f"{columns[0].replace('_', ' ')}: {rows[0][0]}"
         top = rows[0]
         return (f"{len(rows)} row(s). Top result: "
-                + ", ".join(f"{c}={v}" for c, v in zip(columns, top)) + ".")
+                + ", ".join(f"{c}={'— (empty)' if v is None else v}"
+                            for c, v in zip(columns, top)) + ".")
 
     @staticmethod
     def _auto_chart(result: SqlResult, columns: list[str],
@@ -936,8 +998,11 @@ class ChatEngine:
         if result.intent in (Intent.CHART, Intent.COMPARE) and len(columns) >= 2 and rows:
             temporal = any(w in columns[0].lower()
                            for w in ("date", "ts", "time", "month", "day", "year"))
+            x_col, y_cols, series_col = insights.chart_axes(columns, rows)
             return {"chart_type": "line" if temporal else "bar",
-                    "x": columns[0], "y": columns[1], "title": result.explanation}
+                    "x": x_col, "y": y_cols[0], "series": y_cols,
+                    "series_column": series_col,
+                    "title": result.explanation}
         return None
 
     def _log(self, question: str, out: dict, started: float, session_id: str,
