@@ -38,8 +38,11 @@ def parse_structured(text: str) -> SqlResult:
         raise ValueError("LLM did not return JSON")
     raw = json.loads(match.group(0))
     chart = raw.get("chart")
+    _intent = str(raw.get("intent", "answer"))
+    if not raw.get("sql") and _intent in ("answer", "table", "compare", "explain", "metadata", "metadata_question"):
+        _intent = "metadata_question" if _intent.startswith("metadata") else "explain"
     result = SqlResult(
-        intent=Intent(raw.get("intent", "answer")),
+        intent=Intent(_intent),
         sql=raw.get("sql"),
         explanation=str(raw.get("explanation", "")),
         assumptions=list(raw.get("assumptions") or []),

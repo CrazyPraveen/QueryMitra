@@ -713,7 +713,7 @@ class ChatEngine:
     def _validate_result_understanding(self, ctx: _AskContext, result):
         if getattr(result, "understanding", None):
             checked = understanding_svc.validate_understanding(
-                result.understanding, ctx.catalog)
+                result.understanding, ctx.catalog, sql=result.sql or "")
             if checked["dropped"]:
                 log.warning("LLM understanding dropped unknown refs: %s",
                             checked["dropped"])
@@ -745,7 +745,24 @@ class ChatEngine:
                         granularity=declared.get("granularity", ""),
                         sort=declared.get("sort", ""),
                         limit=declared.get("limit"),
+                        detail=dict(declared.get("detail") or {}),
                         scope="in_scope", confidence=result.confidence)
+                    # declared sort is advisory unless question ranks
+                    if not re.search(r"\b(top|bottom|highest|lowest|best|worst|rank|sorted|sort|order by|peak|busiest|most|least)\b", ctx.question, re.I) and not declared.get("limit"):
+                        ctx.understanding.detail["sort_advisory"] = True
+                    # follow-up inheritance (validation): short turn
+                    # inherits prior grouping/filters unless replaced
+                    if ctx.history and len(ctx.question.split()) <= 6:
+                        prior = next(((t.get("state") or {}).get("understanding") or {}
+                                      for t in ctx.history if t.get("sql")), {})
+                        if prior:
+                            if not ctx.understanding.dimension_column and prior.get("dimension_column"):
+                                ctx.understanding.dimension_column = prior["dimension_column"]
+                                ctx.understanding.dimension_table = prior.get("dimension_table", "")
+                            known = {f.get("column") for f in ctx.understanding.filters}
+                            for f in prior.get("filters") or []:
+                                if f.get("column") not in known:
+                                    ctx.understanding.filters.append(f)
         return result
 
     def _verify_generated(self, ctx: _AskContext, result):
@@ -805,6 +822,15 @@ class ChatEngine:
 
     def _generate_clarify_result(self, ctx: _AskContext, result) -> dict | None:
         cfg = self.config
+        if not result.sql and (result.intent in (Intent.METADATA, Intent.EXPLAIN)
+                               or re.search(r"\b(columns?|schema|describe|fields?|tables?)\b", ctx.question, re.I)):
+            return self._finish(
+                ctx.question, Intent.METADATA, None,
+                _metadata_answer(ctx.question, ctx.catalog), [], [], None,
+                [], ctx.started, scope="in_scope", outcome="answered",
+                session_id=ctx.session_id,
+                catalog_version=ctx.catalog_version, live=False,
+                confidence=result.confidence)
         if result.intent is Intent.CLARIFY or not result.sql:
             self._remember_pending(ctx, ctx.question, "clarify_result")
             return self._finish(
@@ -837,6 +863,12 @@ class ChatEngine:
                 result.sql,
                 None if ctx.followup_sql else ctx.understanding,
                 ctx.catalog, ctx.followup_slots)
+        if gate["ok"] and ctx.llm_only and ctx.history and result.sql and \
+                re.match(r"\s*select\s+\*\s+from\s+\w+\s*(where|order|limit|;|$)", result.sql, re.I):
+            prior_sql = next((t.get("sql") or "" for t in ctx.history if t.get("sql")), "")
+            if re.search(r"\b(group by|order by)\b", prior_sql, re.I) and len(ctx.question.split()) <= 6:
+                gate = {"ok": False, "issues": ["follow-up SELECT * drops prior grouping/ranking"],
+                        "missing": ["group"]}
         if gate["ok"]:
             return None
         log.warning("slot gate blocked SQL: %s", gate["issues"])

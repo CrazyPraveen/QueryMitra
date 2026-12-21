@@ -90,7 +90,12 @@ def _norm_measures(slots: dict, expected: dict) -> list[dict]:
     measures = []
     op = str(slots.get("operation") or "").lower()
     agg = _AGG_FOR_OP.get(op)
-    measure_column = _bare(slots.get("measure_column") or "")
+    _mc_refs = [r.strip() for r in str(slots.get("measure_column") or "").split(",") if r.strip()]
+    measure_column = _bare(_mc_refs[0]) if _mc_refs else ""
+    for _ref in _mc_refs[1:]:
+        slots.setdefault("detail", {}).setdefault("measures", []).append(
+            {"agg": op or "sum", "column": _bare(_ref),
+             "table": slots.get("measure_table", "")}) if isinstance(slots.get("detail"), dict) else None
     if agg == "COUNT" and measure_column in ("*", "1"):
         # declared COUNT(*) / COUNT(1): row-count slot, no column
         measure_column = ""
@@ -166,6 +171,8 @@ def _filter_present(sql_low: str, filt: dict) -> bool:
         return bool(re.search(col_ref + r"\s+is\s+null", sql_low))
     if op in ("is_not_null", "is not null", "not_null"):
         return bool(re.search(col_ref + r"\s+is\s+not\s+null", sql_low))
+    if op in ("year_eq", "year"):
+        return _value_present(sql_low, value) and bool(re.search(col_ref, sql_low))
     if op in ("month_eq", "month"):
         # month-of-date filter in any dialect spelling
         try:
@@ -476,7 +483,7 @@ def validate_slots(sql: str, understanding=None, catalog=None,
     # --- grouping --------------------------------------------------------
     group_cols = []
     if slots.get("dimension_column"):
-        group_cols.append(_bare(slots["dimension_column"]))
+        group_cols.extend(_bare(r) for r in str(slots["dimension_column"]).split(",") if r.strip())
     for value in _detail_values(slots.get("detail") or {},
                                 {"dimension_columns", "group_columns",
                                  "second_dimension_column"}):
@@ -493,7 +500,15 @@ def validate_slots(sql: str, understanding=None, catalog=None,
     granularity = expected.get("granularity") or slots.get("granularity")
     group_clause = _clause(low, r"group\s+by",
                            (r"having", r"order\s+by", r"limit"))
+    # SELECT alias -> defining expression (DATE_FORMAT(ts) AS month,
+    # CASE ... fare_amount ... END AS fare_bucket)
+    alias_expr = {}
+    for m in re.finditer(r"(.+?)\bas\s+[`\"\[]?(\w+)", low):
+        alias_expr[m.group(2)] = m.group(1)
+    filtered_cols = {f["column"].lower() for f in filters}
     for column in dict.fromkeys(group_cols):
+        if column.lower() in filtered_cols and not group_clause:
+            continue  # grouping by a single filtered value is redundant
         if not group_clause:
             fail("group",
                  f"understood grouping by '{column}' but SQL has no "
@@ -509,7 +524,11 @@ def validate_slots(sql: str, understanding=None, catalog=None,
                 group_clause) and re.search(
                 r"\bjoin\b[^;]*\b" + re.escape(column.lower()) + r"\b",
                 low)
-            if not label_grouped:
+            alias_grouped = any(
+                re.search(r"\b" + re.escape(a) + r"\b", group_clause)
+                and re.search(r"\b" + re.escape(column.lower()) + r"\b", expr)
+                for a, expr in alias_expr.items())
+            if not label_grouped and not alias_grouped:
                 fail("group",
                      f"understood grouping by '{column}' is not in the "
                      f"SQL GROUP BY")
@@ -567,6 +586,8 @@ def validate_slots(sql: str, understanding=None, catalog=None,
 
     # --- sort ------------------------------------------------------------
     sort = expected.get("sort") or slots.get("sort")
+    if isinstance(slots.get("detail"), dict) and slots["detail"].get("sort_advisory") and not expected.get("sort"):
+        sort = ""
     if sort in ("asc", "desc"):
         # last ORDER BY wins: a wrapped top-N re-sort has an inner
         # selection order and an outer display order

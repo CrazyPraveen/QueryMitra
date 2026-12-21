@@ -6280,7 +6280,7 @@ def _bare_ref(value) -> list[str]:
     return parts
 
 
-def validate_understanding(raw, catalog) -> dict:
+def validate_understanding(raw, catalog, sql: str = "") -> dict:
     """Validate an LLM-returned understanding against the catalog.
 
     Schema/catalog-qualified refs (``test.customers``) normalise to the
@@ -6297,6 +6297,13 @@ def validate_understanding(raw, catalog) -> dict:
         name: {c.name.lower(): c.name for c in table.columns}
         for name, table in vocab.tables.items()}
     out, dropped = {}, []
+    detail = dict(raw.get("detail") or {}) if isinstance(raw.get("detail"), dict) else {}
+    sql_low = (sql or "").lower()
+    # SELECT/CTE aliases defined by the SQL itself are derived refs,
+    # not unknown catalog columns (fare_bucket, customer_count, ...)
+    aliases = {m.lower() for m in re.findall(r"\bas\s+[`\"\[]?(\w+)", sql_low)}
+    aliases |= {m.lower() for m in re.findall(r"(?:with|,)\s+(\w+)\s+as\s*\(", sql_low)}
+    all_columns = {c.lower() for cols in columns_by_lower.values() for c in cols}
 
     def canon_table(value):
         parts = _bare_ref(value)
@@ -6339,9 +6346,16 @@ def validate_understanding(raw, catalog) -> dict:
     for key in ("entity_table", "measure_table", "dimension_table"):
         value = raw.get(key)
         if value:
-            table = canon_table(value)
+            refs = [r.strip() for r in re.split(r"[,;]", str(value)) if r.strip()]
+            resolved_tables = [canon_table(r) for r in refs]
+            table = next((t for t in resolved_tables if t), None)
             if table:
                 out[key] = table
+                extra = [t for t in resolved_tables if t and t != table]
+                if extra:
+                    detail.setdefault("join_tables", []).extend(extra)
+            elif refs and all(_bare_ref(r) and _bare_ref(r)[-1].lower() in aliases for r in refs):
+                detail.setdefault("derived_tables", []).extend(refs)
             else:
                 dropped.append(f"{key}={value}")
     for tkey, ckey in (("measure_table", "measure_column"),
@@ -6362,21 +6376,65 @@ def validate_understanding(raw, catalog) -> dict:
             else:
                 dropped.append(f"{ckey}={value}")
             continue
-        resolved = canon_column(out.get(tkey) or raw.get(tkey), value)
-        if resolved:
-            out[tkey], out[ckey] = resolved
-        else:
-            dropped.append(f"{ckey}={value}")
+        refs = [r.strip() for r in re.split(r"[,;]", str(value)) if r.strip()]
+        # expression measure/dimension (fare_amount - tip_amount):
+        # catalog columns inside the expression are the refs
+        if len(refs) == 1 and re.search(r"[+\-*/()]", refs[0]):
+            tokens = [t for t in re.findall(r"[A-Za-z_]\w*", refs[0])
+                      if t.lower() in all_columns]
+            if tokens:
+                refs = tokens
+        resolved_list, derived = [], []
+        for ref in refs:
+            resolved = canon_column(out.get(tkey) or raw.get(tkey), ref)
+            if resolved:
+                resolved_list.append(resolved)
+            elif _bare_ref(ref) and _bare_ref(ref)[-1].lower() in aliases:
+                derived.append(_bare_ref(ref)[-1])
+            else:
+                dropped.append(f"{ckey}={ref}")
+        if resolved_list:
+            out[tkey], out[ckey] = resolved_list[0]
+            for table, column in resolved_list[1:]:
+                if ckey == "measure_column":
+                    detail.setdefault("measures", []).append(
+                        {"agg": out.get("operation") or "sum",
+                         "table": table, "column": column})
+                else:
+                    detail.setdefault("dimension_columns", []).append(column)
+        if derived:
+            detail.setdefault("derived_columns", []).extend(derived)
+            if ckey == "dimension_column" and not resolved_list:
+                out[ckey] = derived[0]
+                if not out.get(tkey) and out.get("entity_table"):
+                    out[tkey] = out["entity_table"]
+                for column in derived[1:]:
+                    detail.setdefault("dimension_columns", []).append(column)
+            elif ckey == "measure_column" and not resolved_list:
+                # derived measure defined in SELECT; no catalog column
+                out[ckey] = ""
+                if not out.get(tkey) and out.get("entity_table"):
+                    out[tkey] = out["entity_table"]
     filters = []
     for f in raw.get("filters") or []:
         resolved = canon_column(f.get("table"), f.get("column")) \
             if isinstance(f, dict) else None
         if resolved:
+            op, value = f.get("op", "="), f.get("value")
+            text = str(value or "")
+            m = re.search(r"month\s*\([^)]*\)\s*=\s*(\d+)", text, re.I)
+            y = re.search(r"year\s*\([^)]*\)\s*=\s*(\d{4})", text, re.I)
+            if m:
+                op, value = "month_eq", int(m.group(1))
+            elif y:
+                op, value = "year_eq", int(y.group(1))
             filters.append({"table": resolved[0], "column": resolved[1],
-                            "op": f.get("op", "="), "value": f.get("value")})
+                            "op": op, "value": value})
         else:
             dropped.append(f"filter={f}")
     out["filters"] = filters
+    if detail:
+        out["detail"] = detail
     if isinstance(raw.get("time_range"), dict):
         out["time_range"] = {k: raw["time_range"][k]
                              for k in ("kind", "amount", "unit", "year")

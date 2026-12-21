@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.14.3 — slot gate: LLM-declared multi/derived/expression slots (21 Dec 2026)
+- Comma multi-refs and expression measures split/validated per ref;
+  derived SELECT/CTE aliases accepted only when defined in SQL;
+  expression grouping (date/CASE alias) satisfies base column;
+  grouping by a single filtered value is redundant.
+- Declared sort advisory unless ranking/top-N asked; metadata/explain
+  answered from catalog without requiring SQL; short follow-ups
+  inherit prior grouping/filters for validation and SELECT * cannot
+  replace a grouped/ranked prior query. No few-shot additions.
+
 ## v1.14.2 — slot gate: qualified refs + COUNT(*) declared slots (21 Dec 2026)
 - LLM-declared understanding normalises schema-qualified refs
   (`test.customers`, `` `test`.`customers` ``, `customers.city`) to

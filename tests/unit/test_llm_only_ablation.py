@@ -105,10 +105,11 @@ def test_llm_only_bypasses_scope_and_metadata_rules():
             out = app.engine.ask("what is the weather today?")
             assert len(fake.calls) == 1
             assert out["intent"] == "clarify" and out["sql"] is None
-            # metadata rule answer bypassed too
+            # metadata answered from catalog without requiring SQL
             out = app.engine.ask("what tables do you have?")
             assert len(fake.calls) == 2
-            assert out["intent"] == "clarify"
+            assert out["intent"] == "metadata_question"
+            assert "customers" in out["answer"]
 
 
 def test_llm_only_guardrails_still_block_writes():
