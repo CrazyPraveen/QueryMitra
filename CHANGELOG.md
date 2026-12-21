@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.14.0 — LLM-only ablation mode + fresh-100 scope/metadata/dialect fixes (21 Dec 2026)
+- `OA_LLM_ONLY=1` (or `[ablation] llm_only = true`, default off):
+  safe ablation bypassing understanding/scope/few-shot/glossary/
+  planner/cache/metadata rules and rule-feedback correction loops;
+  LLM gets catalog schema + minimal structured prompt only.
+  Guardrails (read-only SELECT/WITH, huge-table/access, sensitive
+  literals), critic/AST verification and slot validation against
+  the LLM's declared understanding stay on. Responses/health are
+  tagged `llm_only`/`mode`; mock provider is explicitly warned as
+  not measuring an LLM. Config files copied (not deleted) to
+  `config/backup-pre-llm-only/`; see `LLM_ONLY_ABLATION.md`.
+- Fresh-100 classes (general, no few-shot additions): mutation and
+  personal-advice scope guards run before the analytic parser;
+  metadata questions answer named-table columns / bare schema from
+  the catalog; sql-only phrasing ("only the SQL, do not run it")
+  honoured; MySQL dialect normalisation for SQLite-spelled
+  substr/CAST/strftime template SQL.
+- Held-out and fresh-unseen questions still NOT added to few-shots.
+
 ## v1.13.1 — remaining v1.13 decision/chip classes (21 Dec 2026)
 - Short entity+granularity questions are new in any word order,
   grounded by catalog table/row/measure tokens and glossary

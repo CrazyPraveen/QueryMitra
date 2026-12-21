@@ -1,0 +1,2923 @@
+# Intent router keywords (first match wins). Per-tenant override file:
+# config/tenants/<tenant>.intent.toml
+[[patterns]]
+intent = "sql_only"
+pattern_regex = '\b(sql|query) (for|to)\b|give me (the )?(only )?(sql|query)|only the (sql|query)|just the (sql|query)|write (a )?query|do not run|don.t run|without running|sql only'
+[[patterns]]
+intent = "metadata_question"
+pattern_regex = '\b(what tables|which columns|what columns|columns (does|do|in|of|exist)|schema|describe|list tables)\b|^\s*(show|list|give|tell|explain)?\s*(me\s+)?(the\s+)?(tables?|columns?|schema)\s*[?.!]*$'
+[[patterns]]
+intent = "chart"
+pattern_regex = '\b(chart|graph|plot|trend|visualise|visualize|histogram|distribution|spread)\b'
+[[patterns]]
+intent = "explain"
+pattern_regex = '\b(explain|what does|meaning of)\b'
+[[patterns]]
+intent = "compare"
+pattern_regex = '\b(compare|vs\.?|versus|difference between)\b'
+[[patterns]]
+intent = "table"
+pattern_regex = '\b(list|show|top \d+)\b'
+
+[[patterns]]
+intent = "forecast"
+pattern_regex = '\b(forecast|predict|projection|next (month|quarter|year) (revenue|sales|orders))\b'
+[[patterns]]
+intent = "anomaly"
+pattern_regex = '\b(anomal(y|ies)|outliers?|unusual|spike|drop suddenly)\b'
+[[patterns]]
+intent = "report"
+pattern_regex = '\b(report|export|download|digest|summary report)\b'
+[[patterns]]
+intent = "troubleshoot"
+pattern_regex = '\b(why (is|are).*(empty|wrong|zero|no rows)|wrong (answer|result)|no results)\b'
+[[patterns]]
+intent = "data_quality"
+pattern_regex = '\b(duplicates?|nulls?|missing values|data quality|distinct values|profil(e|ing))\b'
+[[patterns]]
+intent = "followup"
+pattern_regex = '^\s*(only|just|now|and|also|same|what about|how about)\b'
+[[patterns]]
+intent = "correction"
+pattern_regex = '\b(instead|sorry|i meant|not that)\b'
+# ---- generated bank (domain-neutral templates) ----
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "please give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "can you tell me give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "show me give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "i want to know give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "could you show give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "tell me give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table}"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table} in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table} total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table} please today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table} please breakdown"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table}?"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table}? in detail"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table}? total"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table}?? today"
+[[phrase_examples]]
+intent = "sql_only"
+phrase = "give me give me sql for {table}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "please chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "can you tell me chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "show me chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "i want to know chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "could you show chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "tell me chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension}"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension} total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension}?"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "chart"
+phrase = "give me chart {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "please how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "can you tell me how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "show me how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "i want to know how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "could you show how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "tell me how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table}"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table} in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table} total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table} please today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table} please breakdown"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table}?"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table}? in detail"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table}? total"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table}?? today"
+[[phrase_examples]]
+intent = "answer"
+phrase = "give me how many rows in {table}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "please list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "can you tell me list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "show me list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "i want to know list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "could you show list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "tell me list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension}"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension} total"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension}?"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "table"
+phrase = "give me list {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "please what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "can you tell me what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "show me what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "i want to know what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "could you show what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "tell me what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table}"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table} in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table} total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table} please today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table} please breakdown"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table}?"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table}? in detail"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table}? total"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table}?? today"
+[[phrase_examples]]
+intent = "metadata_question"
+phrase = "give me what columns in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "please compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "can you tell me compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "show me compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "i want to know compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "could you show compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "tell me compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table}"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "compare"
+phrase = "give me compare {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "please forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "can you tell me forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "show me forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "i want to know forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "could you show forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "tell me forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month please today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month please breakdown"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month?"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month? in detail"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month? total"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month?? today"
+[[phrase_examples]]
+intent = "forecast"
+phrase = "give me forecast {table} count by month?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "please anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "can you tell me anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "show me anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "i want to know anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "could you show anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "tell me anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure}"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure} in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure} total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure} please today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure} please breakdown"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure}?"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure}? in detail"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure}? total"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure}?? today"
+[[phrase_examples]]
+intent = "anomaly"
+phrase = "give me anomalies in {table} {measure}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "please report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "can you tell me report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "show me report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "i want to know report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "could you show report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "tell me report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension}"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension} in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension} total"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension} please today"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension} please breakdown"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension}?"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension}? in detail"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension}? total"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension}?? today"
+[[phrase_examples]]
+intent = "report"
+phrase = "give me report of {table} by {dimension}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "please distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "can you tell me distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "show me distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "i want to know distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "could you show distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "tell me distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table}"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table} in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table} total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table} please today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table} please breakdown"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table}?"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table}? in detail"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table}? total"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table}?? today"
+[[phrase_examples]]
+intent = "data_quality"
+phrase = "give me distinct {dimension} values in {table}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "only {value}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "please only {value}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "can you tell me only {value}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "show me only {value}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "i want to know only {value}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "could you show only {value}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "tell me only {value}?? breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value}"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value} in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value} total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value} please today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value} please breakdown"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value}?"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value}? in detail"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value}? total"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value}?? today"
+[[phrase_examples]]
+intent = "followup"
+phrase = "give me only {value}?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "not {value}, {other_value} instead?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "please not {value}, {other_value} instead?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "can you tell me not {value}, {other_value} instead?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "show me not {value}, {other_value} instead?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "i want to know not {value}, {other_value} instead?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "could you show not {value}, {other_value} instead?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "tell me not {value}, {other_value} instead?? breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead please today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead please breakdown"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead?"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead? in detail"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead? total"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead?? today"
+[[phrase_examples]]
+intent = "correction"
+phrase = "give me not {value}, {other_value} instead?? breakdown"

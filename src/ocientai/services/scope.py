@@ -127,9 +127,18 @@ def _classify_precheck(text, caps, rules, tenant_id, catalog=None):
     for entry in rules.get("out_of_scope", []) or []:
         if entry.get("label") in ("admin ops", "backup/HA",
                                   "external actions", "translation",
-                                  "stock price", "security") and re.search(
+                                  "stock price", "security",
+                                  "personal advice", "write request") \
+                and not (entry.get("label") == "write request"
+                         and re.search(r"\b(sql|query) (for|to)\b",
+                                       text, re.I)) and re.search(
                 entry.get("pattern_regex", r"^$"), text, re.I):
-            if entry["label"] == "security":
+            if entry["label"] == "write request":
+                answer = ("I only run read-only SELECT queries, so I "
+                          "didn't run any query and didn't change any "
+                          "data. Ask me to count, list or summarise "
+                          "instead.")
+            elif entry["label"] == "security":
                 answer = ("I can't share passwords, credentials or "
                           "keys — and I never read them from your "
                           "database. Ask me a read-only question about "
@@ -138,7 +147,7 @@ def _classify_precheck(text, caps, rules, tenant_id, catalog=None):
                 answer = ("That's outside what I can do — I only "
                           "answer read-only questions about your "
                           f"connected database ({caps}). I didn't "
-                          "run or change anything.")
+                          "run any query or change anything.")
             return {"scope": "out_of_scope", "score": 0.0,
                     "reason": entry["label"], "answer": answer}
     if re.search(rules.get("metadata_regex", r"^$"), text, re.I):

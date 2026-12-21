@@ -210,3 +210,12 @@ sso_issuer = ""
 sso_audience = ""
 sso_secret_env = "OA_SSO_SECRET"  # env var NAME only; secret never in config
 # row_column_policies = { analyst = { deny_columns = ["table.column"], row_filters = { region = "x" } } }
+
+[ablation]
+llm_only = false               # true (or env OA_LLM_ONLY=1) = ablation mode:
+                               # bypass understanding/scope/few-shot/glossary/
+                               # planner rules; LLM gets catalog schema only,
+                               # guardrails + slot validation stay on.
+                               # Default false = full pipeline. See
+                               # LLM_ONLY_ABLATION.md. Config files are
+                               # backed up in config/backup-pre-llm-only/.

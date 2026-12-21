@@ -1,0 +1,3293 @@
+# Metric/glossary/few-shot seed templates. Seeds are generated per tenant
+# from its catalog on Run All/Glossary and execution-verified; editing
+# here changes the NEXT Run All. Per-tenant: config/tenants/<tenant>.seeds.toml
+# Generic metrics (<table>_count, total_/average_<numeric column>) are
+# derived from the catalog in services/metrics.py for ANY schema. The
+# named [[metrics]] below seed ONLY when their trigger words (table_hint
+# token + a column-hint column) exist in the catalog — e.g. revenue only
+# on an orders-like table. [[metric_patterns]] further down is inert
+# generated vocabulary and is never seeded.
+[[metrics]]
+name = "revenue"
+column_hints = ["total_amount", "amount", "revenue"]
+aggregate = "SUM"
+synonyms = ["sales", "income", "earnings", "varumanam", "வருமானம்"]
+filter_hint = "status = 'completed'"
+table_hint = "order"
+[[metrics]]
+name = "order_count"
+column_hints = ["order_id", "id"]
+aggregate = "COUNT"
+synonyms = ["orders", "purchases"]
+filter_hint = ""
+table_hint = "order"
+[[metrics]]
+name = "average_order_value"
+column_hints = ["total_amount", "amount"]
+aggregate = "AVG"
+synonyms = ["aov", "avg order", "average order"]
+filter_hint = ""
+table_hint = "order"
+[[metrics]]
+name = "customer_count"
+column_hints = ["customer_id", "id"]
+aggregate = "COUNT"
+synonyms = ["customers", "users", "clients", "vaadikkaiyaalar"]
+filter_hint = ""
+table_hint = "customer"
+[few_shot]
+# Seed question templates per table ({table}/{column}/{dimension} filled
+# from catalog; SQL is composed + execution-verified by the engine).
+question_templates = [
+  "how many rows are in {table}?",
+  "top 5 {dimension} values in {table} by count",
+  "how many distinct {dimension} values are in {table}?",
+  "total {measure} by {dimension} in {table}",
+  "monthly trend of {table} count",
+  "average, minimum and maximum {measure} in {table}",
+  "most recent 10 rows in {table}",
+]
+
+# ---- generated bank (tools/generate_config_banks.py) ----
+# Catalog-placeholder metric patterns: {table}/{measure}/{dimension}
+# are filled from the connected catalog; never seeded as-is.
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "sum_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "SUM"
+synonyms = ["sum {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["cost"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["quantity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["rate"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["score"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["duration"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["level"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["total"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["price"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["weight"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["distance"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["capacity"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["count"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["days"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "avg_{measure}_by_{dimension}"
+column_hints = ["hours"]
+aggregate = "AVG"
+synonyms = ["avg {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by grade", "{measure} per grade"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by department", "{measure} per department"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by branch", "{measure} per branch"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["amount"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by country", "{measure} per country"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by status", "{measure} per status"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by category", "{measure} per category"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by type", "{measure} per type"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by state", "{measure} per state"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by region", "{measure} per region"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by kind", "{measure} per kind"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by mode", "{measure} per mode"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by level", "{measure} per level"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by group", "{measure} per group"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by class", "{measure} per class"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by priority", "{measure} per priority"]
+table_hint = "{table}"
+[[metric_patterns]]
+name = "count_{measure}_by_{dimension}"
+column_hints = ["value"]
+aggregate = "COUNT"
+synonyms = ["count {measure} by gender", "{measure} per gender"]
+table_hint = "{table}"

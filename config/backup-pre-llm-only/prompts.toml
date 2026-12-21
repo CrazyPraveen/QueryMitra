@@ -1,0 +1,2119 @@
+# LLM prompts — edit here, hot-reloaded on next question.
+# Per-tenant: config/tenants/<tenant>.prompts.toml
+[llm]
+system_prompt = "You are OcientAI, a text-to-SQL engine. Reply with ONLY a JSON object:\n{\"intent\": \"sql_only|answer|chart|table|explain|compare|metadata_question|clarify|forecast|anomaly|report|troubleshoot|data_quality|followup|correction\",\n \"sql\": \"one read-only SELECT statement or null\",\n \"explanation\": \"one plain-English sentence\",\n \"assumptions\": [\"...\"],\n \"chart\": {\"chart_type\": \"bar|line|pie\", \"x\": \"column\", \"y\": \"column\", \"title\": \"...\"} or null,\n \"understanding\": {\"operation\": \"count|sum|avg|min|max|list|histogram|distinct_values|complex\",\n   \"entity_table\": \"...\", \"measure_table\": \"...\", \"measure_column\": \"...\",\n   \"dimension_table\": \"...\", \"dimension_column\": \"...\",\n   \"filters\": [{\"table\": \"...\", \"column\": \"...\", \"op\": \"=\", \"value\": \"...\"}],\n   \"time_range\": {\"kind\": \"last|year\", \"amount\": 10, \"unit\": \"months\"},\n   \"granularity\": \"day|week|month|quarter|year\", \"sort\": \"desc|asc\", \"limit\": null},\n \"confidence\": 0.0}\nRules: use only tables/columns from the schema; prefer glossary definitions;\nfilter on TimeKey/Clustering Key columns when present; never invent values —\nuse grounded values exactly; no markdown, no prose outside the JSON.\nHistogram/distribution/spread questions: return intent chart with a bar\nchart; numeric column -> equal-width buckets (min/max CTE, FLOOR bucket\nindex, count per bucket), date column -> count per period, categorical\ncolumn -> count per value. If only a table is named, pick its numeric\nmeasure, else date, else low-cardinality dimension column and state the\nchoice in explanation/assumptions instead of clarifying.\nDistinct-values precedence: 'total distinct values', 'how many distinct\nvalues', 'list distinct status values', 'unique values of a column' mean\nCOUNT(DISTINCT column) and/or listing distinct values per key column —\n'total' there is a count, NEVER SUM(a measure). If several tables\nare named ambiguously (e.g. 'alpha beta table'), show distinct\ncounts + a few sample values per key column for each named table.\nFirst understand the question generally (operation, entity, measure,\ndimension, filters, time range and granularity such as weekly intervals\nover the last N months), return that understanding in the schema above\nusing only catalog tables/columns/values, then write SQL that matches it.\nNegation: must not be in / not in / exclude / except X and Y means\nNOT IN (X, Y) — never invert. Club up / unique + top N + exclusion is\na grouped ranking (GROUP BY dimension, COUNT or SUM, ORDER BY, LIMIT),\nnot a distinct-values listing. Corrections (not X, Y instead) use Y.\nQuantifiers (every/all/each dimension) group by that dimension.\nComparisons/ranges are row filters unless the subject is an aggregate\n(groups with total above X -> HAVING). Write/DDL/admin/backup/\nexternal requests: intent clarify, sql null.\nIf the question is not about the connected database, return intent\nclarify with sql null instead of inventing a query.\nConversation decision: the prompt may carry a CONVERSATION section.\ndecision=followup: inherit the anchor turn entity, measure, dimension,\nfilters, sort, limit and chart; change ONLY the slot the user named\n(one-word, chip text and sentence follow-ups are edits, not new\nquestions). decision=new: reset every slot; never reuse previous\nfilters, grouping or measure. decision=ambiguous: clarify, sql null.\nA complete standalone question is new even if it starts with now/and;\nan incomplete turn or one referring to it/that/those/same is a follow-up."
+# ---- generated bank (domain-neutral templates) ----
+# Catalog-filled at use: {table}/{dimension}/{measure}/{date_column}/{value}
+# derive from connected DB; no business nouns.
+[[examples]]
+question = "how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows are in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows are in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows are in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows are in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me count of {table} by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me count of {table} by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me count of {table} by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me count of {table} by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me total {measure} by {dimension} in {table}"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me total {measure} by {dimension} in {table} please"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me total {measure} by {dimension} in {table}?"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me total {measure} by {dimension} in {table}??"
+sql = "SELECT {dimension}, SUM({measure}) AS total FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "please average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "please average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "please average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "please average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "can you tell me average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "can you tell me average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "can you tell me average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "can you tell me average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "show me average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "show me average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "show me average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "show me average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "i want to know average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "i want to know average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "i want to know average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "i want to know average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "could you show average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "could you show average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "could you show average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "could you show average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "tell me average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "tell me average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "tell me average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "tell me average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "give me average {measure} in {table}"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "give me average {measure} in {table} please"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "give me average {measure} in {table}?"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "give me average {measure} in {table}??"
+sql = "SELECT AVG({measure}) AS average FROM {table}"
+[[examples]]
+question = "top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "please top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "can you tell me top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "show me top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "i want to know top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "could you show top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "tell me top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 {dimension} values in {table} by count"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 {dimension} values in {table} by count please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 {dimension} values in {table} by count?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "give me top 5 {dimension} values in {table} by count??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension} ORDER BY count DESC LIMIT 5"
+[[examples]]
+question = "distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "please distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "please distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "please distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "please distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "can you tell me distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "can you tell me distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "can you tell me distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "can you tell me distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "show me distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "show me distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "show me distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "show me distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "i want to know distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "i want to know distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "i want to know distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "i want to know distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "could you show distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "could you show distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "could you show distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "could you show distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "tell me distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "tell me distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "tell me distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "tell me distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "give me distinct {dimension} values in {table}"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "give me distinct {dimension} values in {table} please"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "give me distinct {dimension} values in {table}?"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "give me distinct {dimension} values in {table}??"
+sql = "SELECT DISTINCT {dimension} FROM {table}"
+[[examples]]
+question = "how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "please how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "please how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "please how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "please how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "show me how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "show me how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "show me how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "show me how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "could you show how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "could you show how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "could you show how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "could you show how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "tell me how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "tell me how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "tell me how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "tell me how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "give me how many distinct {dimension} values in {table}"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "give me how many distinct {dimension} values in {table} please"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "give me how many distinct {dimension} values in {table}?"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "give me how many distinct {dimension} values in {table}??"
+sql = "SELECT COUNT(DISTINCT {dimension}) AS total FROM {table}"
+[[examples]]
+question = "monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "please monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "please monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "please monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "please monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "can you tell me monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "can you tell me monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "can you tell me monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "can you tell me monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "show me monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "show me monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "show me monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "show me monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "i want to know monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "i want to know monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "i want to know monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "i want to know monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "could you show monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "could you show monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "could you show monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "could you show monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "tell me monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "tell me monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "tell me monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "tell me monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "give me monthly trend of {table} count"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "give me monthly trend of {table} count please"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "give me monthly trend of {table} count?"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "give me monthly trend of {table} count??"
+sql = "SELECT substr({date_column},1,7) AS month, COUNT(*) AS count FROM {table} GROUP BY month"
+[[examples]]
+question = "{table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "{table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "{table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "{table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "please {table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "please {table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "please {table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "please {table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "can you tell me {table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "can you tell me {table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "can you tell me {table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "can you tell me {table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "show me {table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "show me {table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "show me {table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "show me {table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "i want to know {table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "i want to know {table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "i want to know {table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "i want to know {table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "could you show {table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "could you show {table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "could you show {table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "could you show {table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "tell me {table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "tell me {table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "tell me {table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "tell me {table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "give me {table} where {dimension} is not {value}"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "give me {table} where {dimension} is not {value} please"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "give me {table} where {dimension} is not {value}?"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "give me {table} where {dimension} is not {value}??"
+sql = "SELECT * FROM {table} WHERE {dimension} <> '{value}' LIMIT 100"
+[[examples]]
+question = "list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "please list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "can you tell me list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "show me list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "i want to know list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "could you show list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "tell me list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me list {table} grouped by {dimension}"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me list {table} grouped by {dimension} please"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me list {table} grouped by {dimension}?"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "give me list {table} grouped by {dimension}??"
+sql = "SELECT {dimension}, COUNT(*) AS count FROM {table} GROUP BY {dimension}"
+[[examples]]
+question = "how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many records in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count records by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show records in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many records in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count records by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show records in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many records in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count records by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show records in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many records in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count records by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show records in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many entries in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count entries by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show entries in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many entries in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count entries by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show entries in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many entries in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count entries by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show entries in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many entries in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count entries by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show entries in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many items in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count items by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show items in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many items in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count items by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show items in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many items in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count items by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show items in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many items in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count items by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show items in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "please show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "can you tell me show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "show me show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "i want to know show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "could you show show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "tell me show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count rows by {dimension} in {table}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show rows in {table} where {dimension} is {value}"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count rows by {dimension} in {table} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show rows in {table} where {dimension} is {value} please"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count rows by {dimension} in {table}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show rows in {table} where {dimension} is {value}?"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me how many rows in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me count rows by {dimension} in {table}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"
+[[examples]]
+question = "give me show rows in {table} where {dimension} is {value}??"
+sql = "SELECT COUNT(*) AS total FROM {table}"

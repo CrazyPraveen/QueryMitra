@@ -54,6 +54,8 @@ class AppConfig:
     automation: dict | None = None  # raw [automation] table (v1.4)
     scale: dict | None = None  # raw [scale] table (v1.5)
     improvements: dict | None = None  # raw [improvements] table (v1.10)
+    llm_only: bool = False  # ablation: LLM + schema + guardrails only
+                            # ([ablation] llm_only / OA_LLM_ONLY=1)
 
     def scope_flag(self, name: str, default=True):
         return (self.scope or {}).get(name, default)
@@ -78,6 +80,16 @@ class AppConfig:
 
     def improvement_flag(self, name: str, default=True):
         return (self.improvements or {}).get(name, default)
+
+
+def llm_only_from_env(default: bool = False) -> bool:
+    """OA_LLM_ONLY override: 1/true/yes/on enables, 0/false/no/off
+    disables, unset keeps ``default`` (the [ablation] config value).
+    Read live so a test/operator flip needs no config edit."""
+    raw = env_get("LLM_ONLY", None)
+    if raw is None or str(raw).strip() == "":
+        return bool(default)
+    return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
 
 def load_config(path: str | Path = "config/app.toml") -> AppConfig:
@@ -134,4 +146,6 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         automation=dict(raw.get("automation", {})),
         scale=dict(raw.get("scale", {})),
         improvements=dict(raw.get("improvements", {})),
+        llm_only=llm_only_from_env(
+            bool(raw.get("ablation", {}).get("llm_only", False))),
     )

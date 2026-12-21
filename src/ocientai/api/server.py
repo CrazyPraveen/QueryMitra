@@ -310,10 +310,15 @@ class App:
     def health(self) -> dict:
         """Liveness only: process up. Readiness is /api/ready."""
         startup = self.startup_state()
+        from ocientai.config import llm_only_from_env
+        _llm_only = llm_only_from_env(
+            bool(getattr(self.config, "llm_only", False)))
         return {"status": "ok", "adapter": self.adapter.name,
                 "llm_provider": self.config.llm.provider,
                 "llm_model": self.config.llm.model,
                 "mock_mode": self.config.llm.provider == "mock",
+                "llm_only": _llm_only,
+                "mode": "llm_only_ablation" if _llm_only else "full",
                 "startup": startup["status"],
                 "degraded": startup["status"] in ("degraded", "failed")}
 

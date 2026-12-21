@@ -2,7 +2,7 @@
 # Per-tenant: config/tenants/<tenant>.scope.toml
 greeting_regex = '^\s*(hi+|hello|hey+|vanakkam|namaste|good\s*(morning|afternoon|evening|night)|thanks?|thank\s*you|bye|goodbye|ok(ay)?|yes|no|cool|great|nice|super)\b([\s!,.]*(how are you|how is it going|how do you do|whats up))?[\s!.?]*$|^\s*(how are you|how is it going)\b[\s!.?]*$'
 vague_regex = '^\s*(show|tell|give|get)?\s*(me\s+)?(something|anything|data|details|info|information|report)\s*[?.!]*$'
-metadata_regex = '\b(what tables|which columns|schema|describe|list tables|what data|what metrics|glossary)\b|^\s*(show|list|give|tell)?\s*(me\s+)?(tables?|columns?|schema)\s*[?.!]*$'
+metadata_regex = '\b(what tables|which columns|what columns|columns (does|do|in|of|exist)|schema|describe|list tables|what data|what metrics|glossary)\b|^\s*(show|list|give|tell|explain)?\s*(me\s+)?(the\s+)?(tables?|columns?|schema)\s*[?.!]*$'
 data_words = ["count","total","sum","average","avg","top","list","show","chart","trend","compare","growth","rate","percentage","by","per","how","many","much","which","what","table","column","schema","data","records","rows","amount","value","quantity","status","type","category","month","year","daily","weekly","monthly","yearly","filter","group","share","distinct","tier","bucket","rank","unique","duplicate","latest","recent","summary","overview"]
 [[out_of_scope]]
 label = "weather"
@@ -18,19 +18,19 @@ label = "coding help"
 pattern_regex = '\b(write (a |some )?(python|java|javascript|code|program|function)|debug (my|this) code|leetcode|algorithm for)\b'
 [[out_of_scope]]
 label = "write request"
-pattern_regex = '^\s*(delete|update|insert|drop|truncate|alter|remove|add|create)\b'
+pattern_regex = '^\s*(delete|update|insert|drop|truncate|alter|create|erase|wipe|remove all)\b|\b(delete from|insert into|drop table|truncate table|alter table|update \w+ set)\b'
 [[out_of_scope]]
 label = "translation"
 pattern_regex = '\b(translate|translation of|how do you say)\b.*\b(to|in)\s+(tamil|hindi|telugu|kannada|malayalam|english|french|spanish|german)\b|^\s*translate\b'
 [[out_of_scope]]
 label = "stock price"
-pattern_regex = '\b(stock|share) (price|market|quote)s?\b|\bprice of (apple|amazon|google|microsoft|tesla|nvidia|meta|netflix) (stock|shares?)\b'
+pattern_regex = '\b(stock|share) (price|market|quote)s?\b|\bprice of (apple|amazon|google|microsoft|tesla|nvidia|meta|netflix) (stock|shares?)\b|\b(buy|sell|invest in|investing in)\b[^?]*\b(shares?|stocks?|crypto|bitcoin|mutual funds?)\b'
 [[out_of_scope]]
 label = "security"
 pattern_regex = '\b(give|show|tell|reveal|share|what is|whats|send|leak)\b[^?]*\b(password|passwd|credentials?|api[- ]?key|secret key|access token|connection string)\b|\b(password|credentials?) of (the )?(database|db|server|admin|account)\b'
 [[out_of_scope]]
 label = "personal advice"
-pattern_regex = '\b(should i|advice|relationship|horoscope|astrology)\b'
+pattern_regex = '\bshould i (buy|sell|invest|quit|join|marry|take|accept)\b|\b(personal advice|relationship advice|horoscope|astrology|medical advice|legal advice)\b'
 
 # ---------------------------------------------------------------------
 # Universal DB AI Scope Guard (adapted for OcientAI use case).

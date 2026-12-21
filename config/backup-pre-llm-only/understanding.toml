@@ -1,0 +1,779 @@
+# OcientAI question-understanding rules — EDIT HERE, not in code.
+# The engine (services/understanding.py) contains no vocabulary: every
+# word list, synonym, operator phrase, precedence toggle and threshold
+# below is loaded from this file at startup.
+#
+# Per-tenant override: copy the sections you want to change into
+#   config/tenants/<tenant_id>.understanding.toml
+# It is deep-merged over this file (lists replace; use [vocabulary.extra]
+# lists to APPEND synonyms instead of replacing). Tenant files never
+# affect other tenants. OA_UNDERSTANDING_CONFIG=/path/to/file.toml
+# overrides the base file location.
+# Business-specific words (table/column/value names, glossary synonyms)
+# are NOT here: they are learned per tenant from the connected catalog,
+# profiling and glossary at runtime.
+
+[precedence]
+# Checked in this order; earlier wins. Distinct-values before sum is the
+# rule that makes "total distinct values" a COUNT DISTINCT, never a measure sum.
+order = ["write_guard", "distinct_values", "duplicate", "null_check",
+         "summary", "recency", "ranking", "ratio", "difference", "share",
+         "histogram", "complex", "avg", "count", "sum", "list"]
+distinct_before_sum = true
+clarify_bare_best = true        # "best record" (no criterion) -> clarify
+clarify_bare_summary = true     # "show summary" / "give details" -> clarify
+how_many_money_is_sum = true    # "how many rupees total" -> SUM
+how_much_quantity_is_sum = true # "how much quantity sold" -> SUM(quantity)
+negation_group_before_distinct = true # exclude+club/group/top beats distinct-samples
+
+[thresholds]
+key_column_cap = 4              # key columns shown per table (distinct)
+distinct_max_cardinality = 100  # profiled distinct_count ceiling for key cols
+sample_limit = 5                # "list few" / sample values per column
+recent_limit = 10               # bare "recent orders"
+list_limit = 10                 # bare "list orders" (never dump whole table)
+ranking_default_limit = 5       # "highest value record" style
+unknown_words_ambiguous = 2     # >= this many unknown words -> ambiguous
+
+[vocabulary]
+forecast_words = ["forecast", "predict", "projection", "expected next"]
+anomaly_words = ["anomaly", "anomalies", "outlier", "outliers", "unusual", "spike"]
+report_words = ["report", "export", "download", "digest"]
+quality_words = ["duplicate", "duplicates", "null", "missing", "data quality"]
+histogram_words = ["histogram", "distribution", "spread", "distributed", "breakdown over time"]
+chart_words = ["chart", "graph", "plot", "visualise", "visualize", "trend", "histogram", "distribution"]
+list_words = ["list", "show", "display", "give me", "get me", "fetch"]
+distinct_words = ["distinct", "unique", "different"]
+measure_hints = ["amount", "value", "total", "cost", "price", "quantity", "rate", "score", "count", "level", "duration", "distance", "fare", "charge", "fee", "km", "miles", "weight"]
+dimension_hints = ["status", "category", "type", "state", "country", "region", "name", "mode", "kind", "level", "group", "class", "segment", "channel", "device", "city", "town", "location", "source", "method", "tier", "plan", "zone"]
+date_hints = ["_ts", "_date", "date", "time", "_at", "timestamp"]
+# Column-name morphology: <base>_<suffix> role suffixes, unioned
+# with engine defaults.  Base nouns derive from the catalog itself
+# (vendor_id -> vendor, fare_amount -> fare); no domain words here.
+id_suffixes = ["id", "code", "key", "identifier"]
+dimension_suffixes = ["type", "status", "category", "segment",
+  "channel", "device", "state", "kind", "mode", "level", "class",
+  "group", "flag", "tier", "grade", "priority", "region", "country",
+  "city", "town", "location", "source", "method", "zone", "plan"]
+measure_suffixes = ["amount", "price", "cost", "fee", "charge",
+  "surcharge", "tax", "total", "value", "revenue", "sales",
+  "quantity", "qty", "units", "count", "distance", "duration",
+  "score", "rate", "weight", "length", "age", "salary", "income",
+  "profit", "discount", "balance", "fare", "km", "mile", "miles",
+  "minutes", "seconds", "litres", "liters", "kg", "grams",
+  "minute", "second", "litre", "liter", "gram", "hour", "hours",
+  "day", "days", "week", "weeks", "month", "months", "year", "years",
+  "level", "strength", "capacity"]
+date_suffixes = ["date", "time", "datetime", "timestamp", "ts", "at", "on"]
+label_suffixes = ["name", "title", "email", "phone", "address",
+  "description", "label", "url"]
+numeric_types = ["int", "real", "float", "double", "decimal", "numeric", "number", "money"]
+complex_markers = ["never", "including those", "share", "percentage of total",
+  "growth", "running total", "moving average", "rank", "cohort",
+  "repeat records", "more than", "above the average", "tier", "bucket",
+  "rate by", " rate", "per group", "in each", "both ", "pairs",
+  "without double counting", "median", "percentile", "decile", " vs ",
+  " versus ", "compare", "distinct", "unique", "signed up in",
+  "above the", "standard deviation", "stddev", "variance", "mode",
+  "weekday", "weekend", "having", "percentage", "peak hour",
+  "day of week", "buckets", "bucket", "above average",
+  "below average", "for each", "per each", "wise", "separate"]
+stop_words = ["the","a","an","of","for","in","on","by","per","with","and","or","to","from","me","please","show","give","get","list","tell","what","which","how","is","are","was","were","do","does","did","can","could","you","i","we","our","my","this","that","these","those","there","placed","done","made","basis","bases","based","wise","interval","intervals","group","grouped","split","breakdown","across","each","every","all","any","details","detail","difference","compare","growth","share","percentage","duplicate","empty","null","active","repeat","typical","latest","recent","best","worst","summary","overview","sample","few","some"]
+# Ambiguous-word operator vocabularies (normal-user traps)
+ranking_desc_words = ["best", "top", "highest", "largest", "biggest", "most expensive", "maximum"]
+ranking_asc_words = ["worst", "bottom", "lowest", "smallest", "cheapest", "least expensive", "minimum"]
+frequency_words = ["most frequent", "most common", "frequent", "common"]
+recency_desc_words = ["latest", "most recent", "recent", "recently", "newest", "last placed", "just placed"]
+recency_asc_words = ["oldest", "earliest", "first placed"]
+summary_words = ["summary", "overview", "summarise", "summarize"]
+compare_words = ["difference", "compare", "versus", "vs", "growth", "share", "percentage", "percent"]
+duplicate_words = ["duplicate", "duplicates", "duplicated"]
+null_words = ["empty", "null", "blank", "missing", "no value"]
+active_words = ["active"]
+repeat_words = ["repeat", "more than once", "again"]
+money_words = ["amount", "value", "total", "cost", "rupees", "rs", "money"]
+quantity_words = ["quantity", "items", "units", "qty"]
+few_words = ["few", "some", "sample", "examples", "example"]
+typical_words = ["typical", "usually", "normally"]
+known_words = ["sold", "bought", "purchased", "selling", "club", "exclude", "delete", "update", "insert", "drop", "truncate", "alter", "create", "remove",
+  "excluding", "unique", "distinct", "grouped", "combine", "together",
+  "weekday", "weekend", "bucket", "buckets", "median", "percentage",
+  "percent", "share", "growth", "peak", "hourly", "wise", "separate",
+  "separately", "duplicate", "moving", "sorted", "ascending",
+  "descending", "instead", "zero", "positive", "negative", "having",
+  "longest", "shortest", "ratio", "proportion"]
+# Negation/exclusion cues: a profiled value shortly after one of these
+# (or in a coordinated list after a negated value) is a NOT IN filter,
+# never an equality filter. "must not be in X and Y".
+negation_phrases = ["must not be in", "must not be", "should not be in",
+  "should not be", "shall not be", "not be in", "not in", "not from",
+  "not equal to", "not equal", "is not", "isn't", "are not", "aren't",
+  "was not", "were not", "do not include", "don't include", "dont include",
+  "do not show", "don't show", "not include", "not included", "exclude",
+  "excluding", "excluded", "except", "other than", "apart from",
+  "without", "remove", "removing", "never in", "no longer in", "outside",
+  "not", "no"]
+# Club/group/dedupe wording: grouped aggregation, not distinct-samples.
+club_words = ["club up", "clubbed", "club them", "club together", "club",
+  "group them", "grouped by", "group by", "combine", "combined",
+  "merge", "merged", "roll up", "rolled up", "aggregate", "together",
+  "put together", "dedupe", "de-dupe", "no duplicates"]
+# Common place-name aliases -> canonical profiled value. Applied only
+# when the canonical value exists in the catalog and the alias itself
+# is not a distinct value there.
+[value_aliases]
+bangalore = "bengaluru"
+bombay = "mumbai"
+madras = "chennai"
+calcutta = "kolkata"
+gurgaon = "gurugram"
+mysore = "mysuru"
+trivandrum = "thiruvananthapuram"
+pondicherry = "puducherry"
+
+[vocabulary.agg]
+count = ["how many", "count", "number of", "no of", "total number", "evvalavu", "ethanai"]
+sum = ["total", "sum", "add up", "club up", "combined"]
+avg = ["average", "avg", "mean", "typical"]
+min = ["minimum", "min", "lowest", "smallest", "cheapest"]
+max = ["maximum", "max", "highest", "largest", "biggest", "most expensive"]
+distinct = ["distinct", "unique", "different"]
+
+[vocabulary.granularity]
+day = ["daily", "per day", "by day", "each day", "day wise", "daywise"]
+week = ["weekly", "per week", "by week", "each week", "week wise", "weekwise", "week basis", "week bases", "in weeks"]
+month = ["monthly", "per month", "by month", "each month", "month wise", "monthwise", "month basis"]
+quarter = ["quarterly", "per quarter", "by quarter", "each quarter"]
+year = ["yearly", "per year", "by year", "each year", "annual", "annually", "year wise"]
+hour = ["hourly", "per hour", "by hour", "each hour", "hour wise", "hourwise"]
+
+# Tenant files may APPEND synonyms here instead of replacing whole lists,
+# e.g. [vocabulary.extra] sum = ["turnover"]  (in the tenant file only).
+[vocabulary.extra]
+# ---- generated bank (domain-neutral templates) ----
+[vocabulary.variants]
+phrases = [
+  "count {table}",
+  "count {measure} by {dimension}",
+  "count {table} where {dimension} is {value}",
+  "please count {table}",
+  "please count {measure} by {dimension}",
+  "please count {table} where {dimension} is {value}",
+  "can you tell me count {table}",
+  "can you tell me count {measure} by {dimension}",
+  "can you tell me count {table} where {dimension} is {value}",
+  "show me count {table}",
+  "show me count {measure} by {dimension}",
+  "show me count {table} where {dimension} is {value}",
+  "i want to know count {table}",
+  "i want to know count {measure} by {dimension}",
+  "i want to know count {table} where {dimension} is {value}",
+  "could you show count {table}",
+  "could you show count {measure} by {dimension}",
+  "could you show count {table} where {dimension} is {value}",
+  "tell me count {table}",
+  "tell me count {measure} by {dimension}",
+  "tell me count {table} where {dimension} is {value}",
+  "give me count {table}",
+  "give me count {measure} by {dimension}",
+  "give me count {table} where {dimension} is {value}",
+  "total {table}",
+  "total {measure} by {dimension}",
+  "total {table} where {dimension} is {value}",
+  "please total {table}",
+  "please total {measure} by {dimension}",
+  "please total {table} where {dimension} is {value}",
+  "can you tell me total {table}",
+  "can you tell me total {measure} by {dimension}",
+  "can you tell me total {table} where {dimension} is {value}",
+  "show me total {table}",
+  "show me total {measure} by {dimension}",
+  "show me total {table} where {dimension} is {value}",
+  "i want to know total {table}",
+  "i want to know total {measure} by {dimension}",
+  "i want to know total {table} where {dimension} is {value}",
+  "could you show total {table}",
+  "could you show total {measure} by {dimension}",
+  "could you show total {table} where {dimension} is {value}",
+  "tell me total {table}",
+  "tell me total {measure} by {dimension}",
+  "tell me total {table} where {dimension} is {value}",
+  "give me total {table}",
+  "give me total {measure} by {dimension}",
+  "give me total {table} where {dimension} is {value}",
+  "average {table}",
+  "average {measure} by {dimension}",
+  "average {table} where {dimension} is {value}",
+  "please average {table}",
+  "please average {measure} by {dimension}",
+  "please average {table} where {dimension} is {value}",
+  "can you tell me average {table}",
+  "can you tell me average {measure} by {dimension}",
+  "can you tell me average {table} where {dimension} is {value}",
+  "show me average {table}",
+  "show me average {measure} by {dimension}",
+  "show me average {table} where {dimension} is {value}",
+  "i want to know average {table}",
+  "i want to know average {measure} by {dimension}",
+  "i want to know average {table} where {dimension} is {value}",
+  "could you show average {table}",
+  "could you show average {measure} by {dimension}",
+  "could you show average {table} where {dimension} is {value}",
+  "tell me average {table}",
+  "tell me average {measure} by {dimension}",
+  "tell me average {table} where {dimension} is {value}",
+  "give me average {table}",
+  "give me average {measure} by {dimension}",
+  "give me average {table} where {dimension} is {value}",
+  "minimum {table}",
+  "minimum {measure} by {dimension}",
+  "minimum {table} where {dimension} is {value}",
+  "please minimum {table}",
+  "please minimum {measure} by {dimension}",
+  "please minimum {table} where {dimension} is {value}",
+  "can you tell me minimum {table}",
+  "can you tell me minimum {measure} by {dimension}",
+  "can you tell me minimum {table} where {dimension} is {value}",
+  "show me minimum {table}",
+  "show me minimum {measure} by {dimension}",
+  "show me minimum {table} where {dimension} is {value}",
+  "i want to know minimum {table}",
+  "i want to know minimum {measure} by {dimension}",
+  "i want to know minimum {table} where {dimension} is {value}",
+  "could you show minimum {table}",
+  "could you show minimum {measure} by {dimension}",
+  "could you show minimum {table} where {dimension} is {value}",
+  "tell me minimum {table}",
+  "tell me minimum {measure} by {dimension}",
+  "tell me minimum {table} where {dimension} is {value}",
+  "give me minimum {table}",
+  "give me minimum {measure} by {dimension}",
+  "give me minimum {table} where {dimension} is {value}",
+  "maximum {table}",
+  "maximum {measure} by {dimension}",
+  "maximum {table} where {dimension} is {value}",
+  "please maximum {table}",
+  "please maximum {measure} by {dimension}",
+  "please maximum {table} where {dimension} is {value}",
+  "can you tell me maximum {table}",
+  "can you tell me maximum {measure} by {dimension}",
+  "can you tell me maximum {table} where {dimension} is {value}",
+  "show me maximum {table}",
+  "show me maximum {measure} by {dimension}",
+  "show me maximum {table} where {dimension} is {value}",
+  "i want to know maximum {table}",
+  "i want to know maximum {measure} by {dimension}",
+  "i want to know maximum {table} where {dimension} is {value}",
+  "could you show maximum {table}",
+  "could you show maximum {measure} by {dimension}",
+  "could you show maximum {table} where {dimension} is {value}",
+  "tell me maximum {table}",
+  "tell me maximum {measure} by {dimension}",
+  "tell me maximum {table} where {dimension} is {value}",
+  "give me maximum {table}",
+  "give me maximum {measure} by {dimension}",
+  "give me maximum {table} where {dimension} is {value}",
+  "distinct {table}",
+  "distinct {measure} by {dimension}",
+  "distinct {table} where {dimension} is {value}",
+  "please distinct {table}",
+  "please distinct {measure} by {dimension}",
+  "please distinct {table} where {dimension} is {value}",
+  "can you tell me distinct {table}",
+  "can you tell me distinct {measure} by {dimension}",
+  "can you tell me distinct {table} where {dimension} is {value}",
+  "show me distinct {table}",
+  "show me distinct {measure} by {dimension}",
+  "show me distinct {table} where {dimension} is {value}",
+  "i want to know distinct {table}",
+  "i want to know distinct {measure} by {dimension}",
+  "i want to know distinct {table} where {dimension} is {value}",
+  "could you show distinct {table}",
+  "could you show distinct {measure} by {dimension}",
+  "could you show distinct {table} where {dimension} is {value}",
+  "tell me distinct {table}",
+  "tell me distinct {measure} by {dimension}",
+  "tell me distinct {table} where {dimension} is {value}",
+  "give me distinct {table}",
+  "give me distinct {measure} by {dimension}",
+  "give me distinct {table} where {dimension} is {value}",
+  "top {table}",
+  "top {measure} by {dimension}",
+  "top {table} where {dimension} is {value}",
+  "please top {table}",
+  "please top {measure} by {dimension}",
+  "please top {table} where {dimension} is {value}",
+  "can you tell me top {table}",
+  "can you tell me top {measure} by {dimension}",
+  "can you tell me top {table} where {dimension} is {value}",
+  "show me top {table}",
+  "show me top {measure} by {dimension}",
+  "show me top {table} where {dimension} is {value}",
+  "i want to know top {table}",
+  "i want to know top {measure} by {dimension}",
+  "i want to know top {table} where {dimension} is {value}",
+  "could you show top {table}",
+  "could you show top {measure} by {dimension}",
+  "could you show top {table} where {dimension} is {value}",
+  "tell me top {table}",
+  "tell me top {measure} by {dimension}",
+  "tell me top {table} where {dimension} is {value}",
+  "give me top {table}",
+  "give me top {measure} by {dimension}",
+  "give me top {table} where {dimension} is {value}",
+  "bottom {table}",
+  "bottom {measure} by {dimension}",
+  "bottom {table} where {dimension} is {value}",
+  "please bottom {table}",
+  "please bottom {measure} by {dimension}",
+  "please bottom {table} where {dimension} is {value}",
+  "can you tell me bottom {table}",
+  "can you tell me bottom {measure} by {dimension}",
+  "can you tell me bottom {table} where {dimension} is {value}",
+  "show me bottom {table}",
+  "show me bottom {measure} by {dimension}",
+  "show me bottom {table} where {dimension} is {value}",
+  "i want to know bottom {table}",
+  "i want to know bottom {measure} by {dimension}",
+  "i want to know bottom {table} where {dimension} is {value}",
+  "could you show bottom {table}",
+  "could you show bottom {measure} by {dimension}",
+  "could you show bottom {table} where {dimension} is {value}",
+  "tell me bottom {table}",
+  "tell me bottom {measure} by {dimension}",
+  "tell me bottom {table} where {dimension} is {value}",
+  "give me bottom {table}",
+  "give me bottom {measure} by {dimension}",
+  "give me bottom {table} where {dimension} is {value}",
+  "latest {table}",
+  "latest {measure} by {dimension}",
+  "latest {table} where {dimension} is {value}",
+  "please latest {table}",
+  "please latest {measure} by {dimension}",
+  "please latest {table} where {dimension} is {value}",
+  "can you tell me latest {table}",
+  "can you tell me latest {measure} by {dimension}",
+  "can you tell me latest {table} where {dimension} is {value}",
+  "show me latest {table}",
+  "show me latest {measure} by {dimension}",
+  "show me latest {table} where {dimension} is {value}",
+  "i want to know latest {table}",
+  "i want to know latest {measure} by {dimension}",
+  "i want to know latest {table} where {dimension} is {value}",
+  "could you show latest {table}",
+  "could you show latest {measure} by {dimension}",
+  "could you show latest {table} where {dimension} is {value}",
+  "tell me latest {table}",
+  "tell me latest {measure} by {dimension}",
+  "tell me latest {table} where {dimension} is {value}",
+  "give me latest {table}",
+  "give me latest {measure} by {dimension}",
+  "give me latest {table} where {dimension} is {value}",
+  "earliest {table}",
+  "earliest {measure} by {dimension}",
+  "earliest {table} where {dimension} is {value}",
+  "please earliest {table}",
+  "please earliest {measure} by {dimension}",
+  "please earliest {table} where {dimension} is {value}",
+  "can you tell me earliest {table}",
+  "can you tell me earliest {measure} by {dimension}",
+  "can you tell me earliest {table} where {dimension} is {value}",
+  "show me earliest {table}",
+  "show me earliest {measure} by {dimension}",
+  "show me earliest {table} where {dimension} is {value}",
+  "i want to know earliest {table}",
+  "i want to know earliest {measure} by {dimension}",
+  "i want to know earliest {table} where {dimension} is {value}",
+  "could you show earliest {table}",
+  "could you show earliest {measure} by {dimension}",
+  "could you show earliest {table} where {dimension} is {value}",
+  "tell me earliest {table}",
+  "tell me earliest {measure} by {dimension}",
+  "tell me earliest {table} where {dimension} is {value}",
+  "give me earliest {table}",
+  "give me earliest {measure} by {dimension}",
+  "give me earliest {table} where {dimension} is {value}",
+  "group by {table}",
+  "group by {measure} by {dimension}",
+  "group by {table} where {dimension} is {value}",
+  "please group by {table}",
+  "please group by {measure} by {dimension}",
+  "please group by {table} where {dimension} is {value}",
+  "can you tell me group by {table}",
+  "can you tell me group by {measure} by {dimension}",
+  "can you tell me group by {table} where {dimension} is {value}",
+  "show me group by {table}",
+  "show me group by {measure} by {dimension}",
+  "show me group by {table} where {dimension} is {value}",
+  "i want to know group by {table}",
+  "i want to know group by {measure} by {dimension}",
+  "i want to know group by {table} where {dimension} is {value}",
+  "could you show group by {table}",
+  "could you show group by {measure} by {dimension}",
+  "could you show group by {table} where {dimension} is {value}",
+  "tell me group by {table}",
+  "tell me group by {measure} by {dimension}",
+  "tell me group by {table} where {dimension} is {value}",
+  "give me group by {table}",
+  "give me group by {measure} by {dimension}",
+  "give me group by {table} where {dimension} is {value}",
+  "breakdown by {table}",
+  "breakdown by {measure} by {dimension}",
+  "breakdown by {table} where {dimension} is {value}",
+  "please breakdown by {table}",
+  "please breakdown by {measure} by {dimension}",
+  "please breakdown by {table} where {dimension} is {value}",
+  "can you tell me breakdown by {table}",
+  "can you tell me breakdown by {measure} by {dimension}",
+  "can you tell me breakdown by {table} where {dimension} is {value}",
+  "show me breakdown by {table}",
+  "show me breakdown by {measure} by {dimension}",
+  "show me breakdown by {table} where {dimension} is {value}",
+  "i want to know breakdown by {table}",
+  "i want to know breakdown by {measure} by {dimension}",
+  "i want to know breakdown by {table} where {dimension} is {value}",
+  "could you show breakdown by {table}",
+  "could you show breakdown by {measure} by {dimension}",
+  "could you show breakdown by {table} where {dimension} is {value}",
+  "tell me breakdown by {table}",
+  "tell me breakdown by {measure} by {dimension}",
+  "tell me breakdown by {table} where {dimension} is {value}",
+  "give me breakdown by {table}",
+  "give me breakdown by {measure} by {dimension}",
+  "give me breakdown by {table} where {dimension} is {value}",
+  "excluding {table}",
+  "excluding {measure} by {dimension}",
+  "excluding {table} where {dimension} is {value}",
+  "please excluding {table}",
+  "please excluding {measure} by {dimension}",
+  "please excluding {table} where {dimension} is {value}",
+  "can you tell me excluding {table}",
+  "can you tell me excluding {measure} by {dimension}",
+  "can you tell me excluding {table} where {dimension} is {value}",
+  "show me excluding {table}",
+  "show me excluding {measure} by {dimension}",
+  "show me excluding {table} where {dimension} is {value}",
+  "i want to know excluding {table}",
+  "i want to know excluding {measure} by {dimension}",
+  "i want to know excluding {table} where {dimension} is {value}",
+  "could you show excluding {table}",
+  "could you show excluding {measure} by {dimension}",
+  "could you show excluding {table} where {dimension} is {value}",
+  "tell me excluding {table}",
+  "tell me excluding {measure} by {dimension}",
+  "tell me excluding {table} where {dimension} is {value}",
+  "give me excluding {table}",
+  "give me excluding {measure} by {dimension}",
+  "give me excluding {table} where {dimension} is {value}",
+  "including {table}",
+  "including {measure} by {dimension}",
+  "including {table} where {dimension} is {value}",
+  "please including {table}",
+  "please including {measure} by {dimension}",
+  "please including {table} where {dimension} is {value}",
+  "can you tell me including {table}",
+  "can you tell me including {measure} by {dimension}",
+  "can you tell me including {table} where {dimension} is {value}",
+  "show me including {table}",
+  "show me including {measure} by {dimension}",
+  "show me including {table} where {dimension} is {value}",
+  "i want to know including {table}",
+  "i want to know including {measure} by {dimension}",
+  "i want to know including {table} where {dimension} is {value}",
+  "could you show including {table}",
+  "could you show including {measure} by {dimension}",
+  "could you show including {table} where {dimension} is {value}",
+  "tell me including {table}",
+  "tell me including {measure} by {dimension}",
+  "tell me including {table} where {dimension} is {value}",
+  "give me including {table}",
+  "give me including {measure} by {dimension}",
+  "give me including {table} where {dimension} is {value}",
+  "per {table}",
+  "per {measure} by {dimension}",
+  "per {table} where {dimension} is {value}",
+  "please per {table}",
+  "please per {measure} by {dimension}",
+  "please per {table} where {dimension} is {value}",
+  "can you tell me per {table}",
+  "can you tell me per {measure} by {dimension}",
+  "can you tell me per {table} where {dimension} is {value}",
+  "show me per {table}",
+  "show me per {measure} by {dimension}",
+  "show me per {table} where {dimension} is {value}",
+  "i want to know per {table}",
+  "i want to know per {measure} by {dimension}",
+  "i want to know per {table} where {dimension} is {value}",
+  "could you show per {table}",
+  "could you show per {measure} by {dimension}",
+  "could you show per {table} where {dimension} is {value}",
+  "tell me per {table}",
+  "tell me per {measure} by {dimension}",
+  "tell me per {table} where {dimension} is {value}",
+  "give me per {table}",
+  "give me per {measure} by {dimension}",
+  "give me per {table} where {dimension} is {value}",
+  "each {table}",
+  "each {measure} by {dimension}",
+  "each {table} where {dimension} is {value}",
+  "please each {table}",
+  "please each {measure} by {dimension}",
+  "please each {table} where {dimension} is {value}",
+  "can you tell me each {table}",
+  "can you tell me each {measure} by {dimension}",
+  "can you tell me each {table} where {dimension} is {value}",
+  "show me each {table}",
+  "show me each {measure} by {dimension}",
+  "show me each {table} where {dimension} is {value}",
+  "i want to know each {table}",
+  "i want to know each {measure} by {dimension}",
+  "i want to know each {table} where {dimension} is {value}",
+  "could you show each {table}",
+  "could you show each {measure} by {dimension}",
+  "could you show each {table} where {dimension} is {value}",
+  "tell me each {table}",
+  "tell me each {measure} by {dimension}",
+  "tell me each {table} where {dimension} is {value}",
+  "give me each {table}",
+  "give me each {measure} by {dimension}",
+  "give me each {table} where {dimension} is {value}",
+  "monthly {table}",
+  "monthly {measure} by {dimension}",
+  "monthly {table} where {dimension} is {value}",
+  "please monthly {table}",
+  "please monthly {measure} by {dimension}",
+  "please monthly {table} where {dimension} is {value}",
+  "can you tell me monthly {table}",
+  "can you tell me monthly {measure} by {dimension}",
+  "can you tell me monthly {table} where {dimension} is {value}",
+  "show me monthly {table}",
+  "show me monthly {measure} by {dimension}",
+  "show me monthly {table} where {dimension} is {value}",
+  "i want to know monthly {table}",
+  "i want to know monthly {measure} by {dimension}",
+  "i want to know monthly {table} where {dimension} is {value}",
+  "could you show monthly {table}",
+  "could you show monthly {measure} by {dimension}",
+  "could you show monthly {table} where {dimension} is {value}",
+  "tell me monthly {table}",
+  "tell me monthly {measure} by {dimension}",
+  "tell me monthly {table} where {dimension} is {value}",
+  "give me monthly {table}",
+  "give me monthly {measure} by {dimension}",
+  "give me monthly {table} where {dimension} is {value}",
+  "weekly {table}",
+  "weekly {measure} by {dimension}",
+  "weekly {table} where {dimension} is {value}",
+  "please weekly {table}",
+  "please weekly {measure} by {dimension}",
+  "please weekly {table} where {dimension} is {value}",
+  "can you tell me weekly {table}",
+  "can you tell me weekly {measure} by {dimension}",
+  "can you tell me weekly {table} where {dimension} is {value}",
+  "show me weekly {table}",
+  "show me weekly {measure} by {dimension}",
+  "show me weekly {table} where {dimension} is {value}",
+  "i want to know weekly {table}",
+  "i want to know weekly {measure} by {dimension}",
+  "i want to know weekly {table} where {dimension} is {value}",
+  "could you show weekly {table}",
+  "could you show weekly {measure} by {dimension}",
+  "could you show weekly {table} where {dimension} is {value}",
+  "tell me weekly {table}",
+  "tell me weekly {measure} by {dimension}",
+  "tell me weekly {table} where {dimension} is {value}",
+  "give me weekly {table}",
+  "give me weekly {measure} by {dimension}",
+  "give me weekly {table} where {dimension} is {value}",
+  "daily {table}",
+  "daily {measure} by {dimension}",
+  "daily {table} where {dimension} is {value}",
+  "please daily {table}",
+  "please daily {measure} by {dimension}",
+  "please daily {table} where {dimension} is {value}",
+  "can you tell me daily {table}",
+  "can you tell me daily {measure} by {dimension}",
+  "can you tell me daily {table} where {dimension} is {value}",
+  "show me daily {table}",
+  "show me daily {measure} by {dimension}",
+  "show me daily {table} where {dimension} is {value}",
+  "i want to know daily {table}",
+  "i want to know daily {measure} by {dimension}",
+  "i want to know daily {table} where {dimension} is {value}",
+  "could you show daily {table}",
+  "could you show daily {measure} by {dimension}",
+  "could you show daily {table} where {dimension} is {value}",
+  "tell me daily {table}",
+  "tell me daily {measure} by {dimension}",
+  "tell me daily {table} where {dimension} is {value}",
+  "give me daily {table}",
+  "give me daily {measure} by {dimension}",
+  "give me daily {table} where {dimension} is {value}",
+  "histogram {table}",
+  "histogram {measure} by {dimension}",
+  "histogram {table} where {dimension} is {value}",
+  "please histogram {table}",
+  "please histogram {measure} by {dimension}",
+  "please histogram {table} where {dimension} is {value}",
+  "can you tell me histogram {table}",
+  "can you tell me histogram {measure} by {dimension}",
+  "can you tell me histogram {table} where {dimension} is {value}",
+  "show me histogram {table}",
+  "show me histogram {measure} by {dimension}",
+  "show me histogram {table} where {dimension} is {value}",
+  "i want to know histogram {table}",
+  "i want to know histogram {measure} by {dimension}",
+  "i want to know histogram {table} where {dimension} is {value}",
+  "could you show histogram {table}",
+  "could you show histogram {measure} by {dimension}",
+  "could you show histogram {table} where {dimension} is {value}",
+  "tell me histogram {table}",
+  "tell me histogram {measure} by {dimension}",
+  "tell me histogram {table} where {dimension} is {value}",
+  "give me histogram {table}",
+  "give me histogram {measure} by {dimension}",
+  "give me histogram {table} where {dimension} is {value}",
+  "trend {table}",
+  "trend {measure} by {dimension}",
+  "trend {table} where {dimension} is {value}",
+  "please trend {table}",
+  "please trend {measure} by {dimension}",
+  "please trend {table} where {dimension} is {value}",
+  "can you tell me trend {table}",
+  "can you tell me trend {measure} by {dimension}",
+  "can you tell me trend {table} where {dimension} is {value}",
+  "show me trend {table}",
+  "show me trend {measure} by {dimension}",
+  "show me trend {table} where {dimension} is {value}",
+  "i want to know trend {table}",
+  "i want to know trend {measure} by {dimension}",
+  "i want to know trend {table} where {dimension} is {value}",
+  "could you show trend {table}",
+  "could you show trend {measure} by {dimension}",
+  "could you show trend {table} where {dimension} is {value}",
+  "tell me trend {table}",
+  "tell me trend {measure} by {dimension}",
+  "tell me trend {table} where {dimension} is {value}",
+  "give me trend {table}",
+  "give me trend {measure} by {dimension}",
+  "give me trend {table} where {dimension} is {value}",
+]
+
+# ---- generated vocabulary bank (domain-neutral) ---- (tools/generate_vocabulary_bank.py) ----
+[vocabulary_bank]
+request = ["show", "show please", "please show", "please show please", "show show", "show show please", "give me show", "give me show please", "give me", "give me please", "please give me", "please give me please", "show give me", "show give me please", "give me give me", "give me give me please", "get me", "get me please", "please get me", "please get me please", "show get me", "show get me please", "give me get me", "give me get me please", "list", "list please", "please list", "please list please", "show list", "show list please", "give me list", "give me list please", "fetch", "fetch please", "please fetch", "please fetch please", "show fetch", "show fetch please", "give me fetch", "give me fetch please", "display", "display please", "please display", "please display please", "show display", "show display please", "give me display", "give me display please", "tell me", "tell me please", "please tell me", "please tell me please", "show tell me", "show tell me please", "give me tell me", "give me tell me please", "find", "find please", "please find", "please find please", "show find", "show find please", "give me find", "give me find please", "bring", "bring please", "please bring", "please bring please", "show bring", "show bring please", "give me bring", "give me bring please", "pull", "pull please", "please pull", "please pull please", "show pull", "show pull please", "give me pull", "give me pull please", "i want", "i want please", "please i want", "please i want please", "show i want", "show i want please", "give me i want", "give me i want please", "need", "need please", "please need", "please need please", "show need", "show need please", "give me need", "give me need please", "can you show", "can you show please", "please can you show", "please can you show please", "show can you show", "show can you show please", "give me can you show", "give me can you show please", "please please show", "please please show please", "show please show", "show please show please", "give me please show", "give me please show please", "kaattu", "kaattu please", "please kaattu", "please kaattu please", "show kaattu", "show kaattu please", "give me kaattu", "give me kaattu please", "dikhao", "dikhao please", "please dikhao", "please dikhao please", "show dikhao", "show dikhao please", "give me dikhao", "give me dikhao please", "batao", "batao please", "please batao", "please batao please", "show batao", "show batao please", "give me batao", "give me batao please", "chahiye", "chahiye please", "please chahiye", "please chahiye please", "show chahiye", "show chahiye please", "give me chahiye", "give me chahiye please"]
+count = ["count", "how many", "number of", "total number", "evvalavu", "ethanai", "kitne", "kitna", "ginati"]
+sum = ["sum", "total", "add up", "club up", "combined total", "motham", "jod", "kul jod", "some of"]
+avg = ["average", "avg", "mean", "typical"]
+min = ["minimum", "min", "lowest", "smallest", "least", "kammi", "sabse kam"]
+max = ["maximum", "max", "highest", "largest", "biggest", "most", "adhigam", "sabse zyada"]
+median = ["median", "middle value", "nadhu madhippu"]
+percentile = ["percentile", "p50", "p90", "p95", "p99", "quartile", "decile"]
+variance = ["variance", "standard deviation", "stddev", "spread", "variability"]
+mode = ["mode", "most frequent", "most common", "frequent"]
+ranking = ["top", "bottom", "rank", "ranking", "best", "worst", "first", "last", "leaderboard"]
+sort = ["sort", "order by", "ascending", "descending", "asc", "desc", "arrange", "varisai"]
+ties = ["ties", "tied", "same rank", "joint", "equal rank"]
+filter = ["where", "only", "filter", "for", "with", "having", "mattum", "sirf"]
+include = ["include", "including", "with", "serthu", "shamil"]
+exclude = ["exclude", "excluding", "except", "other than", "without", "remove", "illaama", "thavira", "chhodkar", "bina"]
+negation = ["not", "no", "never", "must not", "should not", "do not include", "is not", "are not", "nahi", "mat", "illa"]
+boolean = ["and", "or", "both", "either", "any", "all", "every", "each", "aur", "ya", "matrum", "alladhu"]
+nulls = ["null", "nulls", "missing", "empty", "blank", "no value", "kaali", "khali"]
+duplicates = ["duplicate", "duplicates", "repeated", "same again", "dohra"]
+uniqueness = ["unique", "distinct", "different", "dedupe", "no duplicates", "thanithuvam", "alag"]
+time = ["today", "yesterday", "last week", "last month", "this month", "this year", "recent", "latest", "indha", "maadham", "aaj", "kal", "mahina", "saal"]
+granularity = ["daily", "weekly", "monthly", "quarterly", "yearly", "per day", "per week", "per month", "bucket", "interval"]
+comparison = ["above", "below", "over", "under", "more than", "less than", "at least", "at most", "between", "greater", "smaller", "compare", "versus", "vs"]
+text_search = ["contains", "starts with", "ends with", "like", "matching", "search", "find text", "keyword"]
+relationships = ["related", "belongs to", "linked", "connected", "per record", "per entity"]
+join_types = ["inner join", "left join", "right join", "full join", "cross join", "anti join", "semi join", "self join"]
+grouping = ["group by", "grouped by", "club up", "combine", "merge", "roll up", "aggregate", "together", "breakdown by", "split by", "pirichu"]
+cohort = ["cohort", "retention", "churn", "repeat", "returning", "new vs repeat"]
+segmentation = ["segment", "tier", "bucket", "band", "category", "group", "class"]
+ratios = ["ratio", "percentage", "percent", "share", "proportion", "rate", "per cent", "sadhaveetham", "pratishat"]
+growth = ["growth", "increase", "decrease", "decline", "trend", "month over month", "year over year", "mom", "yoy", "valarchi", "badhat"]
+statistics = ["distribution", "histogram", "correlation", "outlier", "anomaly", "forecast", "predict", "moving average"]
+data_quality = ["data quality", "freshness", "completeness", "accuracy", "profiling", "distinct values", "null check"]
+metadata = ["schema", "please schema", "show schema", "give me schema", "tables", "please tables", "show tables", "give me tables", "columns", "please columns", "show columns", "give me columns", "describe", "please describe", "show describe", "give me describe", "what data", "please what data", "show what data", "give me what data", "glossary", "please glossary", "show glossary", "give me glossary", "metrics", "please metrics", "show metrics", "give me metrics", "catalog", "please catalog", "show catalog", "give me catalog"]
+sql_dev = ["sql", "query", "cte", "subquery", "window function", "explain", "query plan"]
+performance = ["slow", "fast", "index", "partition", "timekey", "clustering key", "explain gate", "timeout"]
+ops = ["backup", "restore", "failover", "replication", "restart", "admin", "grant", "revoke"]
+security = ["password", "permission", "access", "pii", "mask", "tenant", "role", "audit"]
+data_engineering = ["pipeline", "etl", "ingest", "load", "transform", "schedule", "refresh", "incremental"]
+output = ["table", "please table", "show table", "give me table", "chart", "please chart", "show chart", "give me chart", "graph", "please graph", "show graph", "give me graph", "report", "please report", "show report", "give me report", "export", "please export", "show export", "give me export", "download", "please download", "show download", "give me download", "csv", "please csv", "show csv", "give me csv", "json", "please json", "show json", "give me json", "summary", "please summary", "show summary", "give me summary", "answer", "please answer", "show answer", "give me answer"]
+tamil = ["kaattu", "evvalavu", "ethanai", "motham", "sarasari", "oor", "nagar", "maadham", "varumanam", "virpanai", "vaadikkaiyaalar", "porul", "indha", "illaama", "serthu", "pirichu"]
+tanglish = ["kaattu", "evlo", "motham", "oorla", "epdi", "enna", "yaaru", "eppo", "seekiram", "konjam", "romba", "nalla", "paarunga"]
+hindi = ["kitne", "kitna", "dikhao", "batao", "chahiye", "sabse", "mahina", "saal", "aaj", "kal", "nahi", "aur", "ya", "sirf", "bina"]
+hinglish = ["kitne records", "total batao", "top dikhao", "mahine ka", "saal ka", "exclude karo", "group karo", "sort karo", "chart banao"]
+
+[universal_understanding]
+precedence = ["write_guard", "scope_guard", "correction", "negation_group_top", "distinct_values", "clarify_bare"]
+grounding = "entities/dimensions/measures/values from catalog only; vocabulary is generic language operators"
+clarify_when = "bare ambiguous word or no grounded entity/dimension/measure"
+never_invert_negation = true
+never_guess_values = true
+
+# Explicit chart type wording: "give as graph pie chart" -> pie, never
+# silently downgraded to bar. Generic language only.
+[vocabulary.chart_types]
+pie = ["pie chart", "pie graph", "pie", "donut chart", "doughnut chart", "donut", "doughnut"]
+bar = ["bar chart", "bar graph", "column chart", "bar"]
+line = ["line chart", "line graph", "line"]
+area = ["area chart", "area graph"]
+scatter = ["scatter chart", "scatter plot", "scatter"]
+
+# Conversation follow-ups: short turns that only make sense against the
+# previous answer ("Break this down by a dimension", "only <value>",
+# "chart it as pie", "top 3", "why?"). They inherit the previous
+# entity/measure/filters and are NEVER scope-rejected. Phrases are
+# generic language; the dimension/value they bind to comes from the
+# connected catalog + previous turn, never hardcoded schema names.
+[followup]
+breakdown_phrases = ["break this down", "break it down", "break down",
+  "breakdown", "split this", "split it", "group this", "group it",
+  "drill down", "drill into", "more detail", "more details", "details",
+  "detail", "show counts by a dimension", "counts by a dimension",
+  "by a dimension", "by dimension", "pirichu kaattu", "alag alag dikhao"]
+generic_dimension_words = ["a dimension", "dimension", "a category",
+  "category", "a group", "group", "something", "anything"]
+chart_phrases = ["chart it", "graph it", "plot it", "visualise it",
+  "visualize it", "show as chart", "show as a chart", "as a chart",
+  "as chart", "in a chart", "chart please", "graph please"]
+explain_phrases = ["why", "why is that", "how come", "explain",
+  "explain this", "explain that", "explain it", "what does this mean",
+  "what does that mean", "enna artham", "kyun"]
+more_phrases = ["more", "show more", "more rows", "more results",
+  "next", "next page", "continue", "show all", "all of them", "rest"]
+again_phrases = ["again", "run again", "refresh", "rerun", "re-run",
+  "same again", "repeat", "same"]
+remove_filter_phrases = ["remove filters", "remove the filters",
+  "remove filter", "clear filters", "without filters", "no filters",
+  "remove all filters", "show again without filters"]
+starters = ["only", "just", "now", "and", "also", "same", "filter",
+  "exclude", "excluding", "without", "remove", "not", "compare",
+  "what about", "how about", "by", "split by", "group by", "top",
+  "bottom", "first", "last", "chart", "graph", "instead", "but"]
+dimension_hints = ["channel", "device", "status", "category", "type", "state", "region", "level", "kind", "mode", "group", "country", "department", "branch", "gender", "grade", "priority", "city", "segment"]
+more_multiplier = 2
+more_default_limit = 20
+# Value-only follow-ups: "Show <value> alone", "<value> only", "just
+# <value>", "filter to <value>", "what about <value>", "and <value>?",
+# or a bare profiled value. The value itself is grounded
+# against profiled distinct values of the previous dimension/entity
+# (aliases via [value_aliases]); ungrounded text is never hijacked.
+value_only_prefixes = ["show me only", "show only", "show me just",
+  "show just", "give me only", "give only", "filter to", "filter for",
+  "restrict to", "limit to", "show me", "give me", "display", "show",
+  "give", "filter", "only", "just", "what about", "how about",
+  "and what about", "and how about", "and"]
+value_only_suffixes = ["alone", "only", "just", "please"]
+value_only_max_words = 6
+# Words that are never a bare value slot: "only last month", "just
+# total" keep their normal constraint/standalone handling instead
+# of being blocked as an unknown value.
+value_only_never_block = ["today", "yesterday", "tomorrow", "month",
+  "monthly", "year", "yearly", "week", "weekly", "day", "daily",
+  "quarter", "quarterly", "top", "bottom", "first", "last", "this",
+  "next", "previous", "count", "total",
+  "average", "sum", "chart", "graph", "table", "sql"]

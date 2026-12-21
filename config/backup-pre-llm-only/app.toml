@@ -1,0 +1,212 @@
+# OcientAI configuration — change models/providers here only. No code changes.
+[llm]
+provider = "ollama"            # ollama | vllm | openai_compatible | mock
+base_url = "http://localhost:11434"
+model = "qwen2.5-coder:3b"    # swap to :7b / :32b / any model by editing this line
+temperature = 0.0
+max_tokens = 1024
+timeout_seconds = 60
+structured_output = true       # strict JSON schema enforced on every response
+
+[llm.router]
+model = "qwen2.5:3b"          # small fast model for intent routing / summaries
+
+[embeddings]
+enabled = false                # true = hybrid BM25+dense retrieval + rerank
+provider = "ollama"            # ollama | openai_compatible
+model = "bge-small-en-v1.5"
+base_url = "http://localhost:11434"
+
+[database]
+default_adapter = "ocient"     # ocient | postgres | mysql | db2 | sqlserver | mongodb | sqlite | duckdb
+read_only = true
+row_limit = 1000
+query_timeout_seconds = 30
+
+[profiling]
+distinct_value_cap = 100       # store distinct values only below this cardinality
+sample_rows = 100000
+store_pii_values = false
+
+[retrieval]
+top_k_tables = 8
+top_k_columns = 40
+top_k_examples = 8             # dynamic few-shot retrieved per question (max 3 per table, token-budget aware)
+examples_per_table = 10        # diverse verified seed examples per table on Run All/Glossary
+rerank = true
+
+[generation]
+self_correction_retries = 2
+self_consistency_votes = 1     # raise to 3+ for hard-question mode
+
+[store]
+path = "data/ocientai.db"    # metadata/glossary/examples/history store
+
+[server]
+host = "127.0.0.1"
+port = 8765
+
+[security]
+api_key = ""                   # empty = open (local dev only); prefer OA_API_KEY env var
+rate_limit_per_minute = 120    # per client IP; 0 disables
+audit_log = true               # record every API action in the store
+
+[finetune]
+enabled = false                # QLoRA kit is opt-in; needs a GPU + pip install ocientai[finetune]
+base_model = "Qwen/Qwen2.5-Coder-3B-Instruct"
+output_dir = "data/qlora-out"
+dataset = "training/data/synth_train.jsonl"
+epochs = 2
+learning_rate = 0.0002
+lora_rank = 16
+max_seq_len = 2048
+
+[training_loop]
+registry_dir = "data/model-versions"  # dataset/model versions + registry.json
+min_improvement = 0.01                # promote only if execution accuracy improves by >= this
+min_new_examples = 20                 # suggested trigger: retrain after this many new approved queries
+keep_versions = 5                     # registry history kept for rollback
+synthetic_weight = 1
+feedback_weight = 3                   # real verified queries count 3x vs synthetic
+eval_dataset = "training/data/synth_val.jsonl"
+
+[ai]
+planner = true                 # query decomposition into steps/CTE plan
+critic = true                  # verifier pass before execution
+metrics = true                 # semantic metric layer enforcement in prompt
+entity_linking = true          # fuzzy + Tamil/Tanglish value linking
+insights = true                # result insight narrator + follow-ups
+chart_recommender = true
+conversation_memory = true
+active_learning = true         # queue low-confidence answers for labelling
+drift_watcher = true
+semantic_cache = true
+cache_ttl_seconds = 3600
+privacy_masking = true
+default_role = "owner"         # owner/admin = unmasked (default) | analyst = PII masked (opt-in)
+confidence_threshold = 0.55    # below: active-learning queue + escalation
+escalation_model = ""          # e.g. qwen2.5-coder:7b; empty = no escalation
+vector_backend = "memory"      # memory | lancedb (optional extra)
+multilingual = true            # Tamil/Tanglish normalisation
+voice_enabled = false          # STT/TTS adapters, config-gated
+stt_provider = "mock"          # mock | whisper (optional extra)
+tts_provider = "mock"          # mock | piper (optional extra)
+federation = true              # multi-DB via DuckDB attach / SQLite attach
+context_window = 8192          # model context window (tokens); 3B models: 8192-32768
+reserved_output_tokens = 1024  # held back for the structured JSON answer
+tokenizer = "approx"           # approx (chars/4) | tiktoken | transformers (optional)
+# token_budgets = { schema = 0.45, examples = 0.20, glossary = 0.10 }  # optional overrides
+
+[history_mining]
+enabled = true                 # mine completed-query history as few-shot source
+source = "auto"                # auto | ocient | pg_stat_statements | none
+limit = 2000                   # recent completed queries to fetch
+min_frequency = 1              # structure must appear at least this often
+max_candidates = 200           # approval-queue candidates per mining run
+redact_literals = true         # parameterise literals for privacy before storing
+auto_approve = false           # false = human approval queue (recommended)
+auto_approve_threshold = 0     # >0: auto-approve candidates scoring >= this (0 = off)
+
+[scope]
+enabled = true                 # classify greeting/out-of-scope BEFORE any DB/LLM SQL work
+relevance_threshold = 0.2      # min catalog/glossary token overlap for in-scope
+log_questions = true           # store every question + scope/intent/SQL/outcome/latency
+redact_literals = false        # true = parameterise literals in the question log
+similar_questions = 3          # past similar questions reused as few-shot/context
+
+[guards]
+huge_table_rows = 10000000     # tables above this get extra query protections
+require_key_filter = true      # block huge-table queries with no TimeKey/clustering/index filter
+block_select_star = true       # block SELECT * on huge tables
+explain_cost_gate = true       # EXPLAIN first where the adapter supports it; block over cost cap
+max_estimated_rows = 50000000  # EXPLAIN estimated-rows cap (0 = no cap)
+
+[future]
+provenance = true              # every answer carries source tables/columns/SQL/model/versions
+calibrated_confidence = true   # blend model+critic+scope+execution+grounding signals
+abstain_threshold = 0.35       # below calibrated confidence: clarify/abstain, never guess
+ast_verification = true        # column/join/aggregation/metric-definition checks
+forecast = true                # labelled trend forecast + period comparison on series results
+anomaly_watcher = true         # proactive metric deviation alerts (CLI/API check)
+anomaly_threshold_pct = 25.0
+differential_privacy = false   # opt-in: Laplace noise on aggregates + small-cell suppression
+dp_epsilon = 1.0               # lower = more privacy, more noise
+dp_min_cell = 5
+injection_defence = true       # sanitise retrieved values/glossary/history in prompts
+feedback_poisoning_check = true
+cost_accounting = true         # per-query tokens/rows/time + rough CO2 estimate
+budget_max_tokens = 0          # 0 = no budget alert
+budget_max_co2_grams = 0
+budget_max_latency_ms = 0
+offline_mode = true            # LLM unreachable -> deterministic templates + banner
+canary_percent = 0             # % of sessions on canary model/prompt; 0 = instant rollback
+canary_model = ""              # e.g. qwen2.5-coder:7b
+prompt_version = "v1"
+canary_prompt_version = "v2"
+config_version = "v1"
+fairness_check = true          # warn on sensitive-attribute grouping/filtering
+# role_deny_columns = { analyst = ["table.column", "table.other_column"] }
+# role_allow_columns = { analyst = ["table.*", "table.dimension"] }
+
+[logging]
+level = "INFO"                 # DEBUG | INFO | WARNING | ERROR (OA_LOG_LEVEL overrides)
+
+[performance]
+profile_workers = 4            # parallel profiling threads (1 = sequential)
+incremental_profiling = true   # skip tables whose fingerprint is unchanged
+pool_size = 4                  # DB connection pool size (1 = connect per query)
+pool_timeout_seconds = 10
+max_concurrent_questions = 8   # API chat concurrency cap (backpressure)
+prewarm = true                 # warm catalog/glossary/example caches at startup
+embedding_batch_size = 64      # texts per embedding request
+export_row_limit = 100000      # max rows for CSV/JSON export
+page_size = 100                # default result page size
+
+[automation]
+scheduler_enabled = false
+max_retries = 2
+retry_backoff_seconds = 1      # in-app cron scheduler (serve mode)
+run_all_schedule = "0 2 * * *"         # nightly 02:00 metadata+profiling+glossary
+drift_schedule = "30 2 * * *"          # nightly schema-drift check (+auto glossary)
+anomaly_schedule = "0 * * * *"         # hourly metric anomaly check
+digest_schedule = "0 7 * * *"          # daily 07:00 digest
+retrain_check_schedule = "0 3 * * 1"   # weekly retrain-readiness check
+auto_glossary_on_drift = true  # refresh glossary/metrics after drift update
+webhook_url = ""               # generic alert webhook (HTTP POST JSON); empty = off
+webhook_timeout_seconds = 5
+
+[scale]
+# v1.5 scale-out options. All safe-off / in-memory by default; no hard deps.
+stream_tokens = true           # token-by-token LLM streaming (SSE deltas)
+prepared_cache = true          # prepared-statement / query-plan cache (driver permitting)
+sketches = true                # HyperLogLog distinct + t-digest-lite quantiles in profiling
+cache_backend = "memory"       # memory | redis (redis needs: pip install ocientai[redis])
+redis_url = "redis://localhost:6379/0"
+scheduler_lock = "memory"      # memory | redis (multi-replica scheduler locking)
+aggregate_cache_enabled = false  # materialised aggregate cache; needs DDL rights in source DB
+aggregate_cache_table = "ocientai_agg_cache"
+async_api = false              # asyncio API is opt-in via FastAPI/uvicorn extra; stdlib server stays default
+
+[tenants]
+# Multi-business isolation: X-Tenant-Id + X-Tenant-Key headers; each tenant
+# gets its own store file (catalog/glossary/metrics/examples/cache/log).
+# No header = legacy default tenant. Budgets are per-tenant at creation.
+default_rate_per_minute = 600
+accuracy_gate = 0.98           # golden-question gate incl. correct clarifications
+confident_wrong_max = 0.005    # go-live ceiling for confident-but-wrong
+
+[improvements]
+verified_badge = true          # exact verified/golden question match badge
+semantic_export = true         # git-friendly semantic model export/import/diff
+benchmark_ui = true
+document_search = true         # BM25 over uploaded documents alongside DB
+embed_widget = true
+python_sandbox = false         # safe AST follow-on analysis; opt-in
+example_max_age_days = 365     # seed/history few-shot expiry (verified never expires)
+few_shot_diversity_lambda = 0.7
+cache_tuning = true
+sso_enabled = false            # OIDC/JWT bearer SSO scaffolding, fail-closed
+sso_issuer = ""
+sso_audience = ""
+sso_secret_env = "OA_SSO_SECRET"  # env var NAME only; secret never in config
+# row_column_policies = { analyst = { deny_columns = ["table.column"], row_filters = { region = "x" } } }

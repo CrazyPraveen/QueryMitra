@@ -266,7 +266,7 @@ class MockLlmProvider:
             else "sqlite"
 
         intent = Intent.ANSWER
-        if re.search(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", q):
+        if re.search(r"\b(sql|query) (for|to)\b|give me (the )?(only )?(sql|query)|only the (sql|query)|just the (sql|query)|write (a )?query|do not run|without running|sql only", q):
             intent = Intent.SQL_ONLY
         elif any(w in q for w in ("chart", "graph", "plot", "trend", "visual")
                  + _HISTOGRAM_WORDS):

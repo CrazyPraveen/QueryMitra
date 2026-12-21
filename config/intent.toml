@@ -2,16 +2,16 @@
 # config/tenants/<tenant>.intent.toml
 [[patterns]]
 intent = "sql_only"
-pattern_regex = '\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query'
+pattern_regex = '\b(sql|query) (for|to)\b|give me (the )?(only )?(sql|query)|only the (sql|query)|just the (sql|query)|write (a )?query|do not run|don.t run|without running|sql only'
+[[patterns]]
+intent = "metadata_question"
+pattern_regex = '\b(what tables|which columns|what columns|columns (does|do|in|of|exist)|schema|describe|list tables)\b|^\s*(show|list|give|tell|explain)?\s*(me\s+)?(the\s+)?(tables?|columns?|schema)\s*[?.!]*$'
 [[patterns]]
 intent = "chart"
 pattern_regex = '\b(chart|graph|plot|trend|visualise|visualize|histogram|distribution|spread)\b'
 [[patterns]]
 intent = "explain"
 pattern_regex = '\b(explain|what does|meaning of)\b'
-[[patterns]]
-intent = "metadata_question"
-pattern_regex = '\b(what tables|which columns|schema|describe|list tables)\b|^\s*(show|list|give|tell)?\s*(me\s+)?(tables?|columns?|schema)\s*[?.!]*$'
 [[patterns]]
 intent = "compare"
 pattern_regex = '\b(compare|vs\.?|versus|difference between)\b'

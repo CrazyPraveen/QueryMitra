@@ -9,7 +9,8 @@ sys.path.insert(0, str(ROOT / "src"))
 os.environ.setdefault("OA_LLM_PROVIDER", "mock")
 os.environ["OA_LLM_PROVIDER"] = "mock"
 # Never let a developer shell leak adapter/auth selection into tests.
-for _var in ("OA_DB_ADAPTER", "OA_DB_PATH", "OA_DB_NAME", "OA_API_KEY"):
+for _var in ("OA_DB_ADAPTER", "OA_DB_PATH", "OA_DB_NAME", "OA_API_KEY",
+             "OA_LLM_ONLY"):
     os.environ.pop(_var, None)
 
 

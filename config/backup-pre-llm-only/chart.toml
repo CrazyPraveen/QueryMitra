@@ -1,0 +1,3138 @@
+# Chart recommender rules. Per-tenant: config/tenants/<tenant>.chart.toml
+[recommender]
+trigger_words = ["chart", "graph", "plot", "trend", "share", "breakdown", "histogram", "distribution", "spread"]
+temporal_hints = ["date", "time", "month", "day", "year", "ts", "week"]
+pie_max_rows = 6
+pie_words = ["share", "proportion", "percentage", "split"]
+# Explicit user chart type always wins over recommender heuristics:
+# "give as graph pie chart" must stay pie.
+explicit_pie_words = ["pie chart", "pie graph", "pie", "donut", "doughnut"]
+explicit_bar_words = ["bar chart", "bar graph", "column chart"]
+explicit_line_words = ["line chart", "line graph"]
+explicit_area_words = ["area chart", "area graph"]
+dense_line_rows = 30
+area_words = ["area", "cumulative", "running total"]
+scatter_words = ["scatter", "correlation", "relationship between"]
+heatmap_words = ["heatmap", "heat map", "matrix"]
+funnel_words = ["funnel", "conversion steps"]
+# ---- generated bank (domain-neutral) ----
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 3
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 5
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 8
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 12
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 20
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "chart"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "graph"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "trend"
+expected = "line"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["period", "total"]
+rows = 40
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 3
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 5
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 8
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 12
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 20
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["category", "value"]
+rows = 40
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 2
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 3
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "share"
+expected = "pie"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 5
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 8
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 12
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 20
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "graph"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "trend"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "share"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "breakdown"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "distribution"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "compare"
+expected = "bar"
+[[cases]]
+columns = ["label", "measure"]
+rows = 40
+word = "plot"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 2
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 3
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 4
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 5
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 6
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 7
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 8
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 9
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 10
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 11
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 12
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 13
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 14
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 15
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 16
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 17
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 18
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 19
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 20
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 21
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 22
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 23
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 24
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 25
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 26
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 27
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 28
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 29
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 30
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 31
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 32
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 33
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 34
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 35
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 36
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 37
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 38
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 39
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 40
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 41
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 42
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 43
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 44
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 45
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 46
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 47
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 48
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 49
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 50
+word = "chart"
+expected = "bar"
+[[cases]]
+columns = ["dimension", "count"]
+rows = 51
+word = "chart"
+expected = "bar"

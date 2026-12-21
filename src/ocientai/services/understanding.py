@@ -1641,7 +1641,7 @@ def _understand_intent(ctx: _UnderstandCtx):
     (cfg, chart_words, text, u, padded) = (
         ctx.cfg, ctx.chart_words, ctx.text, ctx.u, ctx.padded)
     # intent / chart
-    if re.search(r"\b(sql|query) (for|to)\b|give me (the )?sql|write (a )?query", text):
+    if re.search(r"\b(sql|query) (for|to)\b|give me (the )?(only )?(sql|query)|only the (sql|query)|just the (sql|query)|write (a )?query|do not run|without running|sql only", text):
         u.intent = "sql_only"
     elif any(w in padded for w in chart_words):
         u.intent, u.chart = "chart", "bar"
@@ -5007,6 +5007,53 @@ def understand(question: str, catalog, glossary=None, metrics=None,
     text = re.sub(r"[,;:()?!]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     text = _slot_normalise(text, vocab)
+    # Scope guards BEFORE the analytic slot parser: a mutation or
+    # personal-advice question that names a catalog value ("delete
+    # customers in Chennai", "should I buy shares in a taxi
+    # company") is out of scope however data-like its slots look.
+    # "SQL for delete ..." stays a sql_only generation request.
+    _sql_for = bool(re.search(r"\b(sql|query) (for|to)\b|only the sql",
+                              text))
+    if not _sql_for and re.match(
+            r"(delete|update|insert|drop|truncate|alter|create|erase|"
+            r"wipe|remove all)\b", text):
+        u = Understanding(question=question, operation="",
+                          scope="out_of_scope", confidence=0.95,
+                          config=cfg, signals=list(typo_notes))
+        u.signals.append("write request")
+        return u
+    if re.search(r"\bshould i (buy|sell|invest|quit|join|marry|take|"
+                 r"accept)\b|\b(buy|sell|invest in)\b[^?]*\b(shares?|"
+                 r"stocks?|crypto|bitcoin|mutual funds?)\b|\b(personal "
+                 r"advice|relationship advice|horoscope|astrology|"
+                 r"medical advice|legal advice)\b", text):
+        u = Understanding(question=question, operation="",
+                          scope="out_of_scope", confidence=0.95,
+                          config=cfg, signals=list(typo_notes))
+        u.signals.append("non-data request")
+        return u
+    if re.search(r"\b(what tables|which columns|what columns|columns "
+                 r"(does|do|in|of|exist)|schema|describe|list tables)\b",
+                 text) or re.fullmatch(
+            r"(show|list|give|tell|explain)?\s*(me\s+)?(the\s+)?"
+            r"(tables?|columns?|schema)", text):
+        u = Understanding(question=question, intent="metadata",
+                          operation="metadata", scope="in_scope",
+                          confidence=0.95, config=cfg,
+                          signals=list(typo_notes))
+        # named table (any spelling) -> its columns; bare -> all
+        for _t in vocab.tables.values():
+            _forms = {_t.name.replace("_", " "),
+                      _singular(_t.name).replace("_", " "),
+                      _t.name.replace("_", "")}
+            _forms.update(_singular(p) for p in _t.name.split("_")
+                          if len(p) > 3)
+            if any(re.search(r"\b" + re.escape(f) + r"\b", text)
+                   for f in _forms):
+                u.entity_table = _t.name
+                u.detail = {"metadata_table": _t.name}
+                break
+        return u
     # big/composed/filter-shaped questions: slot parser first; a
     # recognised shape with ungrounded slots clarifies there instead
     # of falling through to a single aggregate that drops a slot
@@ -5150,7 +5197,15 @@ def _from_clause(catalog, base: str, needed: set[str], dim: str = ""):
 
 
 def _time_bucket(expr: str, granularity: str, dialect: str) -> str:
-    if dialect in ("sqlite", "duckdb", "ansi", ""):
+    if dialect in ("mysql", "mariadb", "postgres", "postgresql",
+                   "ocient", "duckdb", "redshift", "snowflake",
+                   "bigquery"):
+        kind = granularity if granularity in (
+            "day", "week", "month", "quarter", "year", "hour") else "month"
+        return _dialect_date_expr(
+            expr, kind, "mysql" if dialect in ("mysql", "mariadb")
+            else "postgres")
+    if dialect in ("sqlite", "ansi", ""):
         if granularity == "day":
             return f"substr(CAST({expr} AS TEXT), 1, 10)"
         if granularity == "week":
@@ -5172,6 +5227,10 @@ def _time_filter(expr: str, time_range: dict, dialect: str) -> str:
     if not time_range:
         return ""
     if time_range.get("kind") == "year":
+        if dialect in ("mysql", "mariadb"):
+            return f"YEAR({expr}) = {time_range['year']}"
+        if dialect in ("postgres", "postgresql", "ocient"):
+            return f"EXTRACT(YEAR FROM {expr}) = {time_range['year']}"
         return f"substr(CAST({expr} AS TEXT), 1, 4) = '{time_range['year']}'"
     if time_range.get("kind") == "last":
         amount, unit = time_range["amount"], time_range["unit"]

@@ -73,6 +73,90 @@ class _AskContext:
     history: list[dict[str, Any]] = field(default_factory=list)
     raw_question: str = ""
     decision: dict[str, Any] = field(default_factory=dict)
+    llm_only: bool = False
+    llm_understanding_dropped: list[str] = field(default_factory=list)
+
+
+
+# Minimal structured-output instruction for the LLM-only ablation.
+# Deliberately NOT config/prompts.toml: that file is one of the rule
+# layers being ablated.  Safety does not depend on this text --
+# guardrails.validate_sql (read-only SELECT/WITH), huge-table/access
+# guards and slot validation still run on whatever the LLM returns.
+LLM_ONLY_SYSTEM_PROMPT = (
+    "You are a text-to-SQL engine. Answer using ONLY the SCHEMA in "
+    "the user message; never invent tables or columns. Return ONLY "
+    "one JSON object, no markdown: {\"intent\": \"answer|chart|table|"
+    "sql_only|clarify\", \"sql\": \"<one read-only SELECT or WITH "
+    "query in the stated DIALECT, or null>\", \"explanation\": \"...\", "
+    "\"assumptions\": [], \"chart\": null or {\"chart_type\": "
+    "\"bar|line|pie\", \"x\": \"...\", \"y\": \"...\", \"title\": \"...\"}, "
+    "\"confidence\": 0.0-1.0, \"understanding\": {\"operation\": "
+    "\"count|sum|avg|min|max|list|histogram|distinct_values|complex\", "
+    "\"entity_table\": \"...\", \"measure_table\": \"...\", "
+    "\"measure_column\": \"...\", \"dimension_table\": \"...\", "
+    "\"dimension_column\": \"...\", \"filters\": [{\"table\": \"...\", "
+    "\"column\": \"...\", \"op\": \"=|!=|>|<|>=|<=|in|not in\", "
+    "\"value\": \"...\"}], \"granularity\": \"day|week|month|quarter|"
+    "year|\", \"sort\": \"desc|asc|\", \"limit\": null}}. The "
+    "understanding must declare every table, measure, grouping and "
+    "filter your SQL uses; it is validated against the catalog and "
+    "the SQL. If the question is unrelated to the schema, asks to "
+    "change/delete data, or is too ambiguous to answer safely, use "
+    "intent \"clarify\" with sql null and explain why. Never emit "
+    "INSERT/UPDATE/DELETE/DDL."
+)
+
+
+def _metadata_answer(question: str, catalog) -> str:
+    """Catalog-derived metadata answer: a named table gets its
+    columns (type, PK/FK); a bare schema/columns ask gets every
+    table with its columns; a tables ask lists tables + counts."""
+    text = " " + re.sub(r"[^a-z0-9 ]", " ", (question or "").lower()) + " "
+    text = re.sub(r"\s+", " ", text)
+    def singular(w):
+        return w[:-3] + "y" if w.endswith("ies") else \
+            w[:-1] if w.endswith("s") and not w.endswith("ss") else w
+    named = None
+    for table in catalog.tables:
+        forms = {table.name.replace("_", " "),
+                 singular(table.name).replace("_", " "),
+                 table.name.replace("_", "")}
+        forms.update(singular(p) for p in table.name.split("_")
+                     if len(p) > 3)
+        if any(f" {f} " in text for f in forms):
+            named = table
+            break
+    fk = {(j.left_table, j.left_column): f"{j.right_table}.{j.right_column}"
+          for j in catalog.joins or []}
+    fk.update({(j.right_table, j.right_column):
+               f"{j.left_table}.{j.left_column}"
+               for j in catalog.joins or []})
+    def describe(table):
+        cols = []
+        for col in table.columns:
+            bits = [col.name, f"({col.data_type or '?'})"]
+            if col.is_primary_key:
+                bits.append("PK")
+            ref = fk.get((table.name, col.name))
+            if ref:
+                bits.append(f"FK->{ref}")
+            cols.append(" ".join(bits))
+        rows = (f", {table.row_count:,} rows"
+                if table.row_count is not None else "")
+        return f"{table.name} ({len(table.columns)} columns{rows}): " \
+            + ", ".join(cols)
+    wants_columns = bool(re.search(
+        r"\b(columns?|schema|describe|fields?)\b", text))
+    if named is not None and wants_columns:
+        return describe(named)
+    if wants_columns:
+        return "Schema:\n" + "\n".join(
+            describe(t) for t in catalog.tables[:20])
+    return "Tables: " + ", ".join(
+        f"{t.name} ({len(t.columns)} columns"
+        + (f", {t.row_count:,} rows" if t.row_count is not None else "")
+        + ")" for t in catalog.tables)
 
 
 class ChatEngine:
@@ -90,7 +174,8 @@ class ChatEngine:
     def ask(self, question: str, session_id: str = "", role: str | None = None) -> dict:
         ctx = _AskContext(
             question=question, session_id=session_id,
-            role=role or str(self.config.ai_flag("default_role", "owner")))
+            role=role or str(self.config.ai_flag("default_role", "owner")),
+            llm_only=self._llm_only())
         out = None
         for stage in (self._stage_prepare, self._stage_cache,
                       self._stage_metadata, self._stage_retrieve,
@@ -107,20 +192,45 @@ class ChatEngine:
         # universal scope-guard observability: route + handler on
         # every answer (config/scope.toml [[route]])
         if "route" not in out:
-            from ocientai.services import scope as _scope
-            _route = _scope.route_category(
-                question, self.tenant_id,
-                operation=getattr(ctx.understanding, "operation", "")
-                if ctx.understanding else "")
-            out["route"] = _route["category"]
-            out["handler"] = _route["handler"]
+            if ctx.llm_only:
+                out["route"] = "llm_only"
+                out["handler"] = "llm"
+            else:
+                from ocientai.services import scope as _scope
+                _route = _scope.route_category(
+                    question, self.tenant_id,
+                    operation=getattr(ctx.understanding, "operation", "")
+                    if ctx.understanding else "")
+                out["route"] = _route["category"]
+                out["handler"] = _route["handler"]
+        out["llm_only"] = ctx.llm_only
+        out["mode"] = "llm_only_ablation" if ctx.llm_only else "full"
+        if ctx.llm_only and self.config.llm.provider == "mock":
+            # The mock provider is itself a rule engine: ablation on
+            # mock measures the mock, not an LLM.  Say so on every
+            # answer so a mock run is never read as LLM evidence.
+            out.setdefault("warnings", []).append(
+                "LLM-only ablation with mock provider: no real LLM "
+                "is connected, so this does not measure LLM SQL "
+                "generation. Set a real OA_LLM_PROVIDER/model.")
         return out
+
+    def _llm_only(self) -> bool:
+        """Ablation switch: OA_LLM_ONLY env wins live, else the
+        [ablation] llm_only config value. Default off."""
+        from ocientai.config import llm_only_from_env
+        return llm_only_from_env(
+            bool(getattr(self.config, "llm_only", False)))
+
+    def _system_prompt(self, ctx: _AskContext) -> str:
+        return (LLM_ONLY_SYSTEM_PROMPT if ctx.llm_only
+                else system_prompt(self.tenant_id))
 
     # --- pipeline stages (each returns an early-exit dict or None) ---
     def _prepare_normalise_sensitive(self, ctx: _AskContext) -> dict | None:
         cfg = self.config
         ctx.question = entity_link.normalise_whitespace(ctx.question)
-        if cfg.ai_flag("multilingual", True):
+        if cfg.ai_flag("multilingual", True) and not ctx.llm_only:
             ctx.question, ctx.language = entity_link.normalise_question(ctx.question, self.tenant_id)
         sensitive = audit.detect_sensitive_literals(ctx.question)
         if sensitive["found"]:
@@ -152,6 +262,8 @@ class ChatEngine:
         No-op without a session/memory, for reset/metadata turns, or
         when the same pending intent is already the head turn."""
         cfg = self.config
+        if ctx.llm_only:
+            return  # ablation turns never seed full-mode pending intent
         question = (question or "").strip()
         if not question or not ctx.session_id or not cfg.ai_flag(
                 "conversation_memory", True):
@@ -183,6 +295,15 @@ class ChatEngine:
         # sentence follow-ups all go through the same decision.
         cfg = self.config
         ctx.raw_question = ctx.question
+        if ctx.llm_only:
+            # Ablation: no planner follow-up classification/transform.
+            # Raw prior turns go into the prompt; the LLM decides.
+            if ctx.session_id and cfg.ai_flag("conversation_memory", True):
+                ctx.history = self.store.conversation(
+                    ctx.session_id, limit=10)
+            ctx.decision = {"decision": "new", "kind": "llm_only",
+                            "reason": "ablation: raw history to LLM"}
+            return None
         if not (ctx.session_id and cfg.ai_flag("conversation_memory", True)):
             ctx.decision = {"decision": "new", "kind": "",
                             "reason": "no session memory"}
@@ -269,6 +390,15 @@ class ChatEngine:
 
     def _prepare_understand_scope(self, ctx: _AskContext) -> dict | None:
         cfg = self.config
+        if ctx.llm_only:
+            # Ablation: understanding + scope guard are OFF.  The LLM
+            # receives schema + question and must clarify itself for
+            # unrelated/mutation asks; guardrails still block writes.
+            ctx.understanding = None
+            ctx.catalog_version = self.store.catalog_version()
+            ctx.scope = {"scope": "in_scope", "score": 1.0,
+                         "reason": "llm_only ablation (scope bypassed)"}
+            return None
         # A trailing chart suffix ("give as line chart") is presentation
         # only; left in, "line" can be misread as a measure column.
         understand_q = re.sub(r"\.?\s*give as (\w+ )?chart$", "",
@@ -322,9 +452,12 @@ class ChatEngine:
         ctx.cache_key = router.cache_key(ctx.question,
                                          getattr(self.adapter, "name", ""),
                                          ctx.role, ctx.catalog_version)
-        ctx.cache_key = f"{self.tenant_id}:{ctx.cache_key}" 
+        ctx.cache_key = f"{self.tenant_id}:{ctx.cache_key}"
+        if ctx.llm_only:
+            ctx.cache_key = "llm_only:" + ctx.cache_key
         ttl = int(cfg.ai_flag("cache_ttl_seconds", 3600))
-        if cfg.ai_flag("semantic_cache", True) and ttl > 0 and not ctx.followup:
+        if cfg.ai_flag("semantic_cache", True) and ttl > 0 \
+                and not ctx.followup and not ctx.llm_only:
             cached = self.dist_cache.get(ctx.cache_key) or \
                 self.store.cache_get(ctx.cache_key, ttl)
             if cached:
@@ -351,11 +484,13 @@ class ChatEngine:
         return None
 
     def _stage_metadata(self, ctx: _AskContext) -> dict | None:
+        if ctx.llm_only:
+            ctx.intent = Intent.ANSWER  # LLM declares its own intent
+            return None
         ctx.intent = route_intent(ctx.question, self.tenant_id)
         if ctx.intent is Intent.METADATA:
             assert ctx.catalog is not None
-            answer = "Tables: " + ", ".join(
-                f"{t.name} ({len(t.columns)} columns)" for t in ctx.catalog.tables)
+            answer = _metadata_answer(ctx.question, ctx.catalog)
             if ctx.session_id and self.config.ai_flag(
                     "conversation_memory", True):
                 # marker turn supersedes pending intent; the answered
@@ -374,6 +509,16 @@ class ChatEngine:
 
     def _stage_retrieve(self, ctx: _AskContext) -> dict | None:
         cfg = self.config
+        if ctx.llm_only:
+            # Ablation: whole catalog schema, nothing else -- no
+            # schema-linking rules, glossary, grounded values, entity
+            # linking, metrics, planner, few-shot examples or
+            # similar-question reuse.
+            ctx.tables = list(ctx.catalog.tables)
+            ctx.glossary = []
+            ctx.grounded, ctx.entities = [], []
+            ctx.matched_metrics, ctx.plan, ctx.examples = [], None, []
+            return None
         ctx.tables = retrieval.link_schema(ctx.question, ctx.catalog, ctx.glossary,
                                            self.config.top_k_tables,
                                            embedder=self.embedder)
@@ -419,6 +564,24 @@ class ChatEngine:
 
     def _stage_prompt(self, ctx: _AskContext) -> dict | None:
         cfg = self.config
+        if ctx.llm_only:
+            history_text = ""
+            if ctx.history:
+                turns = []
+                for turn in reversed(ctx.history[:5]):
+                    turns.append(
+                        f"PREVIOUS Q: {turn.get('question', '')}\n"
+                        f"PREVIOUS SQL: {turn.get('sql') or '(none)'}")
+                history_text = "\n\n".join(turns) + "\n\n"
+            ctx.prompt = (
+                "SCHEMA:\n" + retrieval.schema_prompt(
+                    ctx.tables, ctx.catalog, [])
+                + f"\n\nDIALECT: "
+                  f"{getattr(self.adapter, 'dialect', 'ansi')}\n\n"
+                + history_text
+                + f"QUESTION: {ctx.question}")
+            ctx.token_usage = {"total": len(ctx.prompt) // 4}
+            return None
         examples_text = "\n\n".join(
             f"EXAMPLE Q: {e['question']}\nEXAMPLE SQL: {e['sql']}"
             for e in ctx.examples)
@@ -504,7 +667,10 @@ class ChatEngine:
             return SqlResult(
                 intent=Intent.CHART if ctx.followup_chart
                 else Intent.ANSWER,
-                sql=guardrails.validate_sql(ctx.followup_sql),
+                sql=guardrails.validate_sql(__import__(
+                    "ocientai.services.dialect", fromlist=["x"]
+                ).normalise_sql(ctx.followup_sql,
+                                getattr(self.adapter, "dialect", ""))),
                 explanation=ctx.followup_explanation
                 or "Follow-up transform of the previous query.",
                 assumptions=["transformed from previous turn's SQL"],
@@ -512,10 +678,13 @@ class ChatEngine:
                                 ctx.followup_explanation)
                 if ctx.followup_chart else None,
                 confidence=0.9), None
-        result, error = self._mock_composed_result(ctx), None
+        result, error = (None, None) if ctx.llm_only else \
+            (self._mock_composed_result(ctx), None)
         if result is None:
-            result, error = self._generate_with_correction(ctx.prompt)
-        if result is None and cfg.future_flag("offline_mode", True):
+            result, error = self._generate_with_correction(
+                ctx.prompt, ctx)
+        if result is None and not ctx.llm_only \
+                and cfg.future_flag("offline_mode", True):
             template = future.offline_template_sql(ctx.question, ctx.catalog)
             if template:
                 result = SqlResult(intent=Intent(template["intent"]),
@@ -524,6 +693,11 @@ class ChatEngine:
                                                "(LLM unreachable).",
                                    confidence=0.6)
                 ctx.degraded = "llm_unreachable_template"
+        if result is not None and result.sql:
+            from ocientai.services.dialect import normalise_sql
+            from dataclasses import replace as _replace_sql
+            result = _replace_sql(result, sql=normalise_sql(
+                result.sql, getattr(self.adapter, "dialect", "")))
         if result is None:
             self._remember_pending(ctx, ctx.question,
                                    "generation_error")
@@ -547,13 +721,38 @@ class ChatEngine:
             result = _replace(result, understanding=checked["understanding"])
             if checked["understanding"] and ctx.understanding is not None:
                 ctx.understanding = ctx.understanding  # parsed kept for audit
+            if ctx.llm_only:
+                # Slot validation stays ON in ablation, against the
+                # slots the LLM itself declared (catalog-checked).
+                # Unknown tables/columns it declared are a slot
+                # failure, not silently dropped.
+                ctx.llm_understanding_dropped = list(checked["dropped"])
+                declared = checked["understanding"]
+                if declared:
+                    ctx.understanding = understanding_svc.Understanding(
+                        question=ctx.question,
+                        intent=declared.get("intent", "answer"),
+                        operation=declared.get("operation", ""),
+                        entity_table=declared.get("entity_table", ""),
+                        measure_table=declared.get("measure_table", ""),
+                        measure_column=declared.get("measure_column", ""),
+                        dimension_table=declared.get(
+                            "dimension_table", ""),
+                        dimension_column=declared.get(
+                            "dimension_column", ""),
+                        filters=declared.get("filters", []),
+                        time_range=declared.get("time_range", {}),
+                        granularity=declared.get("granularity", ""),
+                        sort=declared.get("sort", ""),
+                        limit=declared.get("limit"),
+                        scope="in_scope", confidence=result.confidence)
         return result
 
     def _verify_generated(self, ctx: _AskContext, result):
         cfg = self.config
         result, ctx.verdict = self._critic_round(
             result, ctx.question, ctx.catalog, ctx.matched_metrics,
-            ctx.prompt,
+            ctx.prompt, ctx=ctx,
             # a planner transform edits one slot of an already-gated
             # query: verify the transform slots, don't re-litigate the
             # base measure/table the previous turn established
@@ -580,6 +779,8 @@ class ChatEngine:
 
     def _generate_abstain(self, ctx: _AskContext, result) -> dict | None:
         cfg = self.config
+        if ctx.llm_only:
+            return None
         if cfg.future_flag("calibrated_confidence", True) and future.should_abstain(
                 ctx.calibrated["score"],
                 float(cfg.future_flag("abstain_threshold", 0.35))) \
@@ -625,10 +826,17 @@ class ChatEngine:
         present in the SQL, else clarify and run nothing."""
         if not result.sql or result.intent is Intent.CLARIFY:
             return None
-        gate = critic.validate_slots(
-            result.sql,
-            None if ctx.followup_sql else ctx.understanding,
-            ctx.catalog, ctx.followup_slots)
+        if ctx.llm_only and ctx.llm_understanding_dropped:
+            gate = {"ok": False,
+                    "issues": ["LLM declared unknown catalog refs: "
+                               + ", ".join(
+                                   ctx.llm_understanding_dropped)],
+                    "missing": ["catalog_refs"]}
+        else:
+            gate = critic.validate_slots(
+                result.sql,
+                None if ctx.followup_sql else ctx.understanding,
+                ctx.catalog, ctx.followup_slots)
         if gate["ok"]:
             return None
         log.warning("slot gate blocked SQL: %s", gate["issues"])
@@ -650,8 +858,9 @@ class ChatEngine:
 
     def _finalize_generated(self, ctx: _AskContext, result) -> dict | None:
         cfg = self.config
-        result = self._maybe_escalate(ctx, result)
-        if ctx.intent is not Intent.ANSWER:
+        if not ctx.llm_only:
+            result = self._maybe_escalate(ctx, result)
+        if ctx.intent is not Intent.ANSWER and not ctx.llm_only:
             result = self._with_intent(result, ctx.intent)
         early = self._slot_gate(ctx, result)
         if early is not None:
@@ -743,6 +952,9 @@ class ChatEngine:
                 sql, self.config.row_limit, self.config.query_timeout_seconds)
         except Exception as exc:  # one execution-feedback correction round
           try:
+            if ctx.llm_only:
+                raise RuntimeError(
+                    "llm_only ablation: no execution correction") from exc
             corrected = self.llm.generate_sql(
                 system_prompt(self.tenant_id),
                 ctx.prompt + f"\nEXECUTION ERROR: {exc}\nReturn corrected JSON only.")
@@ -812,6 +1024,8 @@ class ChatEngine:
     def _present_queue_active(self, ctx: _AskContext, result, threshold):
         cfg = self.config
         queued = None
+        if ctx.llm_only:
+            return None  # ablation answers never enter training queues
         if cfg.ai_flag("active_learning", True) and result.confidence < threshold:
             queued = self.store.queue_active_learning(
                 ctx.question, result.sql, result.confidence,
@@ -837,7 +1051,8 @@ class ChatEngine:
             active_learning_id=queued, masked_columns=masked,
             verified=(improvements.verified_match(ctx.question, self._cached_examples(),
                                                   self._cached_golden())
-                      if cfg.improvement_flag("verified_badge", True) else None),
+                      if cfg.improvement_flag("verified_badge", True)
+                      and not ctx.llm_only else None),
             row_column_security=getattr(ctx, "security", {}),
             narrator_provenance=improvements.narrator_provenance(
                 narration["insights"], columns, rows, result.sql or ""),
@@ -883,7 +1098,8 @@ class ChatEngine:
                        "slots": ctx.followup_slots,
                        "understanding": (ctx.understanding.to_dict()
                                          if ctx.understanding else {})})
-        if cfg.ai_flag("semantic_cache", True) and result.confidence >= threshold:
+        if cfg.ai_flag("semantic_cache", True) \
+                and result.confidence >= threshold and not ctx.llm_only:
             self.store.cache_put(ctx.cache_key, ctx.question, out)
             self.dist_cache.set(ctx.cache_key, out,
                                 ttl_seconds=int(cfg.ai_flag(
@@ -1011,12 +1227,19 @@ class ChatEngine:
         return "\n\n".join(parts)
 
     def _generate_with_correction(
-            self, prompt: str) -> tuple[SqlResult | None, str | None]:
-        """Generate SQL, feeding validation errors back for self-correction."""
+            self, prompt: str, ctx: _AskContext | None = None
+    ) -> tuple[SqlResult | None, str | None]:
+        """Generate SQL, feeding validation errors back for self-correction.
+        Ablation mode is single-shot: no rule-feedback retries, so the
+        measured SQL is the LLM's first structured answer."""
         result, error = None, None
-        for _attempt in range(self.config.self_correction_retries + 1):
+        retries = 0 if (ctx is not None and ctx.llm_only) \
+            else self.config.self_correction_retries
+        system = (self._system_prompt(ctx) if ctx is not None
+                  else system_prompt(self.tenant_id))
+        for _attempt in range(retries + 1):
             try:
-                result = self.llm.generate_sql(system_prompt(self.tenant_id), prompt)
+                result = self.llm.generate_sql(system, prompt)
                 if result.sql:
                     result = self._with_sql(result, guardrails.validate_sql(result.sql))
                 break
@@ -1030,7 +1253,8 @@ class ChatEngine:
     def _critic_round(self, result: SqlResult, question: str, catalog: Catalog,
                       matched_metrics: list[dict[str, Any]],
                       prompt: str, understanding=None,
-                      expected: dict | None = None) -> tuple[SqlResult, dict[str, Any]]:
+                      expected: dict | None = None,
+                      ctx: _AskContext | None = None) -> tuple[SqlResult, dict[str, Any]]:
         """Verify SQL with the critic; one correction attempt if it fails."""
         verdict: dict[str, Any] = {"ok": True, "issues": [], "warnings": []}
         if not (self.config.ai_flag("critic", True) and result.sql):
@@ -1039,7 +1263,8 @@ class ChatEngine:
                                     matched_metrics,
                                     understanding=understanding,
                                     expected=expected)
-        if verdict["ok"]:
+        if verdict["ok"] or (ctx is not None and ctx.llm_only):
+            # ablation: critic verdict is recorded, never fed back
             return result, verdict
         try:
             fixed = self.llm.generate_sql(
