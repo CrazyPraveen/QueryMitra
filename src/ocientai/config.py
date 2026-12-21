@@ -82,6 +82,28 @@ class AppConfig:
         return (self.improvements or {}).get(name, default)
 
 
+def normalize_llm_base_url(provider: str, base_url: str) -> str:
+    """Canonical LLM base URL.
+
+    OpenAI-compatible adapters append ``/v1/chat/completions``
+    themselves, so a configured base ending in ``/v1`` (the form most
+    provider docs publish, e.g. Groq ``https://api.groq.com/openai/v1``)
+    must have that suffix stripped or the request goes to
+    ``.../v1/v1/chat/completions``. A full endpoint pasted as the base
+    is likewise reduced to the base. Path prefixes are preserved
+    (``https://api.groq.com/openai`` stays as-is). Other providers
+    only get whitespace/trailing-slash cleanup.
+    """
+    url = str(base_url or "").strip().strip('"').strip("'").strip()
+    url = url.rstrip("/")
+    if provider in ("openai_compatible", "vllm"):
+        for suffix in ("/v1/chat/completions", "/chat/completions", "/v1"):
+            if url.lower().endswith(suffix):
+                url = url[: -len(suffix)].rstrip("/")
+                break
+    return url
+
+
 def llm_only_from_env(default: bool = False) -> bool:
     """OA_LLM_ONLY override: 1/true/yes/on enables, 0/false/no/off
     disables, unset keeps ``default`` (the [ablation] config value).
@@ -104,8 +126,9 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
     return AppConfig(
         llm=LlmConfig(
             provider=provider,
-            base_url=env_get("LLM_BASE_URL", llm["base_url"]),
-            model=model,
+            base_url=normalize_llm_base_url(
+                provider, env_get("LLM_BASE_URL", llm["base_url"])),
+            model=str(model).strip(),
             temperature=float(llm["temperature"]),
             max_tokens=int(llm["max_tokens"]),
             timeout_seconds=int(llm["timeout_seconds"]),

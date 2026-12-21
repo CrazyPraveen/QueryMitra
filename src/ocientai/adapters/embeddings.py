@@ -22,7 +22,11 @@ class _HttpEmbedder:
         if timeout is None:
             from ocientai.services.tuning import tune
             timeout = tune("adapters", "embeddings_timeout_seconds", 30)
-        self.base_url = base_url.rstrip("/")
+        # Same /v1-suffix normalisation as the chat adapter: paths
+        # below already carry /v1, so a documented base ending in
+        # /v1 must not double it.
+        from ocientai.config import normalize_llm_base_url
+        self.base_url = normalize_llm_base_url("openai_compatible", base_url)
         self.model = model
         self.timeout = timeout
 

@@ -106,6 +106,75 @@ def test_openai_compatible_provider_and_auth_header():
         http_llm._post = original
 
 
+def test_openai_base_url_normalisation():
+    # Provider docs publish .../openai/v1 (Groq); the adapter appends
+    # /v1/chat/completions, so every documented form must land on the
+    # same single-/v1 endpoint, path prefix preserved.
+    for base in ("https://api.groq.com/openai/v1",
+                 "https://api.groq.com/openai/v1/",
+                 "https://api.groq.com/openai",
+                 "https://api.groq.com/openai/",
+                 " https://api.groq.com/openai/v1/chat/completions "):
+        cfg = LlmConfig("openai_compatible", base, "m", 0.0, 64, 5, True, "r")
+        provider = http_llm.OpenAiCompatibleProvider(cfg)
+        assert provider._endpoint == \
+            "https://api.groq.com/openai/v1/chat/completions", base
+    cfg = LlmConfig("openai_compatible", "http://localhost:8000/v1",
+                    "m", 0.0, 64, 5, True, "r")
+    assert http_llm.OpenAiCompatibleProvider(cfg)._endpoint == \
+        "http://localhost:8000/v1/chat/completions"
+    from ocientai.config import normalize_llm_base_url
+    assert normalize_llm_base_url("ollama", "http://localhost:11434/") == \
+        "http://localhost:11434"
+
+
+def test_provider_error_body_surfaced_and_redacted():
+    import io, urllib.error
+    body = json.dumps({"error": {
+        "message": "Invalid API Key gsk_abcdef1234567890 Bearer xyz987654321",
+        "code": "invalid_api_key"}}).encode()
+    exc = urllib.error.HTTPError(
+        "https://api.groq.com/openai/v1/chat/completions", 403,
+        "Forbidden", {}, io.BytesIO(body))
+    with env(OA_LLM_API_KEY="gsk_abcdef1234567890"):
+        err = http_llm._provider_error(exc)
+    text = str(err)
+    assert "HTTP 403" in text and "Invalid API Key" in text
+    assert "invalid_api_key" in text
+    assert "gsk_" not in text and "xyz987654321" not in text
+    # Non-JSON WAF block page: short tag-stripped excerpt, still safe.
+    exc = urllib.error.HTTPError(
+        "u", 403, "Forbidden", {},
+        io.BytesIO(b"<html><title>Attention Required!</title>"
+                   b"<body>Cloudflare blocked</body></html>"))
+    text = str(http_llm._provider_error(exc))
+    assert "HTTP 403" in text and "Cloudflare" in text and "<" not in text
+
+
+def test_post_sends_app_user_agent_and_raises_provider_error():
+    import io, urllib.error, urllib.request
+    seen = {}
+    original = urllib.request.urlopen
+    def fake_urlopen(request, timeout=None):
+        seen["ua"] = request.get_header("User-agent")
+        seen["auth"] = request.get_header("Authorization")
+        raise urllib.error.HTTPError(
+            request.full_url, 403, "Forbidden", {},
+            io.BytesIO(b'{"error":{"message":"blocked","code":"waf"}}'))
+    urllib.request.urlopen = fake_urlopen
+    try:
+        with env(OA_LLM_API_KEY='  "sekret"  '):
+            headers = http_llm.OpenAiCompatibleProvider._headers()
+        assert headers["Authorization"] == "Bearer sekret"
+        with raises(RuntimeError, "LLM provider HTTP 403: blocked"):
+            http_llm._post("https://example.invalid/v1/chat/completions",
+                           {}, 5, headers)
+        assert seen["ua"] == "OcientAI/1.0"
+        assert "Python-urllib" not in (seen["ua"] or "")
+    finally:
+        urllib.request.urlopen = original
+
+
 def test_make_llm_provider_factory():
     for provider, cls in (("ollama", http_llm.OllamaProvider),
                           ("openai_compatible", http_llm.OpenAiCompatibleProvider),

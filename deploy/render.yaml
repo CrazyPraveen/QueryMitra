@@ -23,3 +23,5 @@ services:
         sync: false        # optional external model API
       - key: OA_LLM_MODEL
         sync: false
+      - key: OA_LLM_API_KEY
+        sync: false        # provider key (e.g. Groq); dashboard only, never commit

@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.14.1 — Groq/OpenAI-compatible 403 fix (21 Dec 2026)
+- Base URL normalisation: `.../openai/v1`, `.../openai`, trailing
+  slash, or a pasted full `/v1/chat/completions` endpoint all resolve
+  to one `/v1/chat/completions` (no doubled `/v1/v1`).
+- Requests now send `User-Agent: OcientAI/1.0` instead of the default
+  `Python-urllib` agent some provider CDNs/WAFs reject with 403, and
+  the API key/model are stripped of paste whitespace/quotes.
+- Provider HTTP errors surface status + error message/code (body
+  capped, credential-redacted) instead of bare `HTTP Error 403`, so
+  bad key vs WAF block vs model-access is diagnosable from the UI/log.
+- `OA_LLM_API_KEY` declared in the Render blueprint (sync: false).
+
 ## v1.14.0 — LLM-only ablation mode + fresh-100 scope/metadata/dialect fixes (21 Dec 2026)
 - `OA_LLM_ONLY=1` (or `[ablation] llm_only = true`, default off):
   safe ablation bypassing understanding/scope/few-shot/glossary/

@@ -15,37 +15,110 @@ re-raised rather than silently duplicating already-yielded text.
 from __future__ import annotations
 
 import json
+import re
+import urllib.error
 import urllib.request
 from collections.abc import Iterable, Iterator
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
 from ocientai.adapters.llm_common import parse_structured
-from ocientai.config import LlmConfig
+from ocientai.config import LlmConfig, normalize_llm_base_url
 from ocientai.core.logging_setup import get_logger
 from ocientai.core.util import env_get
 from ocientai.domain.models import SqlResult
 
 log = get_logger("adapter.http_llm")
 
+# Some hosted providers sit behind a CDN/WAF that rejects the default
+# ``Python-urllib/x.y`` user agent with HTTP 403 before the request
+# ever reaches the API (observed with Groq from a cloud host, where
+# the same key/URL works from curl). Identify as the application.
+_USER_AGENT = "OcientAI/1.0"
+
+_SECRET_RE = re.compile(
+    r"(?i)(bearer\s+)[A-Za-z0-9._\-]+"
+    r"|\b(?:gsk|sk|sk-proj|xai)-[A-Za-z0-9._\-]{8,}"
+    r"|\bAIza[A-Za-z0-9._\-]{8,}")
+
+
+def _redact(text: str) -> str:
+    """Strip anything credential-shaped from provider error text."""
+    cleaned = _SECRET_RE.sub(
+        lambda m: (m.group(1) + "[redacted]") if m.group(1) else "[redacted]",
+        text or "")
+    key = (env_get("LLM_API_KEY") or "").strip()
+    if key:
+        cleaned = cleaned.replace(key, "[redacted]")
+    return cleaned
+
+
+def _provider_error(exc: urllib.error.HTTPError) -> RuntimeError:
+    """Surface the provider's error body (status + message/code)
+    instead of urllib's bare ``HTTP Error 403: Forbidden`` — without
+    the body a 403 (bad key vs WAF block vs model not allowed) is
+    undiagnosable. Body is capped and credential-redacted."""
+    try:
+        raw = exc.read(4096) if hasattr(exc, "read") else b""
+    except Exception:
+        raw = b""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+    detail = ""
+    try:
+        body = json.loads(text) if text.strip() else {}
+    except ValueError:
+        body = {}
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            detail = str(error.get("message") or "")
+            code = error.get("code") or error.get("type")
+            if code:
+                detail = f"{detail} (code: {code})" if detail else str(code)
+        elif error:
+            detail = str(error)
+        elif body.get("message"):
+            detail = str(body["message"])
+    if not detail:
+        # Non-JSON body (e.g. a CDN/WAF block page): keep a short,
+        # tag-stripped excerpt so the block is recognisable as such.
+        detail = re.sub(r"<[^>]+>", " ", text)
+        detail = re.sub(r"\s+", " ", detail).strip()[:300]
+    detail = _redact(detail).strip()
+    message = f"LLM provider HTTP {exc.code}"
+    if detail:
+        message += f": {detail}"
+    return RuntimeError(message)
+
+
+def _request(url: str, payload: dict, headers: dict | None) -> urllib.request.Request:
+    return urllib.request.Request(
+        url, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json",
+                 "Accept": "application/json",
+                 "User-Agent": _USER_AGENT, **(headers or {})})
+
 
 def _post(url: str, payload: dict, timeout: int, headers: dict | None = None) -> dict:
-    request = urllib.request.Request(
-        url, data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", **(headers or {})})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read())
+    try:
+        with urllib.request.urlopen(_request(url, payload, headers),
+                                    timeout=timeout) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        raise _provider_error(exc) from None
 
 
 def _post_stream(url: str, payload: dict, timeout: int,
                  headers: dict | None = None) -> Iterator[str]:
     """POST and yield decoded response lines as they arrive."""
-    request = urllib.request.Request(
-        url, data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json",
-                 "Accept": "application/x-ndjson, text/event-stream",
-                 **(headers or {})})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    request = _request(url, payload, {
+        "Accept": "application/x-ndjson, text/event-stream",
+        **(headers or {})})
+    try:
+        response = urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        raise _provider_error(exc) from None
+    with response:
         for raw in response:
             line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
             if line.strip():
@@ -135,7 +208,8 @@ def _with_fallback(chunks: Iterator[str], fallback: Any,
 
 class OllamaProvider:
     def __init__(self, config: LlmConfig):
-        self.config = config
+        self.config = replace(
+            config, base_url=normalize_llm_base_url("ollama", config.base_url))
 
     def _payload(self, system_prompt: str, user_prompt: str, *,
                  stream: bool, structured: bool,
@@ -194,12 +268,25 @@ class OllamaProvider:
 
 class OpenAiCompatibleProvider:
     def __init__(self, config: LlmConfig):
-        self.config = config
+        # Accept the base_url forms provider docs publish
+        # (https://api.groq.com/openai/v1) as well as the bare host /
+        # path prefix; the /v1/chat/completions suffix is added here.
+        self.config = replace(
+            config,
+            base_url=normalize_llm_base_url(
+                "openai_compatible", config.base_url),
+            model=str(config.model).strip())
+
+    @property
+    def _endpoint(self) -> str:
+        return f"{self.config.base_url}/v1/chat/completions"
 
     @staticmethod
     def _headers() -> dict:
         headers = {}
-        api_key = env_get("LLM_API_KEY")  # optional; local servers need none
+        # optional; local servers need none. Strip whitespace/quotes
+        # a dashboard paste may add — either makes the key invalid.
+        api_key = (env_get("LLM_API_KEY") or "").strip().strip('"').strip("'").strip()
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         return headers
@@ -220,14 +307,14 @@ class OpenAiCompatibleProvider:
         return payload
 
     def generate_sql(self, system_prompt: str, user_prompt: str) -> SqlResult:
-        body = _post(f"{self.config.base_url}/v1/chat/completions",
+        body = _post(self._endpoint,
                      self._payload(system_prompt, user_prompt,
                                    stream=False, structured=True),
                      self.config.timeout_seconds, self._headers())
         return parse_structured(body["choices"][0]["message"]["content"])
 
     def generate_text(self, system_prompt: str, user_prompt: str) -> str:
-        body = _post(f"{self.config.base_url}/v1/chat/completions",
+        body = _post(self._endpoint,
                      self._payload(system_prompt, user_prompt,
                                    stream=False, structured=False, max_tokens=128),
                      self.config.timeout_seconds, self._headers())
@@ -237,7 +324,7 @@ class OpenAiCompatibleProvider:
                     max_tokens: int | None = None) -> Iterator[str]:
         """Yield answer text token-by-token (fallback: one whole chunk)."""
         lines = _post_stream(
-            f"{self.config.base_url}/v1/chat/completions",
+            self._endpoint,
             self._payload(system_prompt, user_prompt, stream=True,
                           structured=False, max_tokens=max_tokens or 128),
             self.config.timeout_seconds, self._headers())
@@ -249,7 +336,7 @@ class OpenAiCompatibleProvider:
     def stream_sql(self, system_prompt: str, user_prompt: str) -> Iterator[str]:
         """Yield strict-JSON fragments; join + ``parse_structured`` them."""
         lines = _post_stream(
-            f"{self.config.base_url}/v1/chat/completions",
+            self._endpoint,
             self._payload(system_prompt, user_prompt, stream=True,
                           structured=True),
             self.config.timeout_seconds, self._headers())
