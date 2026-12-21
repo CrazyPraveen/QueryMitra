@@ -6264,15 +6264,74 @@ def compose_sql(u: Understanding, catalog, dialect: str = "sqlite"):
 
 
 # --------------------------------------------------------------- validation
+def _bare_ref(value) -> list[str]:
+    """Split a possibly qualified/quoted identifier into bare parts.
+
+    LLMs routinely declare ``test.customers``, `` `test`.`customers` ``
+    or ``customers.city`` for catalog refs stored unqualified; the
+    qualifier is addressing, not a different table/column."""
+    if not isinstance(value, str):
+        return []
+    parts = []
+    for part in value.strip().strip(";").split("."):
+        part = part.strip().strip('"`[]')
+        if part:
+            parts.append(part)
+    return parts
+
+
 def validate_understanding(raw, catalog) -> dict:
     """Validate an LLM-returned understanding against the catalog.
 
-    Unknown tables/columns are dropped and reported; the result is safe
-    to store/return. Never raises."""
+    Schema/catalog-qualified refs (``test.customers``) normalise to the
+    catalog table, a bare column that resolves in context (dimension
+    ``city`` on the entity table) is kept with its table inferred, and
+    ``measure_column="*"`` is the COUNT(*) row-count slot. Genuinely
+    unknown tables/columns are dropped and reported; the result is
+    safe to store/return. Never raises."""
     if not isinstance(raw, dict) or catalog is None:
         return {"valid": False, "understanding": {}, "dropped": ["not a dict"]}
     vocab = _Vocab(catalog)
+    tables_by_lower = {name.lower(): name for name in vocab.tables}
+    columns_by_lower = {
+        name: {c.name.lower(): c.name for c in table.columns}
+        for name, table in vocab.tables.items()}
     out, dropped = {}, []
+
+    def canon_table(value):
+        parts = _bare_ref(value)
+        return tables_by_lower.get(parts[-1].lower()) if parts else None
+
+    def canon_column(table, value):
+        """(table, column) for a declared column, or None.
+
+        Accepts ``city``, ``customers.city`` and
+        ``test.customers.city``; a bare column resolves against the
+        declared table first, then the other declared tables, then a
+        unique catalog owner. Ambiguous bare columns stay dropped."""
+        parts = _bare_ref(value)
+        if not parts:
+            return None
+        column = parts[-1].lower()
+        declared = canon_table(table)
+        # qualifier inside the column ref itself wins when it names a
+        # catalog table holding the column
+        for part in reversed(parts[:-1]):
+            owner = tables_by_lower.get(part.lower())
+            if owner and column in columns_by_lower[owner]:
+                return owner, columns_by_lower[owner][column]
+        context = [declared] + [out.get(k) for k in
+                                ("entity_table", "measure_table",
+                                 "dimension_table")]
+        for owner in dict.fromkeys(t for t in context if t):
+            if column in columns_by_lower.get(owner, {}):
+                return owner, columns_by_lower[owner][column]
+        owners = [name for name, cols in columns_by_lower.items()
+                  if column in cols]
+        if len(owners) == 1:
+            return owners[0], columns_by_lower[owners[0]][column]
+        return None
+
     for key in ("intent", "operation", "granularity", "sort", "chart",
                 "scope"):
         if isinstance(raw.get(key), str):
@@ -6280,24 +6339,40 @@ def validate_understanding(raw, catalog) -> dict:
     for key in ("entity_table", "measure_table", "dimension_table"):
         value = raw.get(key)
         if value:
-            if value in vocab.tables:
-                out[key] = value
+            table = canon_table(value)
+            if table:
+                out[key] = table
             else:
                 dropped.append(f"{key}={value}")
     for tkey, ckey in (("measure_table", "measure_column"),
                        ("dimension_table", "dimension_column")):
         value = raw.get(ckey)
-        if value:
-            table = out.get(tkey) or raw.get(tkey) or ""
-            if vocab.column(table, value) is not None:
-                out[ckey] = value
+        if not value:
+            continue
+        parts = _bare_ref(value)
+        if ckey == "measure_column" and parts and parts[-1] in ("*", "1"):
+            # COUNT(*) / COUNT(1): row count, no measure column. Only
+            # valid as a count; SUM(*) etc. stays a dropped ref.
+            operation = str(out.get("operation") or "").lower()
+            if operation in ("", "count"):
+                out["operation"] = "count"
+                out[ckey] = ""
+                if not out.get(tkey) and out.get("entity_table"):
+                    out[tkey] = out["entity_table"]
             else:
                 dropped.append(f"{ckey}={value}")
+            continue
+        resolved = canon_column(out.get(tkey) or raw.get(tkey), value)
+        if resolved:
+            out[tkey], out[ckey] = resolved
+        else:
+            dropped.append(f"{ckey}={value}")
     filters = []
     for f in raw.get("filters") or []:
-        if isinstance(f, dict) and vocab.column(
-                f.get("table", ""), f.get("column", "")) is not None:
-            filters.append({"table": f["table"], "column": f["column"],
+        resolved = canon_column(f.get("table"), f.get("column")) \
+            if isinstance(f, dict) else None
+        if resolved:
+            filters.append({"table": resolved[0], "column": resolved[1],
                             "op": f.get("op", "="), "value": f.get("value")})
         else:
             dropped.append(f"filter={f}")

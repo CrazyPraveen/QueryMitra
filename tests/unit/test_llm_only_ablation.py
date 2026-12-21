@@ -169,6 +169,30 @@ def test_llm_only_unknown_declared_ref_fails_gate():
         assert out["sql"] is None
 
 
+def test_llm_only_qualified_declared_refs_and_count_star_pass_gate():
+    # Groq-style declared understanding: schema-qualified table,
+    # measure_column="*" for COUNT(*), bare dimension column
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, run_all=True)
+        fake = FakeLlm(SqlResult(
+            intent=Intent.ANSWER,
+            sql="SELECT city, COUNT(*) AS count FROM customers "
+                "GROUP BY city",
+            explanation="customers by city", confidence=0.9,
+            understanding={"operation": "count",
+                           "entity_table": "test.customers",
+                           "measure_table": "test.customers",
+                           "measure_column": "*",
+                           "dimension_table": "test.customers",
+                           "dimension_column": "city",
+                           "filters": []}))
+        app.engine.llm = fake
+        with env(OA_LLM_ONLY="1"):
+            out = app.engine.ask("customers by city")
+        assert out["outcome"] != "slot_validation_clarify", out
+        assert out["sql"] and out["rows"] and out["live"] is True, out
+
+
 def test_config_flag_enables_without_env():
     with tempfile.TemporaryDirectory() as tmp:
         app = make_app(tmp, run_all=True, llm_only=True)

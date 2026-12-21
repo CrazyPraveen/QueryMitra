@@ -182,5 +182,57 @@ def test_chat_followup_chain_and_scope_end_to_end():
         assert out["chart"], out
 
 
+
+
+def test_slot_gate_schema_qualified_refs_and_count_star():
+    from ocientai.services import understanding as U
+    declared = {"operation": "count", "entity_table": "test.customers",
+                "measure_table": "test.customers", "measure_column": "*",
+                "dimension_table": "test.customers",
+                "dimension_column": "city", "filters": []}
+    checked = U.validate_understanding(declared, CAT)
+    assert checked["valid"] and not checked["dropped"], checked
+    assert checked["understanding"]["entity_table"] == "customers"
+    assert checked["understanding"]["measure_column"] == ""
+    assert checked["understanding"]["dimension_column"] == "city"
+    # qualified SQL and unqualified SQL both satisfy the slots
+    for sql in ("SELECT city, COUNT(*) AS count FROM test.customers "
+                "GROUP BY city",
+                "SELECT city, COUNT(*) AS count FROM customers "
+                "GROUP BY city",
+                "SELECT c.city, COUNT(1) AS count FROM `test`.`customers` c "
+                "GROUP BY c.city"):
+        gate = critic.validate_slots(sql, declared, CAT)
+        assert gate["ok"], (sql, gate)
+        assert critic.verify_sql(sql, "customers by city", CAT)["ok"], sql
+    # variants: quoted/case/column-qualified refs, inferred dimension
+    # table, qualified filter
+    for raw in (
+            {"operation": "count", "entity_table": "`test`.`customers`",
+             "measure_column": "customers.*",
+             "dimension_column": "customers.city", "filters": []},
+            {"operation": "count", "entity_table": "TEST.Customers",
+             "dimension_column": "city", "filters": []},
+            {"operation": "count", "entity_table": "customers",
+             "dimension_column": "city",
+             "filters": [{"table": "test.customers",
+                          "column": "customers.segment", "op": "=",
+                          "value": "retail"}]}):
+        checked = U.validate_understanding(raw, CAT)
+        assert checked["valid"], (raw, checked)
+        assert checked["understanding"]["dimension_table"] == "customers"
+    # still strict: unknown qualified table, ghost dimension, SUM(*),
+    # and a dropped GROUP BY all fail
+    for raw in ({"operation": "count", "entity_table": "test.spaceships"},
+                {"operation": "count", "entity_table": "customers",
+                 "dimension_column": "ghost"},
+                {"operation": "sum", "entity_table": "customers",
+                 "measure_column": "*"}):
+        assert not U.validate_understanding(raw, CAT)["valid"], raw
+    gate = critic.validate_slots(
+        "SELECT COUNT(*) FROM test.customers", declared, CAT)
+    assert not gate["ok"] and "group" in gate["missing"], gate
+
+
 if __name__ == "__main__":
     run_tests(globals())

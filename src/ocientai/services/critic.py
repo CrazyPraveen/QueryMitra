@@ -59,15 +59,28 @@ def _detail_values(detail, keys):
     return found
 
 
+def _bare(value) -> str:
+    """Last bare part of a possibly qualified/quoted identifier.
+
+    ``test.customers`` / `` `test`.`customers` `` / ``customers.city``
+    address the catalog refs ``customers`` / ``city``; qualifiers are
+    addressing, not different tables/columns."""
+    if not isinstance(value, str):
+        return ""
+    parts = [p.strip().strip('"`[]') for p in value.strip().split(".")]
+    parts = [p for p in parts if p]
+    return parts[-1] if parts else ""
+
+
 def _norm_filters(raw) -> list[dict]:
     out = []
     for f in raw or []:
         if not isinstance(f, dict):
             continue
-        column = f.get("column") or f.get("col") or ""
+        column = _bare(f.get("column") or f.get("col") or "")
         if not column:
             continue
-        out.append({"table": f.get("table", ""), "column": column,
+        out.append({"table": _bare(f.get("table", "")), "column": column,
                     "op": str(f.get("op") or f.get("operator") or "=").lower(),
                     "value": f.get("value", f.get("values"))})
     return out
@@ -77,12 +90,16 @@ def _norm_measures(slots: dict, expected: dict) -> list[dict]:
     measures = []
     op = str(slots.get("operation") or "").lower()
     agg = _AGG_FOR_OP.get(op)
-    if agg and slots.get("measure_column"):
-        measures.append({"agg": agg, "column": slots["measure_column"],
-                         "table": slots.get("measure_table", "")})
+    measure_column = _bare(slots.get("measure_column") or "")
+    if agg == "COUNT" and measure_column in ("*", "1"):
+        # declared COUNT(*) / COUNT(1): row-count slot, no column
+        measure_column = ""
+    if agg and measure_column:
+        measures.append({"agg": agg, "column": measure_column,
+                         "table": _bare(slots.get("measure_table", ""))})
     elif agg == "COUNT":
         measures.append({"agg": "COUNT", "column": "",
-                         "table": slots.get("entity_table", "")})
+                         "table": _bare(slots.get("entity_table", ""))})
     # extra measures declared in detail / expected (multi-measure,
     # follow-up "add <measure>"): [{agg|operation, column, table}]
     extra = []
@@ -98,8 +115,12 @@ def _norm_measures(slots: dict, expected: dict) -> list[dict]:
                 str(m.get("agg") or m.get("operation") or "sum").lower(),
                 str(m.get("agg") or "SUM").upper())
             entry = {"agg": m_agg,
-                     "column": m.get("column") or m.get("measure_column"),
-                     "table": m.get("table") or m.get("measure_table", "")}
+                     "column": _bare(m.get("column")
+                                     or m.get("measure_column") or ""),
+                     "table": _bare(m.get("table")
+                                    or m.get("measure_table", ""))}
+            if entry["agg"] == "COUNT" and entry["column"] in ("*", "1"):
+                entry["column"] = ""
             if entry not in measures:
                 measures.append(entry)
     return measures
@@ -260,6 +281,12 @@ def validate_slots(sql: str, understanding=None, catalog=None,
     """
     expected = expected or {}
     slots = _as_dict(understanding)
+    # declared refs may be schema/table-qualified (test.customers,
+    # customers.city) or COUNT(*) spelled measure_column="*"
+    for key in ("entity_table", "measure_table", "dimension_table",
+                "measure_column", "dimension_column"):
+        if slots.get(key):
+            slots[key] = _bare(str(slots[key]))
     issues: list[str] = []
     missing: list[str] = []
 
@@ -297,34 +324,38 @@ def validate_slots(sql: str, understanding=None, catalog=None,
             # for entity/measure are not hard requirements there
             continue
         if slots.get(key):
-            required_tables.add(str(slots[key]).lower())
-    required_tables.update(str(t).lower()
+            required_tables.add(_bare(str(slots[key])).lower())
+    required_tables.update(_bare(str(t)).lower()
                            for t in slots.get("distinct_tables") or [])
     required_tables.update(f["table"].lower() for f in filters if f["table"])
     for value in _detail_values(slots.get("detail") or {},
                                 {"join_tables", "join_table", "tables",
                                  "second_table", "related_table"}):
         if isinstance(value, str):
-            required_tables.add(value.lower())
+            required_tables.add(_bare(value).lower())
         elif isinstance(value, (list, tuple)):
-            required_tables.update(str(v).lower() for v in value)
-    required_tables.update(str(t).lower()
+            required_tables.update(_bare(str(v)).lower() for v in value)
+    required_tables.update(_bare(str(t)).lower()
                            for t in expected.get("tables") or [])
     if known_tables is not None:
         required_tables &= known_tables
-    used_tables = {m.lower() for m in
-                   re.findall(r"\b(?:from|join)\s+\"?\[?(\w+)", low)}
+    # schema-qualified FROM/JOIN (test.customers, `test`.`customers`)
+    # addresses the catalog table customers
+    used_tables = {m.lower() for m in re.findall(
+        r'\b(?:from|join)\s+(?:[\w"`\[\]]+\s*\.\s*)?'
+        r'["`\[]?(\w+)', low)}
     # entity represented through its key in another table (distinct
     # customers counted via orders.customer_id), or as a noun modifier
     # of a measure resolved to a different table (order amount ->
     # order_items.line_amount), needs no direct FROM/JOIN
-    entity = str(slots.get("entity_table") or "").lower()
+    entity = _bare(str(slots.get("entity_table") or "")).lower()
     if entity and entity in required_tables and catalog:
         entity_table = next((t for t in catalog.tables
                              if t.name.lower() == entity), None)
         pk_cols = [c.name.lower() for c in entity_table.columns
                    if c.is_primary_key] if entity_table else []
-        measure_table = str(slots.get("measure_table") or "").lower()
+        measure_table = _bare(str(slots.get("measure_table")
+                                  or "")).lower()
         if any(re.search(r"\b" + re.escape(pk) + r"\b", low)
                for pk in pk_cols) or (
                 measure_table and measure_table != entity
@@ -431,7 +462,7 @@ def validate_slots(sql: str, understanding=None, catalog=None,
             fail("measure", "understood count is not in the SQL")
 
     # --- distinct --------------------------------------------------------
-    distinct_cols = [d.get("column") for d in
+    distinct_cols = [_bare(d.get("column") or "") for d in
                      slots.get("distinct_columns") or []
                      if isinstance(d, dict) and d.get("column")]
     if slots.get("distinct_mode") or distinct_cols:
@@ -445,19 +476,20 @@ def validate_slots(sql: str, understanding=None, catalog=None,
     # --- grouping --------------------------------------------------------
     group_cols = []
     if slots.get("dimension_column"):
-        group_cols.append(slots["dimension_column"])
+        group_cols.append(_bare(slots["dimension_column"]))
     for value in _detail_values(slots.get("detail") or {},
                                 {"dimension_columns", "group_columns",
                                  "second_dimension_column"}):
         if isinstance(value, str):
-            group_cols.append(value)
+            group_cols.append(_bare(value))
         elif isinstance(value, (list, tuple)):
-            group_cols.extend(str(v) for v in value)
+            group_cols.extend(_bare(str(v)) for v in value)
     if expected.get("group_columns"):
         # an explicit dimension-switch transform replaces the grouping
-        group_cols = list(expected["group_columns"])
+        group_cols = [_bare(str(c)) for c in expected["group_columns"]]
     else:
-        group_cols.extend(expected.get("group_columns") or [])
+        group_cols.extend(_bare(str(c))
+                          for c in expected.get("group_columns") or [])
     granularity = expected.get("granularity") or slots.get("granularity")
     group_clause = _clause(low, r"group\s+by",
                            (r"having", r"order\s+by", r"limit"))
@@ -585,7 +617,9 @@ def verify_sql(sql: str, question: str, catalog, metrics=None,
         return {"ok": False, "issues": ["no SQL generated"], "warnings": []}
     lowered = sql.lower()
     known_tables = {t.name.lower() for t in catalog.tables} if catalog else set()
-    used = {m.lower() for m in re.findall(r"\b(?:FROM|JOIN)\s+\"?\[?(\w+)", sql, re.I)}
+    used = {m.lower() for m in re.findall(
+        r'\b(?:FROM|JOIN)\s+(?:[\w"`\[\]]+\s*\.\s*)?'
+        r'["`\[]?(\w+)', sql, re.I)}
     unknown = used - known_tables - {"select"}
     # CTE names are defined in WITH ... AS — exclude them
     ctes = {m.lower() for m in re.findall(r"(?:WITH|,)\s+(\w+)\s+AS\s*\(", sql, re.I)}

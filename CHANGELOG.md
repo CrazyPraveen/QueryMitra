@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.14.2 — slot gate: qualified refs + COUNT(*) declared slots (21 Dec 2026)
+- LLM-declared understanding normalises schema-qualified refs
+  (`test.customers`, `` `test`.`customers` ``, `customers.city`) to
+  catalog tables/columns instead of dropping them as unknown; a bare
+  dimension column (`city`) resolves against the declared/entity
+  table (or unique catalog owner) with its table inferred.
+- `measure_column="*"` (or `"1"`/`customers.*`) is the COUNT(*)
+  row-count slot when operation is count; `SUM(*)` stays invalid.
+- Slot gate / critic treat qualified FROM/JOIN in SQL
+  (`FROM test.customers`) as the catalog table; unknown qualified
+  tables, ghost columns and dropped GROUP BY still fail the gate.
+
 ## v1.14.1 — Groq/OpenAI-compatible 403 fix (21 Dec 2026)
 - Base URL normalisation: `.../openai/v1`, `.../openai`, trailing
   slash, or a pasted full `/v1/chat/completions` endpoint all resolve
