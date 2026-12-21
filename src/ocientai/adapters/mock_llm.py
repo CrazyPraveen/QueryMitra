@@ -428,7 +428,8 @@ class MockLlmProvider:
             if intent is Intent.SQL_ONLY:
                 result_intent = Intent.SQL_ONLY
             chart_spec = ChartSpec(chart[0], chart[1], chart[2],
-                                   explanation) if chart else None
+                                   explanation) if chart and \
+                self._chart_sane(chart[0], chart[1], chart[2]) else None
             if intent is Intent.CHART and chart_spec is None:
                 dims = (parsed.detail or {}).get("dims") or []
                 measures = (parsed.detail or {}).get("measures") or []
@@ -437,11 +438,12 @@ class MockLlmProvider:
                         (t for t in ("pie", "bar", "line")
                          if re.search(rf"\b{t}\b",
                                       question.lower())), "bar")
-                    chart_spec = ChartSpec(
-                        chart_type, dims[0].get("alias", "dimension"),
-                        measures[0].get("alias", "value"),
-                        explanation)
-                    result_intent = Intent.CHART
+                    x_alias = dims[0].get("alias", "dimension")
+                    y_alias = measures[0].get("alias", "value")
+                    if self._chart_sane(chart_type, x_alias, y_alias):
+                        chart_spec = ChartSpec(
+                            chart_type, x_alias, y_alias, explanation)
+                        result_intent = Intent.CHART
             if result_intent is Intent.CHART and chart_spec is None:
                 result_intent = Intent.ANSWER
             return self._ok(result_intent, sql, explanation,
@@ -451,6 +453,17 @@ class MockLlmProvider:
             return None
 
     # ------------------------------------------------------------- helpers
+    @staticmethod
+    def _chart_sane(chart_type: str, x: str, y: str) -> bool:
+        """A pie needs a categorical dimension on x: never a
+        percentage/share measure (single-row percentage answers
+        have no dimension, so x=percentage is nonsense), and
+        never x == y."""
+        if chart_type != "pie":
+            return True
+        return bool(x) and x != y and not re.search(
+            r"(percentage|percent|_pct|share)", x or "")
+
     @staticmethod
     def _clarify(message: str) -> SqlResult:
         result = SqlResult(Intent.CLARIFY, None, message,
@@ -2343,10 +2356,15 @@ class MockLlmProvider:
         agg = f"SUM({aliases[measure[0].name]}.{measure[1]})"
         key, label = self._cx_key(entity), entity.label_col()
         where = self._where(self._cx_hit_clauses(hits, aliases))
-        sql = (f"WITH x AS (SELECT {dim_expr} AS {dim[1]}, e.{label}, "
-               f"{agg} AS total, ROW_NUMBER() OVER (PARTITION BY "
-               f"{dim_expr} ORDER BY {agg} DESC) AS rn FROM {from_sql}"
-               f"{where} GROUP BY {dim_expr}, e.{key}, e.{label}) "
+        # Group first, rank over aliases second: a window over the
+        # aggregate/grouping expression in the grouped SELECT is
+        # rejected by MySQL/TiDB under ONLY_FULL_GROUP_BY.
+        sql = (f"WITH grouped AS (SELECT {dim_expr} AS {dim[1]}, "
+               f"e.{label} AS {label}, {agg} AS total FROM {from_sql}"
+               f"{where} GROUP BY {dim_expr}, e.{key}, e.{label}), "
+               f"x AS (SELECT {dim[1]}, {label}, total, ROW_NUMBER() "
+               f"OVER (PARTITION BY {dim[1]} ORDER BY total DESC, "
+               f"{label} ASC) AS rn FROM grouped) "
                f"SELECT {dim[1]}, {label}, total FROM x WHERE rn=1")
         return self._ok(ctx.table_intent, sql,
                         f"Top {_singular(entity.name)} per {dim[1]} via "
@@ -2751,6 +2769,12 @@ class MockLlmProvider:
                     if not _is_dimension(table, col):
                         continue
                     full = " ".join(_col_parts(col))
+                    if col in table.pk and phrase != full:
+                        # Row-identity column named by its row noun
+                        # ("by trips" -> trip_id) counts rows; it is
+                        # never a grouping dimension beside a real
+                        # one.  Explicit "by trip id" still groups.
+                        continue
                     base = " ".join(_col_base(table, col))
                     score = 0
                     if phrase in (full, base):
@@ -2841,10 +2865,11 @@ class MockLlmProvider:
                f"{self._where(clauses)} GROUP BY {dim_expr} ORDER BY {order}{limit}")
         _explicit = next((t for t in ("pie", "bar", "line")
                           if re.search(rf"\b{t}\b", q)), "")
-        chart = ChartSpec("line" if temporal else (_explicit or "bar"),
-                          dim_label, alias,
+        _chart_type = "line" if temporal else (_explicit or "bar")
+        chart = ChartSpec(_chart_type, dim_label, alias,
                           f"{alias} by {dim_label}") \
-            if intent is Intent.CHART else None
+            if intent is Intent.CHART and self._chart_sane(
+                _chart_type, dim_label, alias) else None
         return self._ok(intent, sql,
                         f"{'Average' if func == 'AVG' else 'Revenue' if agg_col else 'Count'} "
                         f"by {dim_label} from {measure_table.name}.",

@@ -385,6 +385,157 @@ def test_entity_id_cross_count_and_explicit_measure_pin():
            "GROUP BY i.invoice_id", conn, catalog)
 
 
+def test_topn_identity_having_window_chart_classes():
+    # Taxi-like catalog WITH a row-identity PK (trip_id): the live
+    # v1.12 classes.  "by trips" is the counted metric, never a
+    # second GROUP BY trip_id; a *_count row-filter threshold is
+    # not also HAVING; peak-hour windows rank over grouped aliases
+    # (MySQL/TiDB ONLY_FULL_GROUP_BY-safe); a single-row percentage
+    # gets no pie chart.
+    spec = {
+        "customers": TAXI_SPEC["customers"],
+        "orders": TAXI_SPEC["orders"],
+        "nyc_yellow_taxi": [
+            ("trip_id", "INTEGER", 1), ("vendor_id", "INTEGER", 0),
+            ("tpep_pickup_datetime", "TEXT", 0),
+            ("tpep_dropoff_datetime", "TEXT", 0),
+            ("passenger_count", "INTEGER", 0),
+            ("trip_distance", "REAL", 0),
+            ("pu_location_id", "INTEGER", 0),
+            ("do_location_id", "INTEGER", 0),
+            ("payment_type", "INTEGER", 0),
+            ("fare_amount", "REAL", 0), ("tip_amount", "REAL", 0),
+            ("total_amount", "REAL", 0), ("airport_fee", "REAL", 0)],
+    }
+    catalog = _catalog(spec, TAXI_JOINS)
+    conn = sqlite3.connect(":memory:")
+    conn.executescript("""
+    CREATE TABLE customers(customer_id INTEGER PRIMARY KEY,
+      customer_name TEXT, email TEXT, city TEXT, segment TEXT,
+      signup_date TEXT);
+    CREATE TABLE orders(order_id INTEGER PRIMARY KEY,
+      customer_id INTEGER, order_ts TEXT, status TEXT,
+      total_amount REAL, channel TEXT);
+    CREATE TABLE nyc_yellow_taxi(trip_id INTEGER PRIMARY KEY,
+      vendor_id INTEGER, tpep_pickup_datetime TEXT,
+      tpep_dropoff_datetime TEXT,
+      passenger_count INTEGER, trip_distance REAL,
+      pu_location_id INTEGER, do_location_id INTEGER,
+      payment_type INTEGER, fare_amount REAL, tip_amount REAL,
+      total_amount REAL, airport_fee REAL);
+    """)
+    for i in range(600):
+        conn.execute(
+            "INSERT INTO nyc_yellow_taxi VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (i + 1, 1 + i % 2, f"2024-01-{1 + i % 28:02d} {i % 24:02d}:15:00",
+             f"2024-01-{1 + i % 28:02d} {i % 24:02d}:45:00",
+             1 + i % 6, 1.0 + i % 10, 100 + i % 5, 200 + i % 4,
+             1 + i % 2, 10.0 + i % 20, 2.0, 15.0 + i % 20,
+             1.25 if i % 4 == 0 else 0.0))
+    for i in range(1, 61):
+        conn.execute("INSERT INTO customers VALUES (?,?,?,?,?,?)",
+                     (i, f"C{i}", f"c{i}@x.com",
+                      ["Chennai", "Mumbai"][i % 2],
+                      ["retail", "wholesale"][i % 2], "2023-01-05"))
+        conn.execute("INSERT INTO orders VALUES (?,?,?,?,?,?)",
+                     (i, 1 + i % 10, "2024-01-01", "done", 10.0, "web"))
+    conn.commit()
+
+    def ask(question, dialect="sqlite"):
+        parsed = U.understand(question, catalog, [], [])
+        composed = U.compose_sql(parsed, catalog, dialect)
+        assert composed is not None, (question, parsed.ambiguities)
+        return composed
+
+    # top-N dimension: identity column never joins the grouping
+    for question, gold in (
+            ("top 10 pickup locations by trips",
+             "SELECT pu_location_id, COUNT(*) c FROM nyc_yellow_taxi "
+             "GROUP BY 1 ORDER BY c DESC LIMIT 10"),
+            ("top 5 dropoff locations by trips",
+             "SELECT do_location_id, COUNT(*) c FROM nyc_yellow_taxi "
+             "GROUP BY 1 ORDER BY c DESC LIMIT 5"),
+            ("top 10 vendors by trips",
+             "SELECT vendor_id, COUNT(*) c FROM nyc_yellow_taxi "
+             "GROUP BY 1 ORDER BY c DESC LIMIT 10"),
+            ("top 10 customers by orders",
+             "SELECT c.customer_name, COUNT(*) FROM orders o "
+             "JOIN customers c ON o.customer_id = c.customer_id "
+             "GROUP BY 1 ORDER BY 2 DESC LIMIT 10")):
+        sql, _chart, _expl = ask(question)
+        assert "trip_id" not in sql and "order_id" not in sql, sql
+        assert sorted(map(str, conn.execute(sql).fetchall())) == \
+            _gold(conn, gold), (question, sql)
+    # explicit identity grouping still works when named in full
+    sql, _c, _e = ask("count by trip id")
+    assert "GROUP BY trip_id" in sql, sql
+
+    # peak hour by weekday: grouped subquery, window over aliases;
+    # no ungrouped timestamp / aggregate inside the window (the
+    # MySQL/TiDB execution failure), sqlite executes to gold rows
+    sql, _c, _e = ask("Peak hour by day of week for taxi pickups",
+                      dialect="mysql")
+    assert "PARTITION BY `day_of_week` ORDER BY `count` DESC" in sql, sql
+    assert "PARTITION BY DAYOFWEEK" not in sql, sql
+    assert "ORDER BY COUNT(*)" not in sql, sql
+    assert "GROUP BY DAYOFWEEK(tpep_pickup_datetime) - 1, " \
+        "HOUR(tpep_pickup_datetime)" in sql, sql
+    sql, _c, _e = ask("Peak hour by day of week for taxi pickups")
+    rows = conn.execute(sql).fetchall()
+    assert len(rows) == 7 and all(r[2] >= 1 for r in rows), rows
+    sql, _c, _e = ask(
+        "top 3 dropoff locations for each pickup location "
+        "by trip count", dialect="mysql")
+    assert "PARTITION BY `pu_location_id` ORDER BY `count` DESC" \
+        in sql, sql
+
+    # redundant HAVING: row-filter threshold reused once only;
+    # genuine grouped thresholds keep HAVING
+    sql, _c, _e = ask("trips with passenger count more than 3")
+    assert "HAVING" not in sql and "passenger_count > 3" in sql, sql
+    assert conn.execute(sql).fetchone()[0] == 300
+    sql, _c, _e = ask("trips by vendor with passenger count more than 3")
+    assert "HAVING" not in sql, sql
+    sql, _c, _e = ask("customers per city where count at least 10")
+    assert "HAVING COUNT(*) >= 10" in sql, sql
+    sql, _c, _e = ask(
+        "For each payment type, show trip count, average fare, "
+        "total tip, and tip as percentage of fare, only where "
+        "trips above 100, sorted by total tip descending")
+    assert "HAVING COUNT(*) > 100" in sql, sql
+
+    # chart sanity: single-row percentage -> no chart at all;
+    # grouped share pie (x=segment) stays
+    _sql, chart, _e = ask(
+        "What percentage of trips had airport fee and what was "
+        "their average total vs trips without")
+    assert chart is None, chart
+    _sql, chart, _e = ask("segment wise customer share percent pie chart")
+    assert chart == ("pie", "segment", "count"), chart
+
+    # mock direct path agrees on the same classes (mysql dialect)
+    lines = ["DIALECT: mysql"]
+    for table in catalog.tables:
+        cols = [" ".join([c.name, c.data_type]
+                         + (["PK"] if c.is_primary_key else []))
+                for c in table.columns]
+        lines.append(f"TABLE {table.name} ({'; '.join(cols)})")
+    lines.append("JOIN orders.customer_id = customers.customer_id")
+    prompt = "\n".join(lines)
+    result = MockLlmProvider().generate_sql(
+        "sys", prompt + "\nQUESTION: top 10 pickup locations by trips")
+    assert "trip_id" not in (result.sql or ""), result.sql
+    assert "GROUP BY pu_location_id" in result.sql, result.sql
+    result = MockLlmProvider().generate_sql(
+        "sys", prompt + "\nQUESTION: Peak hour by day of week "
+        "for taxi pickups")
+    assert "PARTITION BY `day_of_week`" in (result.sql or ""), result.sql
+    result = MockLlmProvider().generate_sql(
+        "sys", prompt + "\nQUESTION: What percentage of trips had "
+        "airport fee and what was their average total vs trips without")
+    assert result.chart is None, result.chart
+
+
 def test_mock_direct_agrees():
     catalog = _catalog(TAXI_SPEC, TAXI_JOINS)
     lines = ["DIALECT: sqlite"]

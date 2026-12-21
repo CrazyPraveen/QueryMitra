@@ -242,6 +242,7 @@ class App:
             if isinstance(result.get("cost"), dict) else 0
         result["tenant_id"] = tid
         result["usage"] = self.tenants.record_usage(tid, tokens=tokens)
+        result = self._sanitize_chart(result)
         if page is not None and result.get("rows") is not None:
             from ocientai.services.export import paginate
             paged = paginate(result["rows"], page,
@@ -250,6 +251,34 @@ class App:
                       "pagination": {k: v for k, v in paged.items() if k != "rows"}}
         elif trim_payload:
             result = self._trim_chat_payload(result)
+        return result
+
+    @staticmethod
+    def _sanitize_chart(result: dict) -> dict:
+        """Drop nonsensical chart specs at the API boundary,
+        whatever produced them (composer, recommender, follow-up
+        override): a pie needs a categorical dimension and more
+        than one slice, and a percentage/share measure is never a
+        categorical x.  Single-row percentage answers (percentage,
+        average_with, average_without) must not render as a pie
+        with x=percentage.  Legit grouped share pies (x=segment,
+        y=share_pct, several rows) pass through untouched."""
+        chart = result.get("chart")
+        if not isinstance(chart, dict) or not chart:
+            return result
+        rows = result.get("rows")
+        row_count = len(rows) if isinstance(rows, list) else None
+        x = str(chart.get("x") or "")
+        y = str(chart.get("y") or "")
+        chart_type = str(chart.get("chart_type") or "")
+        percentage_x = any(word in x.lower() for word in (
+            "percentage", "percent", "_pct", "share"))
+        if (chart_type == "pie" and (
+                percentage_x or x == y
+                or (row_count is not None and row_count <= 1))) or (
+                percentage_x and row_count is not None
+                and row_count <= 1):
+            return {**result, "chart": None}
         return result
 
     def _trim_chat_payload(self, result: dict) -> dict:
@@ -535,16 +564,54 @@ class _Handler(BaseHTTPRequestHandler):
     Content-Length or chunked encoding, request bodies are always
     consumed before the next request on the connection, a response is
     serialised fully before any byte is written (never partial JSON),
-    and a broken pipe never triggers a second response. The previous
-    HTTP/1.0 default + unconsumed bodies + error-after-partial-write
-    produced truncated/IncompleteRead responses behind proxies."""
+    headers+body go out in a single write, and a broken pipe never
+    triggers a second response. The previous HTTP/1.0 default +
+    unconsumed bodies + error-after-partial-write produced
+    truncated/IncompleteRead responses behind proxies.
+
+    Two proxy-era failure modes are bounded here as well: idle
+    keep-alive connections must not hold the bounded handler-thread
+    pool (a proxy pooling upstream connections otherwise stalls
+    every new request until its own timeout kills it mid-response
+    -- the urllib IncompleteRead pattern, while curl's fresh
+    connection per request stayed fine), so waiting for the next
+    request line gets a short idle timeout; and a slow chat
+    computation sends chunked heartbeat whitespace so no proxy
+    sees an idle connection and closes it before the answer."""
 
     app: App  # set per-instance-class by make_handler
     limiter: security.RateLimiter
     protocol_version = "HTTP/1.1"
     server_version = "OcientAI"
     sys_version = ""
-    timeout = 60  # per socket read/write; idle keep-alive threads die
+    timeout = 60  # per socket read/write during a request
+
+    def _idle_timeout(self) -> float:
+        try:
+            value = float(self.app.config.perf_flag(
+                "http_keep_alive_idle_seconds", 5))
+        except Exception:
+            value = 5.0
+        return max(0.5, min(30.0, value))
+
+    def handle_one_request(self) -> None:
+        # Short timeout while waiting for the (next) request line:
+        # idle keep-alive / pre-opened proxy connections release
+        # their handler thread in seconds, not a minute.
+        try:
+            self.connection.settimeout(self._idle_timeout())
+        except (OSError, AttributeError):
+            pass
+        super().handle_one_request()
+
+    def parse_request(self) -> bool:
+        # Request line arrived: restore the full timeout for
+        # headers, body upload and the response write.
+        try:
+            self.connection.settimeout(self.timeout)
+        except (OSError, AttributeError):
+            pass
+        return super().parse_request()
 
     def setup(self) -> None:
         super().setup()
@@ -621,12 +688,18 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Connection",
                              "close" if self.close_connection
                              else "keep-alive")
-            self.end_headers()
+            # Headers and body in ONE write: flushing headers first
+            # lets a proxy start a chunked response to the client
+            # and then truncate it if the body write stalls or the
+            # connection is recycled between the two writes.
+            self._headers_buffer.append(b"\r\n")
+            head = b"".join(self._headers_buffer)
+            self._headers_buffer = []
         except (BrokenPipeError, ConnectionResetError, OSError) as exc:
             log.debug("client disconnected during headers: %s", exc)
             self.close_connection = True
             return False
-        return True if head_only or not body else self._write(body)
+        return self._write(head if head_only else head + body)
 
     def _send_error(self, exc: Exception) -> None:
         """Complete JSON error, exactly once. If a response already
@@ -910,11 +983,77 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _post_chat(self) -> None:
         body = self._body()
-        self._send(self._t().chat(body.get("question", ""),
+        question = body.get("question", "")
+        if not isinstance(question, str) or not question.strip():
+            raise ValueError("question is required")
+        app = self._t()
+
+        def compute() -> dict:
+            return app.chat(question,
                             session_id=body.get("session_id", ""),
                             role=body.get("role"),
                             page=body.get("page"),
-                            page_size=body.get("page_size")))
+                            page_size=body.get("page_size"))
+
+        # Fast path unchanged: complete JSON with Content-Length,
+        # real HTTP status on error.  Only a computation still
+        # running after the heartbeat threshold switches to
+        # chunked encoding with whitespace heartbeat chunks (JSON
+        # allows leading whitespace; urllib/curl/fetch all parse
+        # it), so a proxy never sees an idle connection to close
+        # mid-answer.  An error after heartbeats began can no
+        # longer change the status line, so it travels as the
+        # usual error JSON body with code/status fields.
+        try:
+            threshold = float(self.app.config.perf_flag(
+                "http_heartbeat_after_seconds", 4))
+        except Exception:
+            threshold = 4.0
+        threshold = max(0.01, min(30.0, threshold))
+        outcome: dict[str, Any] = {}
+
+        def run() -> None:
+            try:
+                outcome["result"] = compute()
+            except Exception as exc:  # noqa: BLE001 - re-raised below
+                outcome["error"] = exc
+
+        worker = threading.Thread(target=run, daemon=True,
+                                  name="ocientai-chat")
+        worker.start()
+        worker.join(threshold)
+        if not worker.is_alive():
+            if "error" in outcome:
+                raise outcome["error"]
+            self._send(outcome["result"])
+            return
+        if not self._send_chunked_start(200, "application/json"):
+            return
+        try:
+            while worker.is_alive():
+                if not self._write_chunk(b" "):
+                    return
+                worker.join(threshold)
+            if "error" in outcome:
+                exc = outcome["error"]
+                payload = error_payload(exc)
+                payload["code"] = getattr(exc, "code", None) or (
+                    "validation_error" if isinstance(
+                        exc, (ValueError, KeyError, TypeError))
+                    else "internal_error")
+                payload["status"] = int(
+                    getattr(exc, "status", 0) or (
+                        400 if isinstance(
+                            exc, (ValueError, KeyError, TypeError))
+                        else 500))
+                data = json.dumps(payload, default=str,
+                                  separators=(",", ":")).encode()
+            else:
+                data = json.dumps(outcome["result"], default=str,
+                                  separators=(",", ":")).encode()
+            self._write_chunk(data)
+        finally:
+            self._end_chunked()
 
     def _post_refresh(self) -> None:
         parts = [p for p in self.path.split("/") if p][2:]

@@ -118,5 +118,46 @@ def test_prompt_context_carries_decision():
     assert "NEW QUESTION" in new and "reset" in new.lower(), new
 
 
+def test_metadata_reset_and_bare_table_are_new():
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, run_all=True)
+        outs = _chain(app, ["customers by city", "only retail",
+                            "show tables", "tables", "schema",
+                            "reset", "customers?"])
+        for out in outs[2:5]:
+            assert out["intent"] == "metadata_question", out
+            assert out["conversation_decision"]["decision"] == "new", out
+        assert "Context cleared" in outs[5]["answer"], outs[5]
+        assert outs[6]["conversation_decision"]["decision"] == "new", outs[6]
+        assert outs[6].get("sql"), outs[6]
+
+
+def test_wrapped_ranked_remove_breakdown_value_replace():
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, run_all=True)
+        outs = _chain(app, ["customers by city", "only retail", "pie",
+                            "top 3", "sort ascending", "wholesale",
+                            "remove segment filter",
+                            "break down by segment"])
+        sql = [o.get("sql") or "" for o in outs]
+        assert "segment = 'wholesale'" in sql[5], sql[5]
+        assert "retail" not in sql[5] and " IN " not in sql[5], sql[5]
+        assert "segment =" not in sql[6], sql[6]
+        assert "GROUP BY segment" in sql[7], sql[7]
+        # applied chip never re-offered
+        assert "Only wholesale" not in (outs[5].get("followups") or [])
+
+
+def test_granularity_entity_new_then_weekly_instead():
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, run_all=True)
+        outs = _chain(app, ["orders by status", "monthly orders",
+                            "weekly instead"])
+        assert outs[1]["conversation_decision"]["decision"] == "new", outs[1]
+        assert "GROUP BY" in outs[1]["sql"], outs[1]["sql"]
+        assert outs[2]["conversation_decision"]["decision"] == "followup"
+        assert "weekday" in outs[2]["sql"], outs[2]["sql"]
+
+
 if __name__ == "__main__":
     run_tests(globals())

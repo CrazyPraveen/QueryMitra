@@ -177,6 +177,17 @@ class ChatEngine:
                 live=False, followup=False,
                 conversation_decision=ctx.decision)
         if decision["decision"] == "new":
+            if decision.get("kind") == "reset" and not \
+                    (decision.get("question") or "").strip():
+                return self._finish(
+                    ctx.raw_question, Intent.CLARIFY, None,
+                    "Context cleared. Ask a new question about your "
+                    "database.", [], [], None, [], ctx.started,
+                    scope="in_scope", outcome="answered",
+                    session_id=ctx.session_id,
+                    catalog_version=self.store.catalog_version(),
+                    live=False, followup=False,
+                    conversation_decision=ctx.decision)
             ctx.question = decision.get("question") or ctx.question
             ctx.followup = False
             return None
@@ -299,6 +310,7 @@ class ChatEngine:
                 f"{t.name} ({len(t.columns)} columns)" for t in ctx.catalog.tables)
             return self._finish(ctx.question, ctx.intent, None, answer, [], [], None,
                                 [], ctx.started, scope="in_scope", outcome="answered",
+                                conversation_decision=ctx.decision,
                                 session_id=ctx.session_id,
                                 catalog_version=ctx.catalog_version, live=False)
         return None
@@ -873,6 +885,26 @@ class ChatEngine:
         # Only auto-insights are checked/stripped; the answer itself is
         # built from the rows. Failures are internal (logged, recorded in
         # output_guardrail) — users just see fewer insights, no alarm.
+        # chips regenerate from the new state: never re-offer the
+        # chip just applied or one already encoded in the SQL
+        _sql = (result.sql or "").lower()
+        _raw = (getattr(ctx, "raw_question", "") or "").lower().strip(" ?.!,")
+        def _applied(chip):
+            c = chip.lower().strip(" ?.!,")
+            if c == _raw:
+                return True
+            m = re.fullmatch(r"only (.+)", c)
+            if m and f"= '{m.group(1)}'" in _sql:
+                return True
+            m = re.match(r"exclude (.+?) and show again", c)
+            if m and f"!= '{m.group(1)}'" in _sql:
+                return True
+            m = re.match(r"top (\d+)\b", c)
+            if m and re.search(rf"\blimit {m.group(1)}\b", _sql):
+                return True
+            return False
+        narration = {**narration, "followups": [
+            c for c in narration.get("followups", []) if not _applied(c)]}
         output_check = audit.verify_narration_numbers(narration["insights"], rows)
         if not output_check["ok"]:
             log.info("output guardrail hid unverifiable insights: %s",

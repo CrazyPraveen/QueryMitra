@@ -240,24 +240,16 @@ def _resolve_value_only(question: str, prev: dict, prev_q: str,
     grounded = [_ground_value(p, prev, catalog, tenant_id) for p in parts]
     if not grounded or any(g is None for g in grounded):
         return None
-    base = prev_q
+    base, segments, chart = _segments(prev_q)
     # Replacing a value on the same column replaces the old filter
-    # ("only Chennai" then "show Mumbai alone"), never ANDs them.
-    m = re.search(r"\s+—\s+follow-up:\s+(?:only|just|exclude|excluding|"
-                  r"without)\s+(.+)$", base, flags=re.I)
-    if m:
-        old = _ground_value(m.group(1).strip(), prev, catalog, tenant_id)
-        if old and old[1:] == grounded[0][1:]:
-            base = base[:m.start()].strip()
-    else:
-        m = re.search(r"\s+only\s+([a-z0-9_ ]+)$", base, flags=re.I)
-        if m:
-            old = _ground_value(m.group(1).strip(), prev, catalog,
-                                tenant_id)
-            if old and old[1:] == grounded[0][1:]:
-                base = base[:m.start()].strip()
+    # wherever it sits in the chain, never ANDs/INs them.
+    segments = [seg for seg in segments
+                if _filter_segment_column(seg, prev, catalog,
+                                          tenant_id) != grounded[0][2]]
     values = " and ".join(g[0] for g in grounded)
-    return f"{base} — follow-up: only {values}"
+    segments.append(
+        f"only {values} {grounded[0][2].replace('_', ' ')}")
+    return _join_segments(base, segments, chart)
 
 
 def _value_only_blocked(question: str, catalog, cfg: dict,
@@ -1137,6 +1129,47 @@ def expected_slots(question: str, catalog=None, prev: dict | None = None,
     return slots
 
 
+def _unwrap_ranked(sql: str):
+    """(inner_sql, outer_order) for SELECT * FROM (...) AS ranked
+    ORDER BY key dir display wrappers, else None.  Clause surgery
+    (remove filter, regroup, value replace) must run on the inner
+    query: top-level WHERE/GROUP BY do not exist in the wrapper."""
+    m = re.match(r"\s*SELECT\s+\*\s+FROM\s*\(", sql or "", re.I)
+    if not m:
+        return None
+    depth, quote, i = 0, "", m.end() - 1
+    while i < len(sql):
+        ch = sql[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                tail = sql[i + 1:].strip().rstrip(";")
+                om = re.fullmatch(
+                    r"AS\s+ranked\s+ORDER\s+BY\s+"
+                    r"([A-Za-z_][A-Za-z0-9_]*)\s+(ASC|DESC)",
+                    tail, re.I)
+                if om:
+                    return sql[m.end():i].strip(), \
+                        f"{om.group(1)} {om.group(2).upper()}"
+                return None
+        i += 1
+    return None
+
+
+def _rewrap_ranked(sql: str, outer_order: str) -> str:
+    if not re.search(r"\blimit\s+\d+", sql, re.I):
+        return sql  # no ranked selection left to preserve
+    return (f"SELECT * FROM ({sql.rstrip().rstrip(';')}) AS ranked "
+            f"ORDER BY {outer_order}")
+
+
 def transform_followup(question: str, history: list[dict], catalog=None,
                        tenant_id: str = "", dialect: str = ""):
     """Transform the previous turn's SQL for a follow-up, or None.
@@ -1155,6 +1188,16 @@ def transform_followup(question: str, history: list[dict], catalog=None,
     if not prev_q or not prev_sql:
         return None
     question = normalise_sentence_followup(question)
+    _wrapped = _unwrap_ranked(prev_sql)
+    if _wrapped and followup_kind(question, tenant_id) not in (
+            "chart", "explain", "again", "sort"):
+        _inner, _outer = _wrapped
+        _hist = [{**prev, "sql": _inner}]
+        _res = transform_followup(question, _hist, catalog, tenant_id,
+                                  dialect)
+        if _res and _res.get("sql") and not _unwrap_ranked(_res["sql"]):
+            _res = {**_res, "sql": _rewrap_ranked(_res["sql"], _outer)}
+        return _res
     # compound edits: "only Chennai and chart it as pie",
     # "by channel, only app" -> apply each atomic edit in order
     for _sep in (" and ", ", "):
@@ -1178,6 +1221,9 @@ def transform_followup(question: str, history: list[dict], catalog=None,
                         return _second
                 break
     kind = followup_kind(question, tenant_id)
+    if not kind and _resolve_value_filter(question, prev, catalog,
+                                          tenant_id):
+        kind = "value_only"  # bare grounded value replaces same column
     if not kind and len(question.split()) <= 3:
         _hit = _match_column(question, _prev_tables(prev, catalog)
                              or list(catalog.tables))
@@ -1558,7 +1604,7 @@ def _dimension_transform(question, kind, prev, prev_q, prev_sql, catalog,
 # Conversation decision: follow-up (inherit slots) vs new question (reset)
 # ---------------------------------------------------------------------------
 _RESET = re.compile(
-    r"^\s*(new question|forget (that|it|the previous)|start over|"
+    r"^\s*(new question|forget (that|it|the previous)|start over|reset|clear( the)? (chat|context|conversation)\b|clear(?=\s*$)|start fresh|"
     r"ignore (that|the previous)|unrelated|separately|different question)"
     r"\b[:,-]?\s*", re.I)
 _ANAPHORA = re.compile(
@@ -1666,10 +1712,17 @@ def classify_turn(question: str, history: list[dict], catalog=None,
         return {"decision": "new", "kind": "", "reason": "no anchor",
                 "anchor": None, "question": question}
     q = re.sub(r"\s+", " ", (question or "")).strip()
+    _bare = q.lower().strip(" ?.!,")
+    if re.fullmatch(r"(show|list|display|give me|what are|what)?\s*"
+                    r"(the\s+)?(tables|schema|database schema|"
+                    r"table list|list of tables|columns|metadata)", _bare):
+        return {"decision": "new", "kind": "metadata",
+                "reason": "bare metadata request is always new",
+                "anchor": anchor, "question": q}
     if _RESET.search(q):
         return {"decision": "new", "kind": "reset",
                 "reason": "explicit reset", "anchor": anchor,
-                "question": _RESET.sub("", q).strip() or q}
+                "question": _RESET.sub("", q).strip()}
     offered = []
     state = anchor.get("state") or {}
     if isinstance(state, dict):
@@ -1700,6 +1753,22 @@ def classify_turn(question: str, history: list[dict], catalog=None,
             len(q.split()) >= 4 and re.search(r"\b(by|per)\b", q, re.I):
         return {"decision": "new", "kind": "",
                 "reason": "complete standalone question",
+                "anchor": anchor, "question": q}
+    if catalog is not None and re.fullmatch(
+            r"[a-z][a-z0-9_ ]*\??", _bare):
+        _tables = {t.name.lower() for t in catalog.tables} | \
+            {_singular(t.name.lower()) for t in catalog.tables} | \
+            {t.name.lower().replace("_", " ") for t in catalog.tables}
+        if _bare in _tables:
+            return {"decision": "new", "kind": "bare_table",
+                    "reason": "bare table noun is a new question",
+                    "anchor": anchor, "question": q}
+    if re.match(r"(daily|weekly|monthly|quarterly|yearly|annual)\b",
+                _bare) and _catalog_mentions(q, catalog) and \
+            len(_bare.split()) >= 2 and not re.search(
+                r"\binstead\b", _bare):
+        return {"decision": "new", "kind": "granularity_entity",
+                "reason": "complete granularity + entity question",
                 "anchor": anchor, "question": q}
     kind = followup_kind(normalised, tenant_id)
     if kind:

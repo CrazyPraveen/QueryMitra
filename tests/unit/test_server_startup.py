@@ -213,6 +213,108 @@ def test_chat_payload_trimmed_but_export_full():
         assert len(full["rows"]) == 500
 
 
+def test_chart_sanity_single_row_percentage_no_pie():
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app(tmp, run_all=True)
+        app.engine.ask = lambda *a, **k: {
+            "intent": "compare", "sql": "SELECT 1", "answer": "ok",
+            "columns": ["percentage", "average_with", "average_without"],
+            "rows": [[25.0, 23.0, 25.0]],
+            "chart": {"chart_type": "pie", "x": "percentage",
+                      "y": "average_with", "title": "nonsense"},
+            "cost": {}}
+        assert app.chat("percentage with average vs without")["chart"] \
+            is None
+        # grouped share pie (categorical x, several rows) survives
+        app.engine.ask = lambda *a, **k: {
+            "intent": "chart", "sql": "SELECT 1", "answer": "ok",
+            "columns": ["segment", "share_pct"],
+            "rows": [["retail", 60.0], ["wholesale", 40.0]],
+            "chart": {"chart_type": "pie", "x": "segment",
+                      "y": "share_pct", "title": "share"},
+            "cost": {}}
+        assert app.chat("share by segment pie")["chart"]["x"] == "segment"
+
+
+def test_slow_chat_chunked_heartbeat_and_idle_release():
+    import socket
+    import time
+    import urllib.request
+    with tempfile.TemporaryDirectory() as tmp:
+        config = make_config(tmp)
+        app = make_app(tmp, run_all=True, performance={
+            **config.performance,
+            "http_heartbeat_after_seconds": 0.05,
+            "http_keep_alive_idle_seconds": 0.5})
+
+        def slow_ask(*args, **kwargs):
+            time.sleep(0.35)
+            return {"intent": "answer", "sql": "SELECT 1",
+                    "answer": "slow ok", "columns": ["total"],
+                    "rows": [[1]], "chart": None, "cost": {}}
+
+        app.engine.ask = slow_ask
+        server, port = _serve(app)
+        try:
+            # slow chat: chunked heartbeat whitespace, then complete
+            # JSON (urllib must not see IncompleteRead)
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/chat",
+                data=json.dumps(
+                    {"question": "how many customers?"}).encode(),
+                headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                assert resp.headers.get("Transfer-Encoding") == "chunked"
+                payload = resp.read()
+            assert payload.startswith(b" ")
+            assert json.loads(payload)["answer"] == "slow ok"
+
+            # slow failure after heartbeats: complete error JSON body
+            def slow_boom(*args, **kwargs):
+                time.sleep(0.35)
+                raise RuntimeError("slow kaboom")
+
+            app.engine.ask = slow_boom
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/chat",
+                data=json.dumps(
+                    {"question": "how many customers?"}).encode(),
+                headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                payload = json.loads(resp.read())
+            assert payload["error"] == "slow kaboom"
+            assert payload["status"] == 500 and payload["code"]
+
+            # idle keep-alive connection is released promptly, so
+            # pooled proxy connections cannot hold handler threads
+            sock = socket.create_connection(("127.0.0.1", port),
+                                            timeout=15)
+            try:
+                sock.sendall(b"GET /api/health HTTP/1.1\r\n"
+                             b"Host: localhost\r\n\r\n")
+                data = b""
+                while b"\r\n\r\n" not in data or \
+                        len(data.split(b"\r\n\r\n", 1)[1]) < 2:
+                    chunk = sock.recv(4096)
+                    assert chunk, data
+                    data += chunk
+                    head, _, body = data.partition(b"\r\n\r\n")
+                    length = int(next(
+                        line.split(b":", 1)[1] for line in
+                        head.split(b"\r\n")
+                        if line.lower().startswith(b"content-length")))
+                    if len(body) >= length:
+                        break
+                assert b"keep-alive" in data.lower()
+                sock.settimeout(5)
+                assert sock.recv(4096) == b""  # server closed idle conn
+            finally:
+                sock.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 def test_store_concurrent_writes_and_cache_freshness():
     with tempfile.TemporaryDirectory() as tmp:
         app = make_app(tmp, run_all=True)

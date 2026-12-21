@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.13.0 — v1.12 live rerun fix loop (21 Dec 2026)
+- Bare metadata (tables/show tables/schema) always a new metadata
+  question, never a follow-up; reset/start over clears context;
+  bare table noun and granularity+entity are new questions, weekly
+  instead rebuilds from the monthly anchor.
+- Wrapped ranked SQL: remove-filter, break-down regroup and bare
+  value replace operate on the inner query and re-wrap, so deep
+  chains keep/drop exactly the named slot; same-column value
+  replaces, never IN-accumulates. Applied chips not re-offered.
+- Top-N dimension never groups by identity/id columns; window
+  peak-per-group MySQL alias/group execution fixed; no pie chart
+  on single-row percentage; redundant HAVING removed.
+- Server HTTP framing fixed for urllib chunked/IncompleteRead.
+- Held-out 100 questions still NOT added to few-shots.
+
 ## v1.12.0 — v1.11 live failures + conversation memory (21 Dec 2026)
 - Slot gate recognises analytic measure shapes (median window, ratio,
   ratio-percent, conditional average, percent-of-condition, list-rows

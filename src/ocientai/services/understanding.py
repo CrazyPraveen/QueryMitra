@@ -1988,6 +1988,27 @@ def _understand_dimension_fallbacks(ctx: _UnderstandCtx):
                     and base_table.column(pk) is not None:
                 # singular "by product" = the FK id dimension on X
                 u.dimension_table, u.dimension_column = base_for_fk, pk
+            elif not label and pk and u.entity_table and \
+                    u.entity_table != dim_table_name and \
+                    not u.measure_column and re.search(
+                        r"\b(?:top|bottom|highest|lowest)\s+\d+\b", text):
+                # "top 10 customers by orders": the by-entity has
+                # no label, so grouping by its primary key would
+                # make every group one row.  It is the counted
+                # metric instead: rank the named entity (its label,
+                # else its key) by rows of the by-entity table.
+                entity_table = vocab.table(u.entity_table)
+                entity_label = next(
+                    (c.name for c in entity_table.columns
+                     if "name" in c.name or "title" in c.name), "") \
+                    if entity_table is not None else ""
+                u.dimension_table = u.entity_table
+                u.dimension_column = entity_label or _pk_column(
+                    entity_table)
+                u.entity_table = dim_table_name
+                u.signals.append(
+                    f"dimension~top-counted:{u.dimension_table}."
+                    f"{u.dimension_column}")
             elif label or pk:
                 u.dimension_table = dim_table_name
                 u.dimension_column = label or pk
@@ -2018,6 +2039,29 @@ def _pk_column(table):
     singular = _singular(table.name)
     return next((c.name for c in table.columns
                  if c.name in (f"{singular}_id", "id")), "")
+
+
+def _is_identity_column(vocab, table_name, column):
+    """Row-identity column of its own table (trip_id on the taxi
+    table, customer_id on customers): flagged PK, the table's
+    singular_id/id fallback, or an id column whose base noun is a
+    row noun of the same table.  Foreign dimension ids
+    (vendor_id, pu_location_id on the taxi table) are not identity
+    columns: their base noun names no row of that table, so they
+    stay legitimate grouping dimensions."""
+    table = vocab.table(table_name) if vocab is not None else None
+    col = vocab.column(table_name, column) if vocab is not None \
+        else None
+    if table is None or col is None:
+        return False
+    if col.is_primary_key or column == _pk_column(table):
+        return True
+    if _col_kind(col, vocab.cfg) != "id":
+        return False
+    base = " ".join(_col_base(col, vocab.cfg))
+    return any(kind == "table" and tname == table_name
+               for _s, (kind, tname, _c)
+               in vocab.candidates.get(base, []))
 
 
 def _understand_entity_id(ctx: _UnderstandCtx):
@@ -3357,9 +3401,15 @@ def _analytic_parse(text, original, vocab, cfg):
             if resolved and resolved["score"] >= 68 and not (
                     entity_res
                     and entity_res["score"] > resolved["score"]):
-                dims.append({"table": resolved["table"],
+                dim_entry = {"table": resolved["table"],
                              "column": resolved["column"],
-                             "alias": resolved["column"]})
+                             "alias": resolved["column"]}
+                _top_col = vocab.column(resolved["table"],
+                                        resolved["column"])
+                if _top_col is not None and mention["phrase"] == \
+                        " ".join(_col_parts(_top_col)):
+                    dim_entry["explicit"] = True
+                dims.append(dim_entry)
                 dim_mentions.add(mention["start"])
                 explicit_dim_starts.append(mention["start"])
     for i, token in enumerate(tokens):
@@ -3442,9 +3492,11 @@ def _analytic_parse(text, original, vocab, cfg):
             continue
         if dim_res:
             _pk_col = vocab.column(dim_res["table"], dim_res["column"])
-            if _pk_col is not None and _pk_col.is_primary_key and \
+            if _pk_col is not None and _is_identity_column(
+                    vocab, dim_res["table"], dim_res["column"]) and \
                     mention["phrase"] != " ".join(_col_parts(_pk_col)) and \
                     (dims or re.search(r"\btop\s+\d+\b", text)):
+                dim_mentions.add(mention["start"])
                 continue  # "by trips": row noun counts rows, not a
                           # second grouping by the primary key
         if dim_res and _col_kind(
@@ -3491,6 +3543,24 @@ def _analytic_parse(text, original, vocab, cfg):
                            "column": label, "score": dim_res["score"],
                            "ambiguous": False}
         if dim_res:
+            # The entity branch above may have substituted the
+            # entity's primary key for a row noun ("top 10 pickup
+            # locations by trips" -> trip_id): when a dimension is
+            # already grouped (or this is a top-N ranking) that noun
+            # is the counted metric, never a second grouping by the
+            # identity column (every group would have count 1).
+            # Explicit "by trip id" (full column phrase) still
+            # groups, and a lone "by <entity>" with no other
+            # dimension keeps grouping by its key through the join.
+            _dim_col = vocab.column(dim_res["table"],
+                                    dim_res["column"])
+            if _dim_col is not None and _is_identity_column(
+                    vocab, dim_res["table"], dim_res["column"]) and \
+                    mention["phrase"] != " ".join(
+                        _col_parts(_dim_col)) and (
+                        dims or re.search(r"\btop\s+\d+\b", text)):
+                dim_mentions.add(mention["start"])
+                continue
             if dim_res["ambiguous"] and mention["phrase"] == "location":
                 return clarify(
                     "Which location do you mean — pickup location or "
@@ -3503,6 +3573,9 @@ def _analytic_parse(text, original, vocab, cfg):
                              "alias": dim_res["column"]}
                 if mention.get("qualified"):
                     dim_entry["qualified"] = True
+                if _dim_col is not None and mention["phrase"] == \
+                        " ".join(_col_parts(_dim_col)):
+                    dim_entry["explicit"] = True
                 dims.append(dim_entry)
             dim_mentions.add(mention["start"])
             explicit_dim_starts.append(mention["start"])
@@ -3512,6 +3585,12 @@ def _analytic_parse(text, original, vocab, cfg):
             label = next((c.name for c in table.columns
                           if _col_kind(c, cfg) == "label"), "")
             pk = _pk_column(table)
+            if not label and pk and (
+                    dims or re.search(r"\btop\s+\d+\b", text)):
+                # row noun as counted metric, as above: never add
+                # the identity column beside a real dimension
+                dim_mentions.add(mention["start"])
+                continue
             if label or pk:
                 dims.append({"table": entity_res["table"],
                              "column": label or pk,
@@ -3540,9 +3619,22 @@ def _analytic_parse(text, original, vocab, cfg):
                         d.get("column") == dim_res["column"]
                         and d.get("table") == dim_res["table"]
                         for d in dims):
-                    dims.append({"table": dim_res["table"],
+                    _pair_col = vocab.column(dim_res["table"],
+                                             dim_res["column"])
+                    if dims and _pair_col is not None and \
+                            _is_identity_column(
+                                vocab, dim_res["table"],
+                                dim_res["column"]) and \
+                            mention["phrase"] != " ".join(
+                                _col_parts(_pair_col)):
+                        continue  # "by city and trips": counted rows
+                    dim_entry = {"table": dim_res["table"],
                                  "column": dim_res["column"],
-                                 "alias": dim_res["column"]})
+                                 "alias": dim_res["column"]}
+                    if _pair_col is not None and mention["phrase"] == \
+                            " ".join(_col_parts(_pair_col)):
+                        dim_entry["explicit"] = True
+                    dims.append(dim_entry)
                     dim_mentions.add(mention["start"])
     if time_dim and not any(d.get("expr") == time_dim for d in dims):
         # time dimension first for trends, after explicit dims for
@@ -4415,9 +4507,27 @@ def _analytic_parse(text, original, vocab, cfg):
         op = {">": ">", "above": ">", "over": ">", "more than": ">",
               "at least": ">=", "below": "<", "under": "<",
               "less than": "<"}[having_match.group(1)]
-        having.append({"agg": "count", "table": base_table(),
-                       "column": "", "op": op,
-                       "value": float(having_match.group(2))})
+        value = float(having_match.group(2))
+        # A threshold already consumed as a row filter is not also
+        # a HAVING threshold: "trips with passenger count more
+        # than 3" filters passenger_count > 3 (the "count" is part
+        # of the column phrase); reusing the same number token as
+        # HAVING COUNT(*) > 3 is redundant and, grouped, wrongly
+        # drops small groups.  Only reuse counts when the number
+        # occurs once -- a repeated number is a second, explicit
+        # threshold ("... more than 3, only where trips above 3").
+        number = having_match.group(2)
+        occurrences = sum(
+            1 for tok in tokens
+            if tok.rstrip(".") in (number, str(int(value))
+                                   if value.is_integer() else number))
+        reused = occurrences <= 1 and any(
+            f.get("op") == op
+            and isinstance(f.get("value"), (int, float))
+            and float(f["value"]) == value for f in filters)
+        if not reused:
+            having.append({"agg": "count", "table": base_table(),
+                           "column": "", "op": op, "value": value})
     elif re.search(r"\bhaving\b", text) and measures:
         match = re.search(r"\b(above|over|more than|at least|below|"
                           r"under|less than)\s+(\d+(?:\.\d+)?)", text)
@@ -5589,7 +5699,18 @@ def _compose_analytic(u, vocab, dialect):
     base = spec.get("base") or u.entity_table
     if base not in vocab.tables:
         return None
-    dims = spec.get("dims") or []
+    dims = list(spec.get("dims") or [])
+    if len(dims) > 1:
+        # Composer invariant, whatever built the spec: the base
+        # table's row-identity column never joins a grouping beside
+        # a real dimension unless it was named in full
+        # ("by trip id and pickup location").  Grouping by it makes
+        # every group a single row (count = 1) -- the top-N
+        # dimension failure.  Foreign dimension ids stay.
+        dims = [d for d in dims if not (
+            d.get("table") == base and d.get("column")
+            and not d.get("explicit")
+            and _is_identity_column(vocab, base, d["column"]))]
     measures = spec.get("measures") or []
     filters = list(spec.get("filters") or [])
     needed = {base}
@@ -5925,6 +6046,18 @@ def _compose_analytic(u, vocab, dialect):
         if dims else ""
     having_clauses = []
     for entry in spec.get("having") or []:
+        if not dims and entry.get("agg") == "count" and any(
+                f.get("op") == entry.get("op")
+                and isinstance(f.get("value"), (int, float))
+                and float(f["value"]) == float(entry.get("value", -1))
+                for f in filters):
+            # Ungrouped aggregate whose count threshold merely
+            # repeats a row-filter threshold ("passenger count
+            # more than 3" -> HAVING COUNT(*) > 3): redundant, and
+            # it would hide a legitimately small count.  Grouped
+            # HAVING is left alone here; the parser already drops
+            # the reused-token case there.
+            continue
         if entry.get("above_avg"):
             column = q(entry["table"], entry["column"])
             sub_where = where
@@ -5949,25 +6082,37 @@ def _compose_analytic(u, vocab, dialect):
 
     if spec.get("window_top"):
         window = spec["window_top"]
-        order_measure = next((m for m in measures
-                              if m["alias"] == window["order"]), None)
-        order_expr = measure_expr(order_measure) if order_measure \
-            else window["order"]
-        partition_dim = next((d for d in dims
-                              if d["alias"] == window["partition"]),
-                             None)
-        partition_expr = dim_expr(partition_dim) if partition_dim \
-            else window["partition"]
-        inner = (f"SELECT {', '.join(dim_select + measure_select)}, "
-                 f"ROW_NUMBER() OVER (PARTITION BY {partition_expr} "
-                 f"ORDER BY {order_expr} DESC) AS rn "
-                 f"FROM {from_sql}{where}{group}{having}")
         quote = "`" if dialect == "mysql" else '"'
+
+        def quoted(alias):
+            return f"{quote}{alias}{quote}"
+
+        # Group first, rank second: the window runs over the
+        # grouped subquery's aliases only.  Putting the window in
+        # the grouped SELECT (PARTITION BY DAYOFWEEK(ts) - 1 ORDER
+        # BY COUNT(*)) makes MySQL/TiDB reject the peak-hour shape
+        # under ONLY_FULL_GROUP_BY -- the partition/order
+        # expressions reference the ungrouped timestamp column and
+        # an aggregate, neither of which it accepts there.  Over
+        # aliases it is plain, dialect-safe SQL (sqlite too), and
+        # the ranked dimension breaks ties deterministically.
+        grouped = (f"SELECT {', '.join(dim_select + measure_select)} "
+                   f"FROM {from_sql}{where}{group}{having}")
+        tie_break = "".join(
+            f", {quoted(d['alias'])} ASC" for d in dims
+            if d["alias"] != window["partition"])
+        inner = (f"SELECT *, ROW_NUMBER() OVER (PARTITION BY "
+                 f"{quoted(window['partition'])} ORDER BY "
+                 f"{quoted(window['order'])} DESC{tie_break}) AS rn "
+                 f"FROM ({grouped}) grouped")
         outer_select = ", ".join(
-            [f"{quote}{d['alias']}{quote}" for d in dims]
-            + [f"{quote}{m['alias']}{quote}" for m in measures])
-        outer_order = order.replace(
-            "count", f"{quote}count{quote}") if order else ""
+            [quoted(d["alias"]) for d in dims]
+            + [quoted(m["alias"]) for m in measures])
+        outer_order = ""
+        if spec.get("order"):
+            outer_order = " ORDER BY " + ", ".join(
+                f"{quoted(o['key'])} {o['dir'].upper()}"
+                for o in spec["order"])
         sql = (f"SELECT {outer_select} FROM ({inner}) ranked "
                f"WHERE rn <= {int(window['n'])}{outer_order}")
         return sql, None, f"Top {window['n']} per {window['partition']}."
@@ -5975,7 +6120,17 @@ def _compose_analytic(u, vocab, dialect):
            f"FROM {from_sql}{where}{group}{having}{order}{limit}")
     chart = None
     if spec.get("chart") and dims and measures:
-        chart = (spec["chart"], dims[0]["alias"], measures[0]["alias"])
+        x_alias, y_alias = dims[0]["alias"], measures[0]["alias"]
+        # Chart sanity: a pie needs a categorical dimension on x.
+        # A percentage/share measure as x (single-row percentage
+        # answers have no dimension at all, so they already get no
+        # chart) is nonsense -- never emit it.
+        if not (spec["chart"] == "pie" and (
+                x_alias == y_alias
+                or x_alias in {m["alias"] for m in measures}
+                or re.search(r"(percentage|percent|_pct|share)",
+                             x_alias))):
+            chart = (spec["chart"], x_alias, y_alias)
     return sql, chart, f"Analytic answer from {base}."
 
 

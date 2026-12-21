@@ -42,7 +42,7 @@ def test_resolve_value_only_followup():
                "what about retail", "and retail?", "filter to retail",
                "retail"):
         q, is_fu = planner.resolve_followup(fu, history, catalog=CAT)
-        assert is_fu and q.endswith("only retail"), (fu, q)
+        assert is_fu and "only retail" in q, (fu, q)
     # dimension switch still wins when the word is a column, not a value
     q, is_fu = planner.resolve_followup("what about city", history,
                                         catalog=CAT)
