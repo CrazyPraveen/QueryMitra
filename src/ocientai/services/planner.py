@@ -526,6 +526,11 @@ def resolve_followup(question: str, history: list[dict], catalog=None,
         return _followup_chart(low, prev_q, prev, catalog, cfg)
     # constraint: only/exclude/without/same but/and/now/compare...
     cleaned = re.sub(r"^same\s+(but|for)\s+", "", cleaned, flags=re.I)
+    # Repeating an already-applied chip/segment is idempotent: never
+    # stack the same segment twice (it derails re-composition).
+    _base, _segs, _chart = _segments(prev_q)
+    if cleaned.lower() in {s.lower() for s in _segs}:
+        return prev_q, True
     return f"{prev_q} — follow-up: {cleaned}", True
 
 
@@ -1170,6 +1175,95 @@ def _rewrap_ranked(sql: str, outer_order: str) -> str:
             f"ORDER BY {outer_order}")
 
 
+def _applied_constraint(question: str, prev: dict, catalog):
+    """Already-applied only/exclude/bare-value constraint in the
+    anchor SQL, or None.
+
+    Repeating an applied chip must be a no-op even when the value is
+    absent from the profiled distinct-value sample (the chip label
+    came from a result row, not necessarily from profiling), so the
+    anchor SQL itself is the grounding source here."""
+    if catalog is None or not prev:
+        return None
+    sql = prev.get("sql") or ""
+    if not sql:
+        return None
+    q = re.sub(r"\s+", " ", (question or "").lower()).strip(" ?.!,")
+    exclude = bool(re.match(r"(exclude|excluding|without|not)\b", q))
+    phrase = re.sub(r"^(only|just|filter to|filter for|restrict to|"
+                    r"limit to|show only|show just|show me only|show me|"
+                    r"show|give me|give|display|exclude|excluding|"
+                    r"without|not)\s+", "", q).strip()
+    phrase = re.sub(r"\s+(only|alone|please|and show again)$", "",
+                    phrase).strip()
+    if not phrase or len(phrase.split()) > 4:
+        return None
+    op = "!=" if exclude else "="
+    conditions = re.findall(
+        r"\b(?:\w+\.)?([a-z_][a-z0-9_]*)\s*(!=|<>|=)\s*"
+        r"('(?:[^']|'')*'|\"[^\"]*\"|-?\d+(?:\.\d+)?)", sql, re.I)
+    for column_name, cond_op, literal in conditions:
+        cond_op = "!=" if cond_op == "<>" else cond_op
+        if cond_op != op:
+            continue
+        value = literal.strip("'\"").replace("''", "'")
+        forms = {value.lower(),
+                 f"{value.lower()} {column_name.replace('_', ' ')}",
+                 f"{column_name.replace('_', ' ')} {value.lower()}"}
+        if phrase not in forms:
+            continue
+        tables = _prev_tables(prev, catalog) or list(catalog.tables)
+        for table in tables:
+            column = next((c for c in table.columns
+                           if c.name.lower() == column_name.lower()),
+                          None)
+            if column is not None:
+                return value, table.name, column, op
+        return value, "", None, op
+    return None
+
+
+def _repeat_followup_result(question: str, prev: dict, catalog,
+                            tenant_id: str = ""):
+    """Exact repeat of the immediately previous follow-up turn is an
+    idempotent no-op (same SQL/result), never a fresh standalone
+    question and never a second application.  'more/next' is the one
+    transform whose repeat genuinely advances, so it is excluded."""
+    state = prev.get("state") or {}
+    if not isinstance(state, dict):
+        return None
+    decision = state.get("decision") or {}
+    raw = str(state.get("raw_question", "")).strip()
+    if not raw or decision.get("decision") != "followup":
+        return None
+    if re.sub(r"\s+", " ", question.lower()).strip(" ?.!,") != \
+            re.sub(r"\s+", " ", raw.lower()).strip(" ?.!,"):
+        return None
+    kind = followup_kind(question, tenant_id) or decision.get("kind", "")
+    if kind == "more":
+        return None
+    prev_q = (prev.get("question") or "").strip()
+    prev_sql = (prev.get("sql") or "").strip()
+    if not prev_q or not prev_sql:
+        return None
+    slots = expected_slots(prev_q, catalog, prev, tenant_id)
+    state_slots = state.get("slots") or {}
+    if isinstance(state_slots, dict):
+        for key, value in state_slots.items():
+            slots.setdefault(key, value)
+    group_match = re.search(r"\bgroup by\s+(?:\w+\.)?(\w+)",
+                            prev_sql, re.I)
+    if group_match:
+        slots.setdefault("group_columns", [group_match.group(1)])
+    chart = slots.get("chart", "")
+    state_chart = state.get("chart") or {}
+    if not chart and isinstance(state_chart, dict):
+        chart = state_chart.get("chart_type", "") or ""
+    return {"kind": kind or "repeat_followup", "question": prev_q,
+            "sql": prev_sql, "chart": chart, "slots": slots,
+            "explanation": "That is already applied; same result."}
+
+
 def transform_followup(question: str, history: list[dict], catalog=None,
                        tenant_id: str = "", dialect: str = ""):
     """Transform the previous turn's SQL for a follow-up, or None.
@@ -1187,6 +1281,9 @@ def transform_followup(question: str, history: list[dict], catalog=None,
     prev_sql = (prev.get("sql") or "").strip()
     if not prev_q or not prev_sql:
         return None
+    repeat = _repeat_followup_result(question, prev, catalog, tenant_id)
+    if repeat is not None:
+        return repeat
     question = normalise_sentence_followup(question)
     _wrapped = _unwrap_ranked(prev_sql)
     if _wrapped and followup_kind(question, tenant_id) not in (
@@ -1221,9 +1318,10 @@ def transform_followup(question: str, history: list[dict], catalog=None,
                         return _second
                 break
     kind = followup_kind(question, tenant_id)
-    if not kind and _resolve_value_filter(question, prev, catalog,
-                                          tenant_id):
-        kind = "value_only"  # bare grounded value replaces same column
+    if not kind and (_resolve_value_filter(question, prev, catalog,
+                                           tenant_id)
+                     or _applied_constraint(question, prev, catalog)):
+        kind = "value_only"  # bare grounded/applied value
     if not kind and len(question.split()) <= 3:
         _hit = _match_column(question, _prev_tables(prev, catalog)
                              or list(catalog.tables))
@@ -1251,7 +1349,20 @@ def transform_followup(question: str, history: list[dict], catalog=None,
 
     if kind in ("constraint", "value_only"):
         hit = _resolve_value_filter(question, prev, catalog, tenant_id)
-        if not hit or canonical is None:
+        if not hit:
+            applied = _applied_constraint(question, prev, catalog)
+            if applied and applied[2] is not None:
+                value, table_name, column, op = applied
+                return {"kind": kind, "question": prev_q, "sql": sql,
+                        "chart": chart,
+                        "slots": {**slots, "filters": [
+                            {"table": table_name,
+                             "column": column.name, "op": op,
+                             "value": value}]},
+                        "explanation": "That filter is already "
+                                       "applied; same result."}
+            return None
+        if canonical is None:
             return None
         value, table_name, column = hit
         exclude = bool(re.search(
@@ -1259,8 +1370,11 @@ def transform_followup(question: str, history: list[dict], catalog=None,
             normalise_sentence_followup(question), re.I))
         op = "!=" if exclude else "="
         condition = f"{column.name} {op} {_literal(value, column)}"
+        already = _applied_constraint(question, prev, catalog)
         return done(_add_where(sql, condition, replace_column=column.name),
-                    (f"Excluded {column.name} = {value}." if exclude
+                    ("That filter is already applied; same result."
+                     if already else
+                     f"Excluded {column.name} = {value}." if exclude
                      else f"Filtered to {column.name} = {value}."),
                     {"filters": [{"table": table_name,
                                   "column": column.name, "op": op,
@@ -1679,27 +1793,309 @@ def normalise_sentence_followup(question: str) -> str:
     return q
 
 
-def _catalog_mentions(question: str, catalog) -> int:
+# Tokens that name no entity/measure by themselves: they may modify a
+# grounded noun ("monthly orders by status") but never ground one
+# ("monthly status" is a dimension switch, not a new question).
+_GENERIC_TOKENS = {
+    "id", "date", "time", "ts", "datetime", "timestamp", "name",
+    "type", "status", "code", "flag", "key", "count", "total",
+    "amount", "value", "values", "created", "updated", "data",
+    "table", "tables", "record", "records", "info", "detail",
+    "details", "main", "test", "dim", "fact", "is", "at", "on",
+    "by", "per", "of", "the", "a", "an", "and", "or", "for", "in",
+    "to", "from", "with", "without",
+}
+_GRANULARITY_WORDS = {"daily": "day", "weekly": "week",
+                      "monthly": "month", "quarterly": "quarter",
+                      "yearly": "year", "annual": "year",
+                      "hourly": "hour"}
+_MEASURE_GENERIC = {"count", "total", "volume", "number", "trend",
+                    "amount", "sum", "average", "avg", "mean", "rate",
+                    "share", "percent", "percentage", "active", "new",
+                    "repeat", "unique", "distinct", "overall"}
+
+
+def _word_tokens(text: str) -> list:
+    return [_singular(tok) for tok in
+            re.findall(r"[a-z][a-z0-9]*", (text or "").lower())]
+
+
+def _glossary_phrases(glossary) -> list:
+    phrases = []
+    for term in glossary or []:
+        if isinstance(term, dict):
+            names = [term.get("term", "")] + list(
+                term.get("synonyms") or [])
+        else:
+            names = [getattr(term, "term", "")] + list(
+                getattr(term, "synonyms", None) or [])
+        for name in names:
+            tokens = tuple(_word_tokens(str(name)))
+            if tokens:
+                phrases.append(tokens)
+    return phrases
+
+
+def _catalog_vocabulary(catalog, glossary=None) -> dict:
+    """Catalog-derived grounding vocabulary (no domain nouns in code).
+
+    table_tokens: a token of a table name (taxi in nyc_yellow_taxi,
+    patient in patients) — an entity noun in any word order.
+    strong_tokens: table tokens, row/event nouns (first token of a
+    primary-key or date column: trip_id -> trip, admission_date ->
+    admission), numeric-measure tokens (fare_amount -> fare) and
+    glossary terms/synonyms (revenue).  grounded_tokens additionally
+    allows any column token and profiled distinct-value token as a
+    modifier of a strong noun."""
+    table_tokens, strong, grounded = set(), set(), set()
+    phrases = set()
+    if catalog is not None:
+        for table in catalog.tables:
+            ttokens = [t for t in _word_tokens(table.name)
+                       if t not in _GENERIC_TOKENS and len(t) >= 3]
+            table_tokens.update(ttokens)
+            phrases.add(tuple(_word_tokens(table.name)))
+            for col in table.columns:
+                ctokens = [t for t in _word_tokens(col.name)
+                           if len(t) >= 3]
+                phrases.add(tuple(_word_tokens(col.name)))
+                grounded.update(t for t in ctokens
+                                if t not in _GENERIC_TOKENS)
+                if not ctokens:
+                    continue
+                head = ctokens[0]
+                dtype = (col.data_type or "").lower()
+                numeric = any(t in dtype for t in (
+                    "int", "real", "float", "double", "decimal",
+                    "numeric", "number"))
+                temporal = any(t in dtype for t in
+                               ("date", "time", "timestamp")) or \
+                    col.name.lower().endswith(
+                        ("_date", "_ts", "_time", "_at"))
+                if head not in _GENERIC_TOKENS and (
+                        col.is_primary_key or numeric or temporal):
+                    strong.add(head)
+                for value in col.distinct_values or []:
+                    grounded.update(_word_tokens(str(value)))
+    strong.update(table_tokens)
+    grounded.update(table_tokens)
+    for phrase in _glossary_phrases(glossary):
+        phrases.add(phrase)
+        grounded.update(phrase)
+        if len(phrase) == 1 and phrase[0] not in _GENERIC_TOKENS:
+            strong.add(phrase[0])
+    return {"table_tokens": table_tokens, "strong": strong,
+            "grounded": grounded, "phrases": phrases}
+
+
+def _granularity_of(question: str) -> str:
+    bare = re.sub(r"\s+", " ", (question or "").lower()).strip(" ?.!,")
+    for word, gran in _GRANULARITY_WORDS.items():
+        if re.search(rf"\b{word}\b", bare):
+            return gran
+    m = re.search(r"\b(?:by|per)\s+(day|week|month|quarter|year|hour)\b",
+                  bare)
+    return m.group(1) if m else ""
+
+
+def _granularity_entity_question(question: str, catalog,
+                                 glossary=None) -> bool:
+    """Short complete entity+granularity question in any word order:
+    "monthly taxi trips", "taxi trips monthly", "orders weekly",
+    "revenue monthly", "monthly orders by status" are NEW questions
+    even after an unrelated anchor.  Every content token must ground
+    in the catalog/glossary (unknown modifier -> clarify, never
+    guess) and at least one must be a strong entity/measure noun."""
+    if catalog is None:
+        return False
+    bare = re.sub(r"\s+", " ", (question or "").lower()).strip(" ?.!,")
+    if not bare or len(bare.split()) > 8:
+        return False
+    if re.search(r"\b(instead|it|that|this|those|these|them|same|"
+                 r"previous|above|earlier)\b", bare):
+        return False
+    if re.match(r"(only|just|exclude|excluding|without|remove|chart|"
+                r"sort|top|bottom|break|split|group|add|compare)\b",
+                bare):
+        return False
+    gran = _granularity_of(bare)
+    if not gran:
+        return False
+    vocab = _catalog_vocabulary(catalog, glossary)
+    tokens = _word_tokens(bare)
+    content = [t for t in tokens
+               if t not in _GRANULARITY_WORDS
+               and t not in ("day", "week", "month", "quarter",
+                             "year", "hour")
+               and t not in _GENERIC_TOKENS
+               and t not in ("show", "list", "give", "me", "please",
+                             "how", "many", "much", "what", "is",
+                             "over", "wise")]
+    if not content:
+        return False
+    # exact catalog/glossary phrase inside the question is strong
+    phrase_hit = any(
+        len(phrase) >= 2 and
+        any(tuple(tokens[i:i + len(phrase)]) == phrase
+            for i in range(len(tokens) - len(phrase) + 1))
+        for phrase in vocab["phrases"])
+    strong_hit = phrase_hit or any(t in vocab["strong"]
+                                   for t in content)
+    if not strong_hit:
+        return False
+    unknown = [t for t in content
+               if t not in vocab["grounded"]
+               and t not in _MEASURE_GENERIC]
+    return not unknown
+
+
+def _catalog_mentions(question: str, catalog, glossary=None) -> int:
     if catalog is None:
         return 0
-    text = " " + re.sub(r"[^a-z0-9 ]", " ",
-                        (question or "").lower()) + " "
+    tokens = set(_word_tokens(question))
+    if not tokens:
+        return 0
     hits = 0
     for table in catalog.tables:
-        names = {table.name.lower(), _singular(table.name.lower()),
-                 table.name.lower().replace("_", " ")}
-        names.update(c.name.lower().replace("_", " ")
-                     for c in table.columns)
-        names.update(c.name.lower().split("_")[0]
-                     for c in table.columns
-                     if len(c.name.split("_")[0]) > 3)
-        if any(f" {name} " in text for name in names if name):
+        vocab = {t for t in _word_tokens(table.name)
+                 if t not in _GENERIC_TOKENS}
+        for col in table.columns:
+            vocab.update(t for t in _word_tokens(col.name)
+                         if t not in _GENERIC_TOKENS and len(t) >= 3)
+        if tokens & vocab:
             hits += 1
+    if not hits and glossary:
+        phrases = _glossary_phrases(glossary)
+        qtokens = _word_tokens(question)
+        if any(any(tuple(qtokens[i:i + len(p)]) == p
+                   for i in range(len(qtokens) - len(p) + 1))
+               for p in phrases if p):
+            hits = 1
     return hits
 
 
+def _pending_turn(history: list[dict]):
+    """Most recent turn iff it is a failed/clarified intended
+    question (pending intent, no SQL).  A newer answered/reset/
+    metadata turn supersedes it simply by being the head."""
+    if not history:
+        return None
+    head = history[0]
+    state = head.get("state") or {}
+    if isinstance(state, dict) and state.get("pending_intent") \
+            and not head.get("sql"):
+        return head
+    return None
+
+
+def _replace_granularity(question: str, gran_word: str) -> str:
+    base, segments, chart = _segments(question)
+    new_base, n = re.subn(
+        r"\b(daily|weekly|monthly|quarterly|yearly|annual|hourly)\b",
+        gran_word, base, count=1, flags=re.I)
+    if not n:
+        unit = _GRANULARITY_WORDS[gran_word]
+        new_base, n = re.subn(
+            r"\b(by|per)\s+(day|week|month|quarter|year|hour)\b",
+            rf"\g<1> {unit}", base, count=1, flags=re.I)
+    if not n:
+        new_base = f"{base} {gran_word}".strip()
+    return _join_segments(new_base, segments, chart)
+
+
+def _pending_rebuild(question: str, history: list[dict], anchor,
+                     catalog, glossary=None, tenant_id: str = ""):
+    """Transform turn after a clarified/failed intended question:
+    rebuild THAT intended question with the named slot changed,
+    never slot-gate/transform against the stale answered anchor.
+    Returns a classify_turn decision dict or None."""
+    pending = _pending_turn(history)
+    if pending is None:
+        return None
+    state = pending.get("state") or {}
+    intended = str(state.get("intended_question")
+                   or pending.get("question") or "").strip()
+    if not intended:
+        return None
+    normalised = normalise_sentence_followup(question)
+    kind = followup_kind(normalised, tenant_id)
+    bare = re.sub(r"\s+", " ", normalised.lower()).strip(" ?.!,")
+    # only short, unambiguous transform shapes rebuild the intent;
+    # a complete new question falls through to normal classification
+    short_transform = (
+        kind == "granularity"
+        or kind in ("month_filter", "sort", "aggregate_switch")
+        or (kind == "top_n" and len(bare.split()) <= 4)
+        or (kind == "chart" and len(bare.split()) <= 6)
+        or (kind in ("constraint", "value_only")
+            and len(bare.split()) <= 4)
+        or (kind in ("dimension", "breakdown")
+            and len(bare.split()) <= 4)
+        or (kind == "add_measure" and len(bare.split()) <= 5))
+    if not short_transform:
+        return None
+    if kind == "granularity":
+        gran_word = next((w for w in _GRANULARITY_WORDS
+                          if re.search(rf"\b{w}\b", bare)), "")
+        if not gran_word:
+            unit = _granularity_of(bare)
+            gran_word = next((w for w, g in _GRANULARITY_WORDS.items()
+                              if g == unit), "")
+        if not gran_word:
+            return None
+        base_intended = intended
+        # intended was itself only a granularity switch: its entity
+        # lives in the anchor's canonical question, rebuild from there
+        if followup_kind(intended, tenant_id) == "granularity" \
+                and anchor and anchor.get("question"):
+            base_intended = anchor["question"]
+        rebuilt = _replace_granularity(base_intended, gran_word)
+        return {"decision": "new", "kind": "granularity_rebuild",
+                "reason": "granularity switch rebuilds the intended "
+                          "question, not the stale anchor",
+                "anchor": anchor, "question": rebuilt}
+    # other transforms: only rebuild a substantive intended question
+    if len(intended.split()) < 2 or \
+            followup_kind(intended, tenant_id):
+        return None
+    if kind == "month_filter":
+        rebuilt = f"{intended} {bare}"
+    elif kind == "top_n":
+        m = re.search(r"(top|bottom|first|last|limit)(?:\s+to)?\s+(\d+)",
+                      bare)
+        if not m:
+            return None
+        rebuilt = f"{intended} top {m.group(2)}"
+    elif kind == "chart":
+        chart_type = next((t for t in ("pie", "bar", "line", "donut",
+                                       "area", "scatter")
+                           if re.search(rf"\b{t}\b", bare)), "")
+        rebuilt = intended + (f". give as {chart_type} chart"
+                              if chart_type else ". give as chart")
+    elif kind in ("dimension", "breakdown"):
+        m = re.search(r"\bby\s+(.+)$", bare)
+        rebuilt = f"{intended} by {m.group(1)}" if m else intended
+    elif kind == "add_measure":
+        rebuilt = f"{intended} — follow-up: also show " + re.sub(
+            r"^(add|include|also show|show also|also add)\s+", "",
+            bare)
+    elif kind == "sort":
+        rebuilt = f"{intended} — follow-up: {bare}"
+    elif kind == "aggregate_switch":
+        rebuilt = f"{intended} — follow-up: {bare}"
+    else:  # constraint / value_only: append the named filter
+        if bare in intended.lower():
+            rebuilt = intended
+        else:
+            rebuilt = f"{intended} {bare}"
+    return {"decision": "new", "kind": "pending_rebuild",
+            "reason": "transform rebuilds the intended question, "
+                      "not the stale anchor",
+            "anchor": anchor, "question": rebuilt}
+
+
 def classify_turn(question: str, history: list[dict], catalog=None,
-                  tenant_id: str = "") -> dict:
+                  tenant_id: str = "", glossary=None) -> dict:
     """Decide follow-up vs new question vs ambiguous.
 
     Follow-up: inherit the anchor turn's slots (entity, measure,
@@ -1708,9 +2104,6 @@ def classify_turn(question: str, history: list[dict], catalog=None,
     Ambiguous: short ungrounded turn; caller clarifies instead of
     silently inheriting or resetting."""
     anchor = next((h for h in history or [] if h.get("sql")), None)
-    if anchor is None:
-        return {"decision": "new", "kind": "", "reason": "no anchor",
-                "anchor": None, "question": question}
     q = re.sub(r"\s+", " ", (question or "")).strip()
     _bare = q.lower().strip(" ?.!,")
     if re.fullmatch(r"(show|list|display|give me|what are|what)?\s*"
@@ -1723,6 +2116,19 @@ def classify_turn(question: str, history: list[dict], catalog=None,
         return {"decision": "new", "kind": "reset",
                 "reason": "explicit reset", "anchor": anchor,
                 "question": _RESET.sub("", q).strip()}
+    _head_state = (history[0].get("state") or {}) if history else {}
+    if isinstance(_head_state, dict) and \
+            _head_state.get("context_cleared"):
+        return {"decision": "new", "kind": "",
+                "reason": "context was reset", "anchor": None,
+                "question": q}
+    if anchor is None:
+        rebuilt = _pending_rebuild(q, history or [], None, catalog,
+                                   glossary, tenant_id)
+        if rebuilt is not None:
+            return rebuilt
+        return {"decision": "new", "kind": "", "reason": "no anchor",
+                "anchor": None, "question": question}
     offered = []
     state = anchor.get("state") or {}
     if isinstance(state, dict):
@@ -1734,17 +2140,47 @@ def classify_turn(question: str, history: list[dict], catalog=None,
                 "anchor": anchor,
                 "question": normalise_sentence_followup(q)}
     normalised = normalise_sentence_followup(q)
+    _anchor_state = anchor.get("state") or {}
+    _anchor_raw = str(_anchor_state.get(
+        "raw_question", "")).lower().strip(" ?.!,") \
+        if isinstance(_anchor_state, dict) else ""
     _anchor_qs = {(anchor.get("question") or "").lower().strip(" ?.!,"),
-                  str((anchor.get("state") or {}).get(
-                      "raw_question", "")).lower().strip(" ?.!,")}
+                  _anchor_raw}
     if q.lower().strip(" ?.!,") in _anchor_qs:
+        _anchor_decision = (_anchor_state.get("decision") or {}) \
+            if isinstance(_anchor_state, dict) else {}
+        if q.lower().strip(" ?.!,") == _anchor_raw and \
+                _anchor_decision.get("decision") == "followup":
+            # Repeating the last follow-up/chip exactly is an
+            # idempotent follow-up (same result), never a standalone
+            # re-ask that loses the anchor slots.
+            return {"decision": "followup",
+                    "kind": followup_kind(normalised, tenant_id)
+                    or _anchor_decision.get("kind", "")
+                    or "repeat_followup",
+                    "reason": "exact repeat of applied follow-up",
+                    "anchor": anchor, "question": normalised}
         return {"decision": "new", "kind": "repeat",
                 "reason": "exact re-ask of previous question",
                 "anchor": anchor, "question": q}
+    _pending = _pending_turn(history or [])
+    if _pending is not None:
+        _intended = str((_pending.get("state") or {}).get(
+            "intended_question") or _pending.get("question")
+            or "").strip()
+        if _intended and q.lower().strip(" ?.!,") == \
+                _intended.lower().strip(" ?.!,"):
+            return {"decision": "new", "kind": "pending_repeat",
+                    "reason": "re-ask of intended question",
+                    "anchor": anchor, "question": q}
+        rebuilt = _pending_rebuild(q, history or [], anchor, catalog,
+                                   glossary, tenant_id)
+        if rebuilt is not None:
+            return rebuilt
     # complete standalone question wins over a starter word:
     # "Now show total revenue by channel" / "And how many orders
     # by status?" reset; anaphora keeps it a follow-up.
-    _mentions0 = _catalog_mentions(q, catalog)
+    _mentions0 = _catalog_mentions(q, catalog, glossary)
     if _mentions0 and not re.search(
             r"\b(it|that|this|those|these|them|same|previous|above|"
             r"earlier|instead)\b", q, re.I) and re.search(
@@ -1763,10 +2199,7 @@ def classify_turn(question: str, history: list[dict], catalog=None,
             return {"decision": "new", "kind": "bare_table",
                     "reason": "bare table noun is a new question",
                     "anchor": anchor, "question": q}
-    if re.match(r"(daily|weekly|monthly|quarterly|yearly|annual)\b",
-                _bare) and _catalog_mentions(q, catalog) and \
-            len(_bare.split()) >= 2 and not re.search(
-                r"\binstead\b", _bare):
+    if _granularity_entity_question(q, catalog, glossary):
         return {"decision": "new", "kind": "granularity_entity",
                 "reason": "complete granularity + entity question",
                 "anchor": anchor, "question": q}
@@ -1784,6 +2217,10 @@ def classify_turn(question: str, history: list[dict], catalog=None,
             return {"decision": "followup", "kind": "value_only",
                     "reason": "bare grounded value", "anchor": anchor,
                     "question": normalised}
+        if _applied_constraint(normalised, anchor, catalog):
+            return {"decision": "followup", "kind": "value_only",
+                    "reason": "already-applied constraint repeat",
+                    "anchor": anchor, "question": normalised}
         hit = _match_column(normalised, _prev_tables(anchor, catalog)
                             or list(catalog.tables))
         if hit:
@@ -1793,7 +2230,7 @@ def classify_turn(question: str, history: list[dict], catalog=None,
         return {"decision": "ambiguous", "kind": "bare_unknown",
                 "reason": "short turn grounds to nothing",
                 "anchor": anchor, "question": normalised}
-    mentions = _catalog_mentions(q, catalog)
+    mentions = _catalog_mentions(q, catalog, glossary)
     standalone_cue = bool(re.search(
         r"\b(how many|how much|total|average|avg|sum|count|list|show|"
         r"top|bottom|by|per|where|which|what is|give me)\b", q, re.I))
@@ -1841,6 +2278,13 @@ def conversation_prompt(decision: dict, history: list[dict],
             "DECISION: NEW QUESTION. Reset all previous slots; do "
             "not inherit filters, grouping, sort, limit or chart "
             "from earlier turns.")
+        if decision.get("kind") in ("granularity_rebuild",
+                                    "pending_rebuild"):
+            lines.append(
+                "The current question was rebuilt from the "
+                "clarified intended question with only the named "
+                "slot changed; answer it as written, never from "
+                "the older answered query.")
     else:
         lines.append(
             "DECISION: AMBIGUOUS. Ask a clarifying question "

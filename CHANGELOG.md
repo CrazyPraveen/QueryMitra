@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.13.1 — remaining v1.13 decision/chip classes (21 Dec 2026)
+- Short entity+granularity questions are new in any word order,
+  grounded by catalog table/row/measure tokens and glossary
+  synonyms (monthly taxi trips, orders weekly, revenue monthly);
+  unknown or dimension-only nouns still clarify.
+- Clarified/failed intended questions persist as pending intent;
+  a granularity (or other short transform) switch rebuilds that
+  intended question instead of slot-gating against the stale
+  answered anchor. Reset clears pending intent.
+- Repeating an applied follow-up/chip exactly is idempotent
+  (same SQL/result), including values absent from the profiled
+  distinct sample; applied segments never stack.
+- Held-out and fresh-unseen questions still NOT added to few-shots.
+
 ## v1.13.0 — v1.12 live rerun fix loop (21 Dec 2026)
 - Bare metadata (tables/show tables/schema) always a new metadata
   question, never a follow-up; reset/start over clears context;

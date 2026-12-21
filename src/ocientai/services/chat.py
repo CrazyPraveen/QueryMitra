@@ -102,6 +102,8 @@ class ChatEngine:
                 break
         if out is None:
             out = self._stage_present(ctx)
+        if "conversation_decision" not in out and ctx.decision:
+            out["conversation_decision"] = ctx.decision
         # universal scope-guard observability: route + handler on
         # every answer (config/scope.toml [[route]])
         if "route" not in out:
@@ -142,6 +144,36 @@ class ChatEngine:
         ctx.glossary = self.store.load_glossary()
         return None
 
+    def _remember_pending(self, ctx: _AskContext, question: str,
+                          reason: str) -> None:
+        """Persist a clarified/failed intended question as pending
+        intent (no SQL), so the next transform turn rebuilds THAT
+        question instead of transforming the stale answered anchor.
+        No-op without a session/memory, for reset/metadata turns, or
+        when the same pending intent is already the head turn."""
+        cfg = self.config
+        question = (question or "").strip()
+        if not question or not ctx.session_id or not cfg.ai_flag(
+                "conversation_memory", True):
+            return
+        if (ctx.decision or {}).get("kind") in ("reset", "metadata"):
+            return
+        history = ctx.history or []
+        if history:
+            head_state = history[0].get("state") or {}
+            if isinstance(head_state, dict) and \
+                    head_state.get("pending_intent") and \
+                    str(head_state.get("intended_question", "")
+                        ).lower() == question.lower():
+                return
+        self.store.add_turn(
+            ctx.session_id, question, None, "",
+            state={"pending_intent": True,
+                   "intended_question": question,
+                   "raw_question": ctx.raw_question or question,
+                   "decision": ctx.decision,
+                   "reason": reason})
+
     def _prepare_conversation(self, ctx: _AskContext) -> dict | None:
         # Conversation memory (2-10 turn chains): load the last 10
         # turns, anchor on the most recent answered SQL turn, and
@@ -159,12 +191,15 @@ class ChatEngine:
         ctx.history = history
         decision = planner.classify_turn(ctx.question, history,
                                          catalog=ctx.catalog,
-                                         tenant_id=self.tenant_id)
+                                         tenant_id=self.tenant_id,
+                                         glossary=ctx.glossary)
         ctx.decision = {k: v for k, v in decision.items()
                         if k != "anchor"}
         anchor = decision.get("anchor") or {}
         ctx.history_prev = anchor
         if decision["decision"] == "ambiguous":
+            self._remember_pending(ctx, ctx.question,
+                                   "ambiguous_decision")
             return self._finish(
                 ctx.question, Intent.CLARIFY, None,
                 "Should that change the previous result "
@@ -179,6 +214,16 @@ class ChatEngine:
         if decision["decision"] == "new":
             if decision.get("kind") == "reset" and not \
                     (decision.get("question") or "").strip():
+                if ctx.session_id and cfg.ai_flag(
+                        "conversation_memory", True):
+                    # marker turn: supersedes any pending intent and
+                    # the answered anchor for later turns
+                    self.store.add_turn(
+                        ctx.session_id, ctx.raw_question, None,
+                        "Context cleared.",
+                        state={"context_cleared": True,
+                               "raw_question": ctx.raw_question,
+                               "decision": ctx.decision})
                 return self._finish(
                     ctx.raw_question, Intent.CLARIFY, None,
                     "Context cleared. Ask a new question about your "
@@ -250,6 +295,9 @@ class ChatEngine:
             if ctx.scope["scope"] != "in_scope":
                 outcome = {"greeting": "greeting", "out_of_scope": "out_of_scope",
                            "ambiguous": "ambiguous"}[ctx.scope["scope"]]
+                if ctx.scope["scope"] == "ambiguous":
+                    self._remember_pending(ctx, ctx.question,
+                                           "scope_ambiguous")
                 return self._finish(
                     ctx.question, Intent.CLARIFY, None, ctx.scope["answer"], [], [],
                     None, [], ctx.started, scope=ctx.scope["scope"], outcome=outcome,
@@ -308,6 +356,15 @@ class ChatEngine:
             assert ctx.catalog is not None
             answer = "Tables: " + ", ".join(
                 f"{t.name} ({len(t.columns)} columns)" for t in ctx.catalog.tables)
+            if ctx.session_id and self.config.ai_flag(
+                    "conversation_memory", True):
+                # marker turn supersedes pending intent; the answered
+                # anchor remains available for a later follow-up
+                self.store.add_turn(
+                    ctx.session_id, ctx.question, None, answer,
+                    state={"metadata": True,
+                           "raw_question": ctx.raw_question,
+                           "decision": ctx.decision})
             return self._finish(ctx.question, ctx.intent, None, answer, [], [], None,
                                 [], ctx.started, scope="in_scope", outcome="answered",
                                 conversation_decision=ctx.decision,
@@ -396,6 +453,8 @@ class ChatEngine:
                 ctx.understanding.operation == "clarify_ambiguous":
             answer = (ctx.understanding.ambiguities or
                       ["Could you be more specific?"])[0]
+            self._remember_pending(ctx, ctx.question,
+                                   "clarify_ambiguous")
             return self._finish(
                 ctx.question, Intent.CLARIFY, None, answer, [], [], None,
                 [], ctx.started, scope="ambiguous", outcome="clarify",
@@ -466,6 +525,8 @@ class ChatEngine:
                                    confidence=0.6)
                 ctx.degraded = "llm_unreachable_template"
         if result is None:
+            self._remember_pending(ctx, ctx.question,
+                                   "generation_error")
             return None, self._finish(
                 ctx.question, Intent.CLARIFY, None,
                 f"I could not generate a valid query ({error}). "
@@ -523,6 +584,7 @@ class ChatEngine:
                 ctx.calibrated["score"],
                 float(cfg.future_flag("abstain_threshold", 0.35))) \
                 and result.intent is not Intent.SQL_ONLY:
+            self._remember_pending(ctx, ctx.question, "abstained")
             return self._finish(
                 ctx.question, Intent.CLARIFY, result.sql,
                 "I'm not confident enough in that query to run it "
@@ -543,6 +605,7 @@ class ChatEngine:
     def _generate_clarify_result(self, ctx: _AskContext, result) -> dict | None:
         cfg = self.config
         if result.intent is Intent.CLARIFY or not result.sql:
+            self._remember_pending(ctx, ctx.question, "clarify_result")
             return self._finish(
                 ctx.question, Intent.CLARIFY, None,
                 result.explanation or "Could you clarify that question?",
@@ -569,6 +632,7 @@ class ChatEngine:
         if gate["ok"]:
             return None
         log.warning("slot gate blocked SQL: %s", gate["issues"])
+        self._remember_pending(ctx, ctx.question, "slot_gate")
         return self._finish(
             ctx.question, Intent.CLARIFY, None,
             "I couldn't verify that query covers everything you asked ("
@@ -693,6 +757,8 @@ class ChatEngine:
             ctx.result = corrected
           except Exception as exc2:
             log.warning("execution correction failed: %s", exc2)
+            self._remember_pending(ctx, ctx.question,
+                                   "execution_error")
             return self._finish(
                 ctx.question, Intent.CLARIFY, result.sql,
                 "I couldn't run that query against the database "
