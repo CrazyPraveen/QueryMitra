@@ -980,8 +980,12 @@ class ChatEngine:
                                      getattr(self.adapter, 'dialect', 'ansi'))
         ctx.live = True  # executed against the live DB at ask time
         try:
-            ctx.columns, ctx.rows = self.adapter.execute_readonly(
-                sql, self.config.row_limit, self.config.query_timeout_seconds)
+            from ocientai.services.result_budget import execute_bounded
+            ctx.columns, ctx.rows = execute_bounded(
+                self.adapter, sql, self.config.row_limit,
+                self.config.query_timeout_seconds,
+                byte_limit=int(self.config.perf_flag(
+                    "result_byte_limit", 8 * 1024 * 1024)))
         except Exception as exc:  # one execution-feedback correction round
           try:
             if ctx.llm_only:
@@ -996,8 +1000,12 @@ class ChatEngine:
             early = self._slot_gate(ctx, corrected)
             if early is not None:
                 return early
-            ctx.columns, ctx.rows = self.adapter.execute_readonly(
-                sql, self.config.row_limit, self.config.query_timeout_seconds)
+            from ocientai.services.result_budget import execute_bounded
+            ctx.columns, ctx.rows = execute_bounded(
+                self.adapter, sql, self.config.row_limit,
+                self.config.query_timeout_seconds,
+                byte_limit=int(self.config.perf_flag(
+                    "result_byte_limit", 8 * 1024 * 1024)))
             ctx.result = corrected
           except Exception as exc2:
             log.warning("execution correction failed: %s", exc2)

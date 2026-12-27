@@ -37,7 +37,7 @@ def test_apply_limit_per_dialect():
     assert g.apply_limit("select distinct a from t", 3, "tsql") == \
         "SELECT distinct TOP 3 a from t"
     assert g.apply_limit("SELECT a FROM t", 3, "tsql") == "SELECT TOP 3 a FROM t"
-    assert g.apply_limit("SELECT TOP 5 a FROM t", 3, "tsql") == "SELECT TOP 5 a FROM t"
+    assert g.apply_limit("SELECT TOP 5 a FROM t", 3, "tsql") == "SELECT TOP 3 a FROM t"  # clamped to cap
     assert g.apply_limit("SELECT a FROM t", 3, "db2") == \
         "SELECT a FROM t FETCH FIRST 3 ROWS ONLY"
     assert g.apply_limit("SELECT a FROM t FETCH FIRST 2 ROWS ONLY", 3, "db2") \

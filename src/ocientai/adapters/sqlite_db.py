@@ -43,14 +43,48 @@ class SqliteAdapter:
         conn.close()
         return catalog
 
-    def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int):
+    def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int,
+                         byte_limit: int | None = None):
+        from ocientai.services.result_budget import fetch_bounded
         conn = self._connect()
-        conn.execute(f"PRAGMA query_only=ON")
-        cur = conn.execute(sql)
-        columns = [d[0] for d in cur.description] if cur.description else []
-        rows = cur.fetchmany(row_limit)
-        conn.close()
-        return columns, rows
+        try:
+            conn.execute("PRAGMA query_only=ON")
+            cur = conn.execute(sql)
+            columns = [d[0] for d in cur.description] if cur.description else []
+            return columns, fetch_bounded(cur, row_limit, byte_limit)
+        finally:
+            conn.close()
+
+    def stream_readonly(self, sql: str, row_limit: int, timeout_seconds: int,
+                        byte_limit: int | None = None):
+        from contextlib import contextmanager
+        from ocientai.services.result_budget import row_bytes
+
+        @contextmanager
+        def _cm():
+            conn = self._connect()
+            try:
+                conn.execute("PRAGMA query_only=ON")
+                cur = conn.execute(sql)
+                columns = [d[0] for d in cur.description] if cur.description else []
+
+                def gen():
+                    sent, total = 0, 0
+                    while sent < max(0, int(row_limit)):
+                        batch = cur.fetchmany(min(500, row_limit - sent))
+                        if not batch:
+                            return
+                        for row in batch:
+                            size = row_bytes(row)
+                            if sent and byte_limit and total + size > byte_limit:
+                                return
+                            total += size
+                            sent += 1
+                            yield tuple(row)
+                yield columns, gen()
+            finally:
+                conn.close()
+        return _cm()
 
     def explain(self, sql: str) -> str:
         conn = self._connect()

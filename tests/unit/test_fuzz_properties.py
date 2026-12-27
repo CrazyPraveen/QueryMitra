@@ -207,8 +207,15 @@ def test_fuzz_apply_limit_present_bounded_idempotent():
             sql += f" LIMIT {existing}"
         out = g.apply_limit(sql, requested, dialect)
         assert g.apply_limit(out, requested, dialect) == out  # idempotent
-        if existing is not None or dialect == "mongodb":
-            assert out == sql, (sql, out, dialect)  # never rewrites a cap
+        if dialect == "mongodb":
+            assert out == sql, (sql, out, dialect)
+            continue
+        if existing is not None:
+            # existing cap is clamped to at most the requested bound,
+            # never grown; a smaller cap is kept exactly
+            found = _LIMIT_RE.findall(out)
+            assert len(found) == 1 and \
+                int(found[0]) == min(existing, requested), (sql, out)
             continue
         found = _LIMIT_RE.findall(out)
         assert len(found) == 1, (sql, out, dialect)
@@ -216,14 +223,15 @@ def test_fuzz_apply_limit_present_bounded_idempotent():
         assert int(found[0]) <= max(requested, existing or 0)
 
 
-def test_fuzz_apply_limit_never_shrinks_or_grows_existing_cap():
+def test_fuzz_apply_limit_clamps_existing_cap_to_bound():
+    # v1.14.4 memory class: a huge existing LIMIT must not bypass
+    # the bound; a smaller existing cap is never grown.
     rng = random.Random(555)
     for _ in range(200):
         existing, requested = rng.randint(1, 100000), rng.randint(1, 100000)
         sql = f"SELECT {rng.choice(COLUMNS)} FROM orders LIMIT {existing}"
         out = g.apply_limit(sql, requested, rng.choice(["ansi", "tsql", "db2"]))
-        assert out == sql
-        assert int(_LIMIT_RE.search(out).group(1)) == existing
+        assert int(_LIMIT_RE.search(out).group(1)) == min(existing, requested)
 
 
 # ------------------------------------------------------------- verify_ast

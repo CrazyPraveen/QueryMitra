@@ -31,12 +31,35 @@ def extract_api_key(headers) -> str | None:
 
 
 class RateLimiter:
-    """Token bucket: capacity = per-minute budget, refills continuously."""
+    """Token bucket: capacity = per-minute budget, refills continuously.
 
-    def __init__(self, per_minute: int):
+    Buckets are TTL-pruned and count-capped: public-IP churn must not
+    grow this dict forever (slow-leak OOM class on small instances).
+    Caps are config-driven ([security] in tuning.toml)."""
+
+    def __init__(self, per_minute: int, max_buckets: int | None = None,
+                 ttl_seconds: float | None = None):
         self.per_minute = per_minute
+        self.max_buckets = max(16, int(max_buckets if max_buckets is not None
+            else tune("security", "rate_limiter_max_buckets", 4096)))
+        self.ttl_seconds = float(ttl_seconds if ttl_seconds is not None
+            else tune("security", "rate_limiter_ttl_seconds", 600.0))
         self._buckets: dict[str, tuple[float, float]] = {}
         self._lock = threading.Lock()
+        self._last_prune = 0.0
+
+    def _prune(self, now: float) -> None:
+        # amortised: full scan at most once per prune interval, plus
+        # hard cap eviction of least-recently-seen buckets
+        if now - self._last_prune >= min(60.0, max(1.0, self.ttl_seconds / 10)):
+            self._last_prune = now
+            stale = [k for k, (_t, last) in self._buckets.items()
+                     if now - last > self.ttl_seconds]
+            for k in stale:
+                del self._buckets[k]
+        while len(self._buckets) > self.max_buckets:
+            oldest = min(self._buckets, key=lambda k: self._buckets[k][1])
+            del self._buckets[oldest]
 
     def allow(self, client: str, now: float | None = None) -> bool:
         if self.per_minute <= 0:
@@ -47,8 +70,7 @@ class RateLimiter:
             tokens = min(float(self.per_minute),
                          tokens + (now - last) * self.per_minute
                          / tune("security", "rate_window_seconds", 60.0))
-            if tokens < 1.0:
-                self._buckets[client] = (tokens, now)
-                return False
-            self._buckets[client] = (tokens - 1.0, now)
-            return True
+            allowed = tokens >= 1.0
+            self._buckets[client] = (tokens - 1.0 if allowed else tokens, now)
+            self._prune(now)
+            return allowed

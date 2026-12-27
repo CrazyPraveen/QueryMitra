@@ -149,6 +149,21 @@ class Store:
     def conn(self, value) -> None:
         self._main_conn = value
 
+    def close(self) -> None:
+        """Release every SQLite connection + in-RAM caches (tenant
+        view eviction). Safe to call twice."""
+        with self._lock:
+            conns = list(self._conns.values())
+            self._conns.clear()
+            if self._main_conn not in conns:
+                conns.append(self._main_conn)
+            self._cache.clear()
+        for conn in conns:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
     def _invalidate(self, *keys: str) -> None:
         for key in keys or tuple(self._cache):
             self._cache.pop(key, None)
@@ -587,10 +602,47 @@ class Store:
 
     @_locked
     def cache_put(self, key: str, question: str, payload: dict) -> None:
+        """Byte/entry/row-capped semantic cache (config [performance]).
+
+        Cached payloads keep at most semantic_cache_max_rows rows;
+        oversized payloads are skipped; oldest entries are pruned so
+        total stored payload bytes stay under the byte budget."""
         import time as _time
+        from ocientai.services.tuning import tune
+        max_rows = max(0, int(tune(
+            "performance", "semantic_cache_max_rows", 200)))
+        max_bytes = max(1024, int(tune(
+            "performance", "semantic_cache_max_bytes", 8 * 1024 * 1024)))
+        max_entries = max(1, int(tune(
+            "performance", "semantic_cache_max_entries", 256)))
+        trimmed = dict(payload)
+        if isinstance(trimmed.get("rows"), list) \
+                and len(trimmed["rows"]) > max_rows:
+            trimmed["rows"] = trimmed["rows"][:max_rows]
+            trimmed["rows_truncated"] = True
+        blob = json.dumps(trimmed, default=str)
+        if len(blob.encode("utf-8", "replace")) > max_bytes:
+            return
         self.conn.execute(
             "INSERT OR REPLACE INTO semantic_cache VALUES (?,?,?,?)",
-            (key, question, json.dumps(payload, default=str), _time.time()))
+            (key, question, blob, _time.time()))
+        # prune oldest beyond entry cap, then beyond byte budget
+        self.conn.execute(
+            "DELETE FROM semantic_cache WHERE key IN ("
+            "SELECT key FROM semantic_cache ORDER BY created_at DESC "
+            "LIMIT -1 OFFSET ?)", (max_entries,))
+        while True:
+            total = self.conn.execute(
+                "SELECT COALESCE(SUM(LENGTH(payload)),0) "
+                "FROM semantic_cache").fetchone()[0]
+            count = self.conn.execute(
+                "SELECT COUNT(*) FROM semantic_cache").fetchone()[0]
+            if total <= max_bytes or count <= 1:
+                break
+            self.conn.execute(
+                "DELETE FROM semantic_cache WHERE key = ("
+                "SELECT key FROM semantic_cache "
+                "ORDER BY created_at ASC LIMIT 1)")
         self.conn.commit()
 
     # --- layer 14: eval runs / regression history ---

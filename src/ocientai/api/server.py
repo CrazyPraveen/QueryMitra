@@ -4,7 +4,9 @@ import json
 import socket
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,7 +48,7 @@ class App:
                                        db_path)
         from ocientai.adapters.pool import pooled_adapter
         self.adapter = pooled_adapter(
-            self.adapter, int(config.perf_flag("pool_size", 4)),
+            self.adapter, int(config.perf_flag("pool_size", 2)),
             float(config.perf_flag("pool_timeout_seconds", 10)))
         embedder = make_embedder(config)
         if embedder is not None:
@@ -59,11 +61,25 @@ class App:
                                  escalation_llm=router_svc.make_escalation_llm(config))
         # bounded chat concurrency: backpressure instead of thread pile-up
         self._chat_slots = threading.BoundedSemaphore(
-            max(1, int(config.perf_flag("max_concurrent_questions", 8))))
+            max(1, int(config.perf_flag("max_concurrent_questions", 4))))
+        # ONE shared heavy-operation budget: startup pipeline, Run
+        # All/metadata/profiling/glossary and export all draw from it,
+        # so a burst of new tenants cannot run unbounded pipelines
+        # in parallel on a 512MB instance (27 Dec 2026 OOM class).
+        self._heavy_slots = threading.BoundedSemaphore(
+            max(1, int(config.perf_flag("max_heavy_operations", 2))))
+        # lazily created on first background startup (shared box so
+        # tenant views see the same executor); idle Apps cost no threads
+        self._startup_executor_box: dict[str, Any] = {}
         from ocientai.services.tenants import TenantRegistry
         self.tenants = TenantRegistry(config.store_path)
-        self._tenant_views: dict[str, Any] = {}
+        # LRU + TTL tenant views: each view holds engine+store+pool,
+        # so the registry must be bounded (probe-tenant burst OOM).
+        self._tenant_views: OrderedDict[str, Any] = OrderedDict()
+        self._tenant_last_used: dict[str, float] = {}
+        self._tenant_lock = threading.Lock()
         self.scheduler = None
+        self._evicted = False
         self.tenant_id = "default"
         self._init_startup_state()
         if config.perf_flag("prewarm", True):
@@ -116,15 +132,33 @@ class App:
             self._startup_done.clear()
             state = dict(self._startup_state)
         if background:
-            self._startup_thread = threading.Thread(
-                target=self._startup_worker, daemon=True,
-                name=f"ocientai-startup-{self.tenant_id}")
-            self._startup_thread.start()
+            # Bounded executor shared by all tenants: concurrent
+            # startup for the SAME tenant is deduped by the status
+            # check above; across tenants at most
+            # max_heavy_operations pipelines run at once, the rest
+            # queue as small job tuples instead of live threads.
+            with self._tenant_lock:
+                executor = self._startup_executor_box.get("executor")
+                if executor is None:
+                    executor = ThreadPoolExecutor(
+                        max_workers=max(1, int(self.config.perf_flag(
+                            "max_heavy_operations", 2))),
+                        thread_name_prefix="ocientai-startup")
+                    self._startup_executor_box["executor"] = executor
+            executor.submit(self._startup_worker)
             return state
         self._startup_worker()
         return self.startup_state()
 
     def _startup_worker(self) -> None:
+        if getattr(self, "_evicted", False):
+            self._set_startup_state(status="evicted")
+            self._startup_done.set()
+            return
+        with self._heavy_slots:
+            self._startup_worker_inner()
+
+    def _startup_worker_inner(self) -> None:
         attempts = max(1, min(5, int(
             self.config.perf_flag("startup_attempts", 3))))
         backoff = max(0.0, float(
@@ -184,42 +218,105 @@ class App:
                 "database catalog is still being prepared "
                 "(metadata/profiling/glossary); retry in a few seconds")
 
+    def _close_tenant_view(self, view: "App") -> None:
+        """Evict: close pool + store so memory/connections return."""
+        view._evicted = True
+        try:
+            pool = getattr(view.adapter, "pool", None)
+            if pool is not None and view.adapter is not self.adapter:
+                pool.close_all()
+        except Exception as exc:
+            log.debug("tenant pool close failed: %s", exc)
+        try:
+            view.store.close()
+        except Exception as exc:
+            log.debug("tenant store close failed: %s", exc)
+
+    def _prune_tenant_views(self, keep: str) -> None:
+        """TTL + LRU cap (config [performance]); busy views (startup
+        running) are skipped and pruned on a later access."""
+        cap = max(1, int(self.config.perf_flag("max_tenant_views", 8)))
+        ttl = float(self.config.perf_flag("tenant_view_ttl_seconds", 900))
+        now = time.monotonic()
+        with self._tenant_lock:
+            victims = []
+            for tid, view in list(self._tenant_views.items()):
+                expired = ttl > 0 and now - self._tenant_last_used.get(
+                    tid, now) > ttl
+                if tid != keep and expired and \
+                        view.startup_state()["status"] != "running":
+                    victims.append(tid)
+            for tid in victims:
+                self._close_tenant_view(self._tenant_views.pop(tid))
+                self._tenant_last_used.pop(tid, None)
+            while len(self._tenant_views) > cap:
+                tid, view = next(iter(self._tenant_views.items()))
+                if tid == keep or \
+                        view.startup_state()["status"] == "running":
+                    break
+                self._tenant_views.pop(tid)
+                self._tenant_last_used.pop(tid, None)
+                self._close_tenant_view(view)
+
     def tenant_view(self, tenant_id: str = "default") -> "App":
-        """Tenant-scoped view: own store file + engine, shared adapter/LLM."""
+        """Tenant-scoped view: own store file + engine, shared adapter/LLM.
+
+        Views are LRU/TTL-bounded (max_tenant_views /
+        tenant_view_ttl_seconds): a burst of new tenants evicts and
+        closes the least-recently-used idle views instead of holding
+        every engine+store+pool forever."""
         if tenant_id in ("", "default"):
             return self
-        view = self._tenant_views.get(tenant_id)
-        if view is None:
-            view = object.__new__(App)
-            view.config = self.config
-            from ocientai.adapters.factory import make_tenant_adapter
-            from ocientai.adapters.pool import pooled_adapter
-            tenant_settings = self.tenants.budgets(tenant_id)
-            routed = make_tenant_adapter(tenant_settings, fallback=self.adapter)
-            view.adapter = routed if routed is self.adapter else pooled_adapter(
-                routed, int(self.config.perf_flag("pool_size", 4)),
-                float(self.config.perf_flag("pool_timeout_seconds", 10)))
-            view.store = Store(self.config.store_path, tenant_id=tenant_id)
-            view.engine = ChatEngine(
-                view.adapter, view.store, self._llm, self.config,
-                embedder=self._embedder,
-                escalation_llm=router_svc.make_escalation_llm(self.config))
-            view._chat_slots = self._chat_slots
-            view.tenants, view._tenant_views = self.tenants, self._tenant_views
-            view._llm, view._embedder = self._llm, self._embedder
-            view.scheduler = None
-            view.tenant_id = tenant_id
-            view._init_startup_state()
+        with self._tenant_lock:
+            view = self._tenant_views.get(tenant_id)
+            if view is not None:
+                self._tenant_views.move_to_end(tenant_id)
+                self._tenant_last_used[tenant_id] = time.monotonic()
+                return view
+        view = object.__new__(App)
+        view.config = self.config
+        from ocientai.adapters.factory import make_tenant_adapter
+        from ocientai.adapters.pool import pooled_adapter
+        tenant_settings = self.tenants.budgets(tenant_id)
+        routed = make_tenant_adapter(tenant_settings, fallback=self.adapter)
+        view.adapter = routed if routed is self.adapter else pooled_adapter(
+            routed, int(self.config.perf_flag("pool_size", 2)),
+            float(self.config.perf_flag("pool_timeout_seconds", 10)))
+        view.store = Store(self.config.store_path, tenant_id=tenant_id)
+        view.engine = ChatEngine(
+            view.adapter, view.store, self._llm, self.config,
+            embedder=self._embedder,
+            escalation_llm=router_svc.make_escalation_llm(self.config))
+        view._chat_slots = self._chat_slots
+        view._heavy_slots = self._heavy_slots
+        view._startup_executor_box = self._startup_executor_box
+        view.tenants, view._tenant_views = self.tenants, self._tenant_views
+        view._tenant_last_used = self._tenant_last_used
+        view._tenant_lock = self._tenant_lock
+        view._llm, view._embedder = self._llm, self._embedder
+        view.scheduler = None
+        view.tenant_id = tenant_id
+        view._evicted = False
+        view._init_startup_state()
+        with self._tenant_lock:
+            existing = self._tenant_views.get(tenant_id)
+            if existing is not None:  # lost a creation race: keep one
+                self._close_tenant_view(view)
+                self._tenant_views.move_to_end(tenant_id)
+                self._tenant_last_used[tenant_id] = time.monotonic()
+                return existing
             self._tenant_views[tenant_id] = view
-            # Serving mode was armed on the root app: a tenant with its
-            # OWN routed source DB gets startup repair on first use. A
-            # tenant sharing the root adapter must not auto-populate:
-            # its catalog stays empty until onboarding/Run All, so
-            # tenant isolation (no cross-tenant catalog) holds.
-            if routed is not self.adapter and \
-                    self.startup_state()["status"] not in (
-                        "not_started", "disabled"):
-                view.ensure_startup(background=True)
+            self._tenant_last_used[tenant_id] = time.monotonic()
+        self._prune_tenant_views(keep=tenant_id)
+        # Serving mode was armed on the root app: a tenant with its
+        # OWN routed source DB gets startup repair on first use. A
+        # tenant sharing the root adapter must not auto-populate:
+        # its catalog stays empty until onboarding/Run All, so
+        # tenant isolation (no cross-tenant catalog) holds.
+        if routed is not self.adapter and \
+                self.startup_state()["status"] not in (
+                    "not_started", "disabled"):
+            view.ensure_startup(background=True)
         return view
 
     def chat(self, question: str, session_id: str = "", role: str | None = None,
@@ -375,24 +472,62 @@ class App:
                 "startup": startup,
                 "catalog_version": version}
 
-    def export_rows(self, body: dict) -> tuple[list[str], list[list[Any]], str]:
-        """(columns, rows, format) for streaming export; SQL is validated
-        read-only and row-capped, or a question is answered first."""
+    def export_rows(self, body: dict) -> tuple[list[str], list, str]:
+        """(columns, rows, format); SQL validated read-only, LIMIT
+        clamped, row+byte capped, under the heavy-op budget.
+        Prefer export_chunks() for HTTP: it streams."""
+        with self._heavy_slots:
+            return self._export_rows_inner(body)
+
+    def _export_sql(self, body: dict):
+        from ocientai.services import guardrails
+        limit = int(self.config.perf_flag("export_row_limit", 20000))
+        sql = guardrails.apply_limit(
+            guardrails.validate_sql(body["sql"]), limit,
+            getattr(self.adapter, "dialect", "ansi"))
+        byte_limit = int(self.config.perf_flag(
+            "export_byte_limit", 32 * 1024 * 1024))
+        return sql, limit, byte_limit
+
+    def _export_rows_inner(self, body: dict):
         fmt = body.get("format", "csv")
-        limit = int(self.config.perf_flag("export_row_limit", 100000))
         if body.get("sql"):
-            from ocientai.services import guardrails
-            sql = guardrails.apply_limit(
-                guardrails.validate_sql(body["sql"]), limit,
-                getattr(self.adapter, "dialect", "ansi"))
-            columns, rows = self.adapter.execute_readonly(
-                sql, limit, self.config.query_timeout_seconds)
-            return columns, [list(r) for r in rows], fmt
+            from ocientai.services.result_budget import execute_bounded
+            sql, limit, byte_limit = self._export_sql(body)
+            columns, rows = execute_bounded(
+                self.adapter, sql, limit,
+                self.config.query_timeout_seconds, byte_limit=byte_limit)
+            return columns, rows, fmt
         result = self.chat(body["question"], session_id=body.get("session_id", ""),
                            role=body.get("role"), trim_payload=False)
         return result.get("columns", []), result.get("rows", []), fmt
 
+    def export_chunks(self, body: dict):
+        """Yield (content_type, fmt, chunk iterator) streaming rows
+        straight from the cursor to the exporter under the heavy-op
+        budget -- no materialised copy of the whole result."""
+        from ocientai.services.export import EXPORTERS
+        fmt = body.get("format", "csv")
+        exporter, content_type = EXPORTERS.get(fmt, EXPORTERS["csv"])
+        stream = getattr(self.adapter, "stream_readonly", None)
+        if body.get("sql") and callable(stream):
+            sql, limit, byte_limit = self._export_sql(body)
+
+            def gen():
+                with self._heavy_slots:
+                    with stream(sql, limit,
+                                self.config.query_timeout_seconds,
+                                byte_limit=byte_limit) as (columns, rows):
+                        yield from exporter(columns, rows)
+            return content_type, fmt, gen()
+        columns, rows, fmt = self.export_rows(body)
+        return content_type, fmt, exporter(columns, rows)
+
     def run(self, kind: str) -> dict:
+        with self._heavy_slots:
+            return self._run_inner(kind)
+
+    def _run_inner(self, kind: str) -> dict:
         if kind == "metadata":
             catalog = pipeline.run_metadata(self.adapter, self.store)
             return {"tables": len(catalog.tables)}
@@ -821,7 +956,7 @@ class _Handler(BaseHTTPRequestHandler):
         if getattr(self, "_raw_body", None) is not None:
             return self._raw_body
         cap = max(1024, int(self.app.config.perf_flag(
-            "max_request_bytes", 5_000_000)))
+            "max_request_bytes", 1_000_000)))
         transfer = (self.headers.get("Transfer-Encoding") or "").lower()
         if "chunked" in transfer:
             chunks, total = [], 0
@@ -1355,22 +1490,24 @@ class _Handler(BaseHTTPRequestHandler):
             self._end_chunked()
 
     def _export(self, body: dict) -> None:
-        from ocientai.services.export import EXPORTERS
-        # Compute rows BEFORE headers: failures are complete JSON errors,
-        # never a partial download.
-        columns, rows, fmt = self._t().export_rows(body)
-        exporter, content_type = EXPORTERS.get(fmt, EXPORTERS["csv"])
+        # Pull the first chunk BEFORE headers: validation/SQL failures
+        # are complete JSON errors, never a partial download. The
+        # heavy-op semaphore is held inside export_chunks while rows
+        # stream cursor -> exporter -> socket.
+        content_type, fmt, chunks = self._t().export_chunks(body)
+        iterator = iter(chunks)
+        first = next(iterator, "")
         if not self._send_chunked_start(200, content_type, {
                 "Content-Disposition":
                     f'attachment; filename="ocientai-export.{fmt}"'}):
             return
         try:
-            for chunk in exporter(columns, rows):
+            if first and not self._write_chunk(first.encode()):
+                return
+            for chunk in iterator:
                 if not self._write_chunk(chunk.encode()):
                     return
         except Exception:
-            # Mid-stream failure: close without the final chunk so the
-            # client sees truncation instead of a silently short file.
             log.exception("export stream failed")
             self.close_connection = True
             return
@@ -1385,7 +1522,7 @@ class _BoundedThreadingHTTPServer(ThreadingHTTPServer):
     request_queue_size = 128
     allow_reuse_address = True
 
-    def __init__(self, address, handler, max_threads: int = 64):
+    def __init__(self, address, handler, max_threads: int = 16):
         self._thread_slots = threading.BoundedSemaphore(max(4, max_threads))
         super().__init__(address, handler)
 
@@ -1419,7 +1556,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
 def make_server(app: App, host: str, port: int) -> ThreadingHTTPServer:
     return _BoundedThreadingHTTPServer(
         (host, port), make_handler(app),
-        max_threads=int(app.config.perf_flag("max_http_threads", 64)))
+        max_threads=int(app.config.perf_flag("max_http_threads", 16)))
 
 
 def serve(config: AppConfig, db_path: str | None, host: str, port: int,

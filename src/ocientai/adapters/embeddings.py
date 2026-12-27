@@ -36,7 +36,14 @@ class _HttpEmbedder:
                 self.base_url + path, data=json.dumps(payload).encode(),
                 headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read())
+                from ocientai.services.tuning import tune
+                cap = max(65536, int(tune(
+                    "performance", "provider_response_max_bytes",
+                    2 * 1024 * 1024)))
+                raw = resp.read(cap + 1)
+                if len(raw) > cap:
+                    return None
+                return json.loads(raw)
         except Exception:
             return None
 

@@ -68,3 +68,32 @@ Base code/structure:
 - [ ] Manual Run All — Praveen; repo rename — Praveen (GitHub Settings)
 - [ ] First GPU training run — BLOCKED: GPU/rental/Colab decision
 - [x] DEPLOY.md HF paid correction (Render-first free)
+
+## Next build AFTER v1.14.4 memory fix (approved 27 Dec 2026)
+Plan only in v1.14.4 — do not build until the memory fix is
+pushed/deployed and verified live.
+
+### Remote MCP server
+- Stdio MCP already exists (`ocientai mcp`, tools: ask,
+  run_metadata, run_all, glossary, metrics, catalog,
+  anomaly_check). Next: remote MCP over HTTP (streamable HTTP/SSE)
+  so Claude/Cursor/VS Code, Slack/WhatsApp bots and customer
+  agents can call OcientAI as their data tool without raw DB access.
+- Requirements: auth (API key/OAuth, fail-closed), per-tenant
+  isolation (tenant-scoped store/catalog/cache, no cross-tenant
+  leak), read-only SQL guardrails unchanged, audit log per tool
+  call, row + byte caps on every tool result (reuse v1.14.4
+  budgets), heavy-op budget for run_all/run_metadata, rate limits.
+- Also consume Ocient's own `sys.mcp_tools` as an MCP client where
+  available (adapter option, config-gated).
+
+### Agent layer
+- Planner -> SQL agent -> validator/critic -> insight agent on top
+  of the existing engine (slot gate + guardrails stay authoritative;
+  agents never bypass validation or clarify-instead-of-wrong-SQL).
+- Proactive agents on the existing scheduler/watcher: daily digest
+  agent, anomaly investigator (metric deviation -> drill-down
+  questions -> summary), follow-up investigator for deep chains.
+- Every agent action: tenant-scoped, audited, byte/row capped,
+  cost-accounted, config-gated; prove on fresh unseen wording,
+  never add held-out/fresh questions to few-shots.

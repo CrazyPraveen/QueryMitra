@@ -152,14 +152,27 @@ fairness_check = true          # warn on sensitive-attribute grouping/filtering
 level = "INFO"                 # DEBUG | INFO | WARNING | ERROR (OA_LOG_LEVEL overrides)
 
 [performance]
-profile_workers = 4            # parallel profiling threads (1 = sequential)
+# Defaults are sized for a 512MB small instance (Render free tier);
+# raise them on bigger hosts. Every cap below is a hard memory bound.
+profile_workers = 2            # parallel profiling threads (1 = sequential)
 incremental_profiling = true   # skip tables whose fingerprint is unchanged
-pool_size = 4                  # DB connection pool size (1 = connect per query)
+pool_size = 2                  # DB connection pool size per tenant view
 pool_timeout_seconds = 10
-max_concurrent_questions = 8   # API chat concurrency cap (backpressure)
+max_concurrent_questions = 4   # API chat concurrency cap (backpressure)
+max_heavy_operations = 2       # shared budget: startup pipeline + Run All + export
+max_tenant_views = 8           # LRU cap on live tenant views (engine+store+pool each)
+tenant_view_ttl_seconds = 900  # idle tenant views evicted+closed after this
+max_http_threads = 16          # HTTP handler thread cap
+max_request_bytes = 1000000    # request body cap
+result_byte_limit = 8388608    # max materialised bytes per chat query result (8MB)
+export_byte_limit = 33554432   # max streamed bytes per export (32MB)
+provider_response_max_bytes = 2097152  # LLM/embedding response read cap (2MB)
+semantic_cache_max_entries = 256
+semantic_cache_max_bytes = 8388608     # semantic cache byte budget (8MB)
+semantic_cache_max_rows = 200          # rows kept per cached answer
 prewarm = true                 # warm catalog/glossary/example caches at startup
 embedding_batch_size = 64      # texts per embedding request
-export_row_limit = 100000      # max rows for CSV/JSON export
+export_row_limit = 20000       # max rows for CSV/JSON export (byte cap also applies)
 page_size = 100                # default result page size
 
 [automation]

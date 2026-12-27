@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.14.4 — memory bounds for small instances (27 Dec 2026)
+- Trigger: Render free (512MB) OOM restart 27 Dec 9:29 AM IST after
+  a burst of new/probe tenants, each creating a view
+  (engine+store+pool) and running the startup pipeline; startup
+  baseline is only ~31MB, so unbounded growth/spikes were the class.
+- Tenant views are now LRU + TTL bounded (`max_tenant_views`,
+  `tenant_view_ttl_seconds`); eviction closes pools and stores.
+  Startup pipelines run on a bounded shared executor, deduped per
+  tenant, under one heavy-operation budget
+  (`max_heavy_operations`) shared with Run All/metadata/profiling/
+  glossary and export.
+- `apply_limit` clamps an existing huge LIMIT/TOP/FETCH (incl.
+  `LIMIT off,n`, `LIMIT ALL`) down to the cap in every dialect;
+  smaller caps and string literals untouched. Execution collects
+  rows under row + byte budgets (`result_byte_limit`) via
+  fetchmany/streaming cursors (pymysql SSCursor / unbuffered,
+  Postgres named cursor where available); export streams
+  cursor -> exporter -> socket under `export_byte_limit`, no
+  materialised copy.
+- Small-instance `[performance]` defaults: 16 HTTP threads, 1MB
+  request bodies, 4 concurrent chats, pool 2, profile workers 2,
+  export 20k rows. Rate-limiter buckets TTL-pruned + count-capped;
+  LLM/embedding responses read under
+  `provider_response_max_bytes`; semantic cache (memory + SQLite)
+  is byte/entry/row budgeted. `MALLOC_ARENA_MAX=2` in Docker image.
+- Behaviour otherwise unchanged; LLM-only mode intact; no
+  held-out/fresh questions added to few-shots.
+
 ## v1.14.3 — slot gate: LLM-declared multi/derived/expression slots (21 Dec 2026)
 - Comma multi-refs and expression measures split/validated per ref;
   derived SELECT/CTE aliases accepted only when defined in SQL;

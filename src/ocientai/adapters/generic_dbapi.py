@@ -568,7 +568,27 @@ class GenericDbApiAdapter:
                 entry.prepare_supported = False
         cur.execute(sql)
 
-    def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int):
+    def _streaming_cursor(self, conn):
+        """Server-side/unbuffered cursor where the driver offers one,
+        so a huge result is never buffered whole in Python (pymysql's
+        default cursor buffers everything on execute()). Falls back
+        to a plain cursor; row+byte budgets still bound collection."""
+        try:
+            if self.name == "mysql":
+                try:
+                    from pymysql.cursors import SSCursor
+                    return conn.cursor(SSCursor)
+                except Exception:
+                    return conn.cursor(buffered=False)  # mysql.connector
+            if self.name == "postgres":
+                return conn.cursor(name="ocientai_stream")
+        except Exception as exc:
+            log.debug("streaming cursor unavailable (%s); plain cursor", exc)
+        return conn.cursor()
+
+    def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int,
+                         byte_limit: int | None = None):
+        from ocientai.services.result_budget import fetch_bounded
         conn = self._connect()
         try:
             cur = conn.cursor()
@@ -577,12 +597,55 @@ class GenericDbApiAdapter:
                     cur.execute(f"SET statement_timeout = {int(timeout_seconds) * 1000}")
                 except Exception as exc:
                     log.debug('optional catalog extra unavailable: %s', exc)
+            cur.close() if hasattr(cur, "close") else None
+            cur = self._streaming_cursor(conn)
             self._execute_cached(cur, conn, sql)
             columns = [d[0] for d in cur.description] if cur.description else []
-            rows = [tuple(r) for r in cur.fetchmany(row_limit)]
+            rows = fetch_bounded(cur, row_limit, byte_limit)
             return columns, rows
         finally:
+            try:
+                cur.close()  # discard unread rows; pooled conn stays clean
+            except Exception:
+                pass
             conn.close()
+
+    def stream_readonly(self, sql: str, row_limit: int, timeout_seconds: int,
+                        byte_limit: int | None = None):
+        """Context manager yielding (columns, row iterator) under
+        row+byte budgets; rows are never materialised as a list."""
+        from contextlib import contextmanager
+        from ocientai.services.result_budget import row_bytes
+
+        @contextmanager
+        def _cm():
+            conn = self._connect()
+            try:
+                cur = self._streaming_cursor(conn)
+                self._execute_cached(cur, conn, sql)
+                columns = [d[0] for d in cur.description] if cur.description else []
+
+                def gen():
+                    sent, total = 0, 0
+                    while sent < max(0, int(row_limit)):
+                        batch = cur.fetchmany(min(500, row_limit - sent))
+                        if not batch:
+                            return
+                        for row in batch:
+                            size = row_bytes(row)
+                            if sent and byte_limit and total + size > byte_limit:
+                                return
+                            total += size
+                            sent += 1
+                            yield tuple(row)
+                yield columns, gen()
+            finally:
+                try:
+                    cur.close()
+                except Exception:
+                    pass
+                conn.close()
+        return _cm()
 
     # approximate row counts from catalog statistics (no table scan)
     _APPROX_COUNT = {

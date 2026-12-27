@@ -30,15 +30,13 @@ class FederatedAdapter:
                 self._conn.execute(f"ATTACH DATABASE ? AS {alias}", (path,))
 
     def execute_readonly(self, sql: str, row_limit: int = 1000,
-                         timeout_seconds: int = 30):
+                         timeout_seconds: int = 30,
+                         byte_limit: int | None = None):
+        from ocientai.services.result_budget import fetch_bounded
         sql = guardrails.apply_limit(guardrails.validate_sql(sql), row_limit)
-        if self.backend == "duckdb":
-            cur = self._duck.execute(sql)
-            cols = [d[0] for d in cur.description]
-            return cols, cur.fetchmany(row_limit)
-        cur = self._conn.execute(sql)
+        cur = (self._duck if self.backend == "duckdb" else self._conn).execute(sql)
         cols = [d[0] for d in cur.description]
-        return cols, cur.fetchmany(row_limit)
+        return cols, fetch_bounded(cur, row_limit, byte_limit)
 
     def fetch_catalog(self):
         """Merged catalog across attached SQLite sources (alias.table)."""

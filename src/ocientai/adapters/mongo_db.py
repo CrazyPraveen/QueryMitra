@@ -261,7 +261,8 @@ class MongoAdapter:
         return profile
 
     # --- execution (read-only) ---
-    def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int):
+    def execute_readonly(self, sql: str, row_limit: int, timeout_seconds: int,
+                         byte_limit: int | None = None):
         db = self._db()
         text = sql.strip()
         if text.startswith("["):            # raw JSON pipeline: {"collection":..} no—
@@ -274,10 +275,19 @@ class MongoAdapter:
         else:
             collection, pipeline = translate_sql(text)
             validate_pipeline(pipeline)
-        if not any("$limit" in stage for stage in pipeline):
+        # clamp any existing $limit (huge-limit bypass class), else add
+        clamped = False
+        for stage in pipeline:
+            if isinstance(stage, dict) and "$limit" in stage:
+                stage["$limit"] = max(1, min(int(stage["$limit"]), int(row_limit)))
+                clamped = True
+        if not clamped:
             pipeline.append({"$limit": int(row_limit)})
-        docs = list(db[collection].aggregate(
-            pipeline, maxTimeMS=int(timeout_seconds) * 1000 if timeout_seconds else None))
+        from ocientai.services.result_budget import collect_rows
+        cursor = db[collection].aggregate(
+            pipeline, maxTimeMS=int(timeout_seconds) * 1000 if timeout_seconds else None)
+        docs, _trunc = collect_rows(
+            (dict(d) for d in cursor), row_limit, byte_limit)
         columns: list[str] = []
         for doc in docs:
             for key in doc:

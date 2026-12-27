@@ -39,23 +39,60 @@ def validate_sql(sql: str) -> str:
     return cleaned
 
 
-def apply_limit(sql: str, row_limit: int, dialect: str = "ansi") -> str:
-    """Inject a dialect-correct row cap if the query has none.
+def _mask_strings(sql: str) -> str:
+    """Blank string literals (same length) so cap regexes never
+    rewrite a LIMIT/TOP that is data, not syntax."""
+    return re.sub(r"'(?:[^']|'')*'", lambda m: "'" + " " * (len(m.group(0)) - 2) + "'", sql)
 
-    SQL Server: SELECT TOP n ...  |  Db2: ... FETCH FIRST n ROWS ONLY
-    everything else: ... LIMIT n  (MongoDB translation handles its own)
-    """
-    if re.search(r"\b(LIMIT\s+\d+|TOP\s+\(?\d+|FETCH\s+FIRST\s+\d+)", sql, re.I):
+
+def apply_limit(sql: str, row_limit: int, dialect: str = "ansi") -> str:
+    """Bound the result to at most row_limit rows, any dialect.
+
+    Injects a dialect-correct cap when the query has none AND clamps
+    an existing larger cap down to row_limit (LIMIT n / LIMIT off,n /
+    LIMIT ALL / TOP n / FETCH FIRST n). A smaller existing cap is
+    kept. Without the clamp an LLM/user-supplied LIMIT 2964624
+    bypassed every row/byte budget downstream (512MB OOM class).
+    sqlglot is optional in this project, so clamping is a careful
+    token rewrite over string-masked SQL; it is idempotent."""
+    cap = max(1, int(row_limit))
+    if dialect == "mongodb":
+        return sql
+    masked = _mask_strings(sql)
+    found = False
+    edits: list[tuple[int, int, str]] = []
+
+    def clamp(match, group=1):
+        nonlocal found
+        found = True
+        value = match.group(group)
+        if value is None:
+            return
+        if value.upper() == "ALL" or int(value) > cap:
+            edits.append((match.start(group), match.end(group), str(cap)))
+
+    # MySQL LIMIT offset, count -- count is the bound
+    for m in re.finditer(r"\bLIMIT\s+(\d+)\s*,\s*(\d+|ALL)\b", masked, re.I):
+        clamp(m, 2)
+    if not found:
+        for m in re.finditer(r"\bLIMIT\s+(\d+|ALL)\b", masked, re.I):
+            clamp(m, 1)
+    for m in re.finditer(r"\bTOP\s+\(?(\d+)\)?(?!\s*PERCENT)", masked, re.I):
+        clamp(m, 1)
+    for m in re.finditer(r"\bFETCH\s+(?:FIRST|NEXT)\s+(\d+)\s+ROWS?\b",
+                         masked, re.I):
+        clamp(m, 1)
+    if found:
+        for start, end, text in sorted(edits, reverse=True):
+            sql = sql[:start] + text + sql[end:]
         return sql
     if dialect == "tsql":
         return re.sub(r"\bSELECT\s+(DISTINCT\s+)?",
-                      lambda m: f"SELECT {m.group(1) or ''}TOP {int(row_limit)} ",
+                      lambda m: f"SELECT {m.group(1) or ''}TOP {cap} ",
                       sql, count=1, flags=re.I)
     if dialect == "db2":
-        return f"{sql} FETCH FIRST {int(row_limit)} ROWS ONLY"
-    if dialect == "mongodb":
-        return sql
-    return f"{sql} LIMIT {row_limit}"
+        return f"{sql} FETCH FIRST {cap} ROWS ONLY"
+    return f"{sql} LIMIT {cap}"
 
 
 def ocient_warnings(sql: str, catalog) -> list[str]:

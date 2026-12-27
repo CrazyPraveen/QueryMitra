@@ -243,7 +243,7 @@ def run_profiling(adapter, store, config: AppConfig) -> Catalog:
             skipped.append(table.name)  # unchanged: keep existing profile
         else:
             todo.append(table)
-    workers = max(1, int(config.perf_flag("profile_workers", 4)))
+    workers = max(1, int(config.perf_flag("profile_workers", 2)))
 
     def _profile_guarded(table) -> tuple[str, str | None]:
         # One bad table (timeout, permission, dropped mid-run) must not

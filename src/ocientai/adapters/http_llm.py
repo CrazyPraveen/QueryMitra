@@ -103,7 +103,14 @@ def _post(url: str, payload: dict, timeout: int, headers: dict | None = None) ->
     try:
         with urllib.request.urlopen(_request(url, payload, headers),
                                     timeout=timeout) as response:
-            return json.loads(response.read())
+            from ocientai.services.tuning import tune
+            cap = max(65536, int(tune(
+                "performance", "provider_response_max_bytes", 2 * 1024 * 1024)))
+            raw = response.read(cap + 1)
+            if len(raw) > cap:
+                raise RuntimeError(
+                    f"LLM provider response exceeds {cap} byte cap")
+            return json.loads(raw)
     except urllib.error.HTTPError as exc:
         raise _provider_error(exc) from None
 
@@ -119,7 +126,14 @@ def _post_stream(url: str, payload: dict, timeout: int,
     except urllib.error.HTTPError as exc:
         raise _provider_error(exc) from None
     with response:
+        from ocientai.services.tuning import tune
+        cap = max(65536, int(tune(
+            "performance", "provider_response_max_bytes", 2 * 1024 * 1024)))
+        seen = 0
         for raw in response:
+            seen += len(raw) if isinstance(raw, (bytes, str)) else 0
+            if seen > cap * 8:  # streams legitimately exceed one reply
+                raise RuntimeError("LLM provider stream exceeds byte cap")
             line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
             if line.strip():
                 yield line

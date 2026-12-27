@@ -4,6 +4,8 @@ COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 COPY config ./config
 RUN pip install --no-cache-dir '.[mysql]' && mkdir -p data && python -c "from ocientai.api.server import STATIC; assert STATIC.is_file(), STATIC"
+# glibc arenas retain transient peaks; cap them on small instances
+ENV MALLOC_ARENA_MAX=2
 EXPOSE 8765
 # $PORT honoured for Render/Railway/Heroku-style hosts; sample DB +
 # Run All on boot so the chatbot answers immediately. Model is external

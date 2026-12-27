@@ -148,6 +148,16 @@ quantiles = [0.5, 0.9, 0.95, 0.99]
 
 [security]
 rate_window_seconds = 60.0
+rate_limiter_max_buckets = 4096
+rate_limiter_ttl_seconds = 600.0
+
+[performance]
+result_byte_limit = 8388608
+export_byte_limit = 33554432
+provider_response_max_bytes = 2097152
+semantic_cache_max_entries = 256
+semantic_cache_max_bytes = 8388608
+semantic_cache_max_rows = 200
 
 [export]
 default_page_size = 100
@@ -168,5 +178,5 @@ mongo_sample_documents = 500
 mongo_distinct_cap = 500
 mongo_sample_cap = 5000
 mongo_server_selection_timeout_ms = 5000
-pool_size = 4
+pool_size = 2
 pool_timeout_seconds = 10.0

@@ -61,5 +61,5 @@ def run_bench(app, questions: list[str] | None = None, repeats: int = 3,
             "tables": len(catalog.tables), "seconds": round(elapsed, 3),
             "tables_per_second": round(len(catalog.tables) / elapsed, 1)
             if elapsed else None,
-            "workers": int(app.config.perf_flag("profile_workers", 4))}
+            "workers": int(app.config.perf_flag("profile_workers", 2))}
     return report

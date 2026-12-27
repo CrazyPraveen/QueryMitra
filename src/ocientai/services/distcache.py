@@ -62,10 +62,15 @@ class InMemoryCache:
     backend = "memory"
 
     def __init__(self, maxsize: int = 1024, default_ttl_seconds: float | None = None,
-                 clock=time.monotonic) -> None:
+                 clock=time.monotonic, max_bytes: int | None = None) -> None:
         if maxsize <= 0:
             raise ValueError("maxsize must be positive")
         self.maxsize = maxsize
+        # Byte budget, not just entry count: 1,024 wide answer payloads
+        # is unbounded memory. 0/None = entry cap only (explicit opt-out).
+        self.max_bytes = int(max_bytes) if max_bytes else None
+        self._bytes = 0
+        self._sizes: dict[str, int] = {}
         self.default_ttl_seconds = default_ttl_seconds
         self._clock = clock
         self._data: OrderedDict[str, tuple[Any, float | None]] = OrderedDict()
@@ -82,6 +87,7 @@ class InMemoryCache:
             value, expires_at = entry
             if expires_at is not None and expires_at <= self._clock():
                 del self._data[key]
+                self._bytes -= self._sizes.pop(key, 0)
                 self._stats["misses"] += 1
                 return default
             self._data.move_to_end(key)
@@ -91,11 +97,20 @@ class InMemoryCache:
     def set(self, key: str, value: Any, ttl_seconds: float | None = None) -> bool:
         ttl = self.default_ttl_seconds if ttl_seconds is None else ttl_seconds
         expires_at = None if ttl is None else self._clock() + ttl
+        size = len(_encode(value).encode("utf-8", "replace"))
+        if self.max_bytes and size > self.max_bytes:
+            return False  # single oversized payload never cached
         with self._lock:
+            self._bytes -= self._sizes.pop(key, 0)
             self._data[key] = (copy.deepcopy(value), expires_at)
             self._data.move_to_end(key)
-            while len(self._data) > self.maxsize:
-                self._data.popitem(last=False)
+            self._sizes[key] = size
+            self._bytes += size
+            while len(self._data) > self.maxsize or (
+                    self.max_bytes and self._bytes > self.max_bytes
+                    and len(self._data) > 1):
+                old_key, _ = self._data.popitem(last=False)
+                self._bytes -= self._sizes.pop(old_key, 0)
                 self._stats["evictions"] += 1
             self._stats["sets"] += 1
         return True
@@ -104,12 +119,16 @@ class InMemoryCache:
         with self._lock:
             existed = self._data.pop(key, None) is not None
             if existed:
+                self._bytes -= self._sizes.pop(key, 0)
+            if existed:
                 self._stats["deletes"] += 1
             return existed
 
     def clear(self) -> None:
         with self._lock:
             self._data.clear()
+            self._sizes.clear()
+            self._bytes = 0
 
     def __contains__(self, key: str) -> bool:
         return self.get(key, _MISSING) is not _MISSING
@@ -117,7 +136,8 @@ class InMemoryCache:
     def stats(self) -> dict[str, Any]:
         with self._lock:
             return {"backend": self.backend, "size": len(self._data),
-                    "maxsize": self.maxsize, **self._stats}
+                    "maxsize": self.maxsize, "bytes": self._bytes,
+                    "max_bytes": self.max_bytes, **self._stats}
 
 
 class RedisCache:
@@ -406,6 +426,21 @@ def _scale_setting(config: Any, name: str, default: Any) -> Any:
     return getattr(config, name, default)
 
 
+def _cache_kwargs(config, kwargs):
+    """Entry + byte caps from [performance] config (small-instance
+    defaults), explicit kwargs win."""
+    out = {k: v for k, v in kwargs.items()
+           if k in ("maxsize", "default_ttl_seconds", "max_bytes")}
+    perf = getattr(config, "perf_flag", None)
+    if callable(perf):
+        out.setdefault("maxsize", int(perf("semantic_cache_max_entries", 256)))
+        out.setdefault("max_bytes",
+                       int(perf("semantic_cache_max_bytes", 8 * 1024 * 1024)))
+    else:
+        out.setdefault("max_bytes", 8 * 1024 * 1024)
+    return out
+
+
 def make_cache(config: Any = None, *, backend: str | None = None,
                redis_url: str | None = None, client: Any = None,
                strict: bool = False, **kwargs: Any) -> InMemoryCache | RedisCache:
@@ -417,8 +452,7 @@ def make_cache(config: Any = None, *, backend: str | None = None,
     backend = (backend or _scale_setting(config, "cache_backend", "memory")
                or "memory").lower()
     if backend != "redis" and client is None:
-        return InMemoryCache(**{k: v for k, v in kwargs.items()
-                                if k in ("maxsize", "default_ttl_seconds")})
+        return InMemoryCache(**_cache_kwargs(config, kwargs))
     url = redis_url or env_get("REDIS_URL") \
         or _scale_setting(config, "redis_url", "redis://localhost:6379/0")
     try:
@@ -430,8 +464,7 @@ def make_cache(config: Any = None, *, backend: str | None = None,
         if strict:
             raise
         log.warning("redis cache unavailable (%s); using in-memory cache", exc)
-        return InMemoryCache(**{k: v for k, v in kwargs.items()
-                                if k in ("maxsize", "default_ttl_seconds")})
+        return InMemoryCache(**_cache_kwargs(config, kwargs))
 
 
 def make_scheduler_lock(config: Any = None, *, backend: str | None = None,
@@ -466,7 +499,7 @@ def make_distributed(config: Any = None, **kwargs: Any) -> tuple[Any, _BaseSched
     """``(cache, scheduler_lock)`` sharing one Redis client when enabled."""
     cache = make_cache(config, **{k: v for k, v in kwargs.items()
                                   if k in ("backend", "redis_url", "client",
-                                           "strict", "maxsize",
+                                           "strict", "maxsize", "max_bytes",
                                            "default_ttl_seconds")})
     lock_kwargs = {k: v for k, v in kwargs.items()
                    if k in ("redis_url", "strict")}
