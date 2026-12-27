@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.15.0 — remote MCP + agent layer (27 Dec 2026)
+- Remote MCP over HTTP: `POST /mcp` JSON-RPC sharing one dispatch
+  with stdio (stdio unchanged); tools ask/agent_ask/glossary/metrics/
+  catalog/anomaly_check, run_all/run_metadata gated by
+  `[mcp] allow_heavy_tools` + heavy-op budget. Fail-closed: 503
+  until `OA_API_KEY` is set (allow_insecure local-dev opt-in only);
+  tenant isolation via X-Tenant-Id/Key, per-tenant+IP rate limit,
+  row/byte caps, audit entry per call (question hashed by default).
+- Agent layer (`services/agents.py`): Planner/SQL/Validator/Insight
+  orchestrator with config step/time/token budgets, clarify instead
+  of confident-wrong; Digest/Anomaly proactive agents on the
+  existing scheduler + webhook. Exposed as `POST /api/agent/ask`
+  and MCP tool `agent_ask`. Mock mode deterministic.
+- Config `[mcp]`/`[agents]` in app.toml (+ tuning mirror), README/
+  API docs with curl + MCP client config. No held-out/fresh
+  questions in few-shots; v1.14.4 memory bounds reused, not regressed.
+
 ## v1.14.4 — memory bounds for small instances (27 Dec 2026)
 - Trigger: Render free (512MB) OOM restart 27 Dec 9:29 AM IST after
   a burst of new/probe tenants, each creating a view

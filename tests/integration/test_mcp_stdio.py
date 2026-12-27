@@ -79,7 +79,7 @@ def test_mcp_handle_in_process_all_tools():
         app = make_app(tmp, run_all=True)
         for tool in TOOLS:
             args = {"question": "how many orders are there?"} \
-                if tool["name"] == "ask" else {}
+                if tool["name"] in ("ask", "agent_ask") else {}
             resp = handle(app, {"jsonrpc": "2.0", "id": 1,
                                 "method": "tools/call",
                                 "params": {"name": tool["name"],

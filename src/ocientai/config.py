@@ -54,6 +54,8 @@ class AppConfig:
     automation: dict | None = None  # raw [automation] table (v1.4)
     scale: dict | None = None  # raw [scale] table (v1.5)
     improvements: dict | None = None  # raw [improvements] table (v1.10)
+    mcp: dict | None = None  # raw [mcp] table (v1.15 remote MCP)
+    agents: dict | None = None  # raw [agents] table (v1.15 agent layer)
     llm_only: bool = False  # ablation: LLM + schema + guardrails only
                             # ([ablation] llm_only / OA_LLM_ONLY=1)
 
@@ -80,6 +82,12 @@ class AppConfig:
 
     def improvement_flag(self, name: str, default=True):
         return (self.improvements or {}).get(name, default)
+
+    def mcp_flag(self, name: str, default=True):
+        return (self.mcp or {}).get(name, default)
+
+    def agents_flag(self, name: str, default=True):
+        return (self.agents or {}).get(name, default)
 
 
 def normalize_llm_base_url(provider: str, base_url: str) -> str:
@@ -169,6 +177,8 @@ def load_config(path: str | Path = "config/app.toml") -> AppConfig:
         automation=dict(raw.get("automation", {})),
         scale=dict(raw.get("scale", {})),
         improvements=dict(raw.get("improvements", {})),
+        mcp=dict(raw.get("mcp", {})),
+        agents=dict(raw.get("agents", {})),
         llm_only=llm_only_from_env(
             bool(raw.get("ablation", {}).get("llm_only", False))),
     )

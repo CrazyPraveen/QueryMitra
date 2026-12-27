@@ -905,6 +905,8 @@ class _Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/v1/"):
             self.path = "/api/" + path[len("/api/v1/"):]
             path = urlparse(self.path).path
+        if path in ("/mcp", "/api/agent/ask"):
+            return self._gate_remote()
         if path in ("/api/health", "/api/ready", "/metrics") or \
                 not path.startswith("/api/"):
             return True
@@ -946,6 +948,101 @@ class _Handler(BaseHTTPRequestHandler):
             self._send({"error": "rate limit exceeded",
                         "code": "rate_limited"}, 429)
         return status == 200
+
+    def _gate_remote(self) -> bool:
+        """Fail-closed auth for remote MCP + agent endpoint.
+
+        No API key configured -> disabled (503) unless config
+        [mcp] allow_insecure=true (local dev only). Tenant from
+        X-Tenant-Id/X-Tenant-Key (or SSO bearer), rate-limited per
+        tenant+IP. Never cross-tenant: handlers use self._t()."""
+        if not self.app.config.mcp_flag("remote_enabled", True):
+            self._send({"error": "remote MCP disabled in config [mcp]",
+                        "code": "mcp_disabled"}, 503)
+            return False
+        client = self.client_address[0]
+        self._tenant_id = "default"
+        try:
+            from ocientai.services.sso import sso_config, validate_bearer
+            auth = self.headers.get("Authorization", "")
+            if sso_config(self.app.config)["enabled"] and auth.startswith("Bearer ") \
+                    and security.extract_api_key(self.headers) != self.app.config.api_key:
+                verdict = validate_bearer(auth[7:], self.app.config)
+                if not verdict["ok"]:
+                    raise PermissionError(verdict["error"])
+                self._tenant_id = verdict.get("tenant_id") or "default"
+            else:
+                self._tenant_id = self.app.tenants.authenticate(
+                    self.headers.get("X-Tenant-Id"),
+                    self.headers.get("X-Tenant-Key"))
+        except Exception:
+            self._send({"error": "invalid tenant id/key",
+                        "code": "forbidden"}, 403)
+            return False
+        if not self.app.config.api_key:
+            if not self.app.config.mcp_flag("allow_insecure", False):
+                self._send({"error": "remote MCP disabled: set OA_API_KEY "
+                            "(or [mcp] allow_insecure=true for local dev)",
+                            "code": "mcp_no_api_key"}, 503)
+                return False
+        elif not security.check_api_key(
+                self.app.config.api_key,
+                security.extract_api_key(self.headers)):
+            self._send({"error": "unauthorized", "code": "unauthorized"}, 401)
+            return False
+        limiter = getattr(self, "mcp_limiter", None)
+        if limiter is None:
+            limiter = security.RateLimiter(int(
+                self.app.config.mcp_flag("rate_limit_per_minute", 60)))
+            type(self).mcp_limiter = limiter
+        if not limiter.allow(f"{self._tenant_id}:{client}"):
+            self._send({"error": "rate limit exceeded",
+                        "code": "rate_limited"}, 429)
+            return False
+        return True
+
+    def _post_mcp(self) -> None:
+        from ocientai.mcp_server import handle as mcp_handle
+        raw = self._read_raw_body()
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except (ValueError, UnicodeDecodeError):
+            self._send({"jsonrpc": "2.0", "id": None, "error": {
+                "code": -32700, "message": "parse error"}}, 400)
+            return
+        requests = parsed if isinstance(parsed, list) else [parsed]
+        responses = []
+        for req in requests:
+            if not isinstance(req, dict):
+                continue
+            resp = mcp_handle(self.app, req, remote=True,
+                              tenant_id=getattr(self, "_tenant_id", "default"),
+                              actor=self.client_address[0])
+            if resp is not None:
+                responses.append(resp)
+        if not responses:  # notifications only
+            self._send({}, 202)
+        elif isinstance(parsed, list):
+            self._send(responses)
+        else:
+            self._send(responses[0])
+
+    def _post_agent_ask(self) -> None:
+        from ocientai.services.agents import agent_ask
+        body = self._body()
+        result = agent_ask(self.app, body.get("question", ""),
+                           tenant_id=getattr(self, "_tenant_id", "default"),
+                           session_id=body.get("session_id", ""))
+        if self.app.config.audit_log:
+            try:
+                self._t().store.add_audit(
+                    self.client_address[0], "agent:ask", 200,
+                    json.dumps({"tenant": self._tenant_id,
+                                "clarify": result.get("clarify"),
+                                "question_hash": result.get("question_hash")}))
+            except Exception as exc:
+                log.warning("audit log failed: %s", exc)
+        self._send(result)
 
     def _read_raw_body(self) -> bytes:
         """Read and cache the request body exactly once, bounded.
@@ -1341,6 +1438,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _post_routes(self) -> dict[str, Callable[[], None]]:
         return {
+            "/mcp": self._post_mcp,
+            "/api/agent/ask": self._post_agent_ask,
             "/api/chat": self._post_chat,
             "/api/chat/stream": lambda: self._chat_stream(self._body()),
             "/api/export": lambda: self._export(self._body()),
@@ -1550,7 +1649,9 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
     app.ensure_startup(background=True)
     return type("Handler", (_Handler,),
                 {"app": app,
-                 "limiter": security.RateLimiter(app.config.rate_limit_per_minute)})
+                 "limiter": security.RateLimiter(app.config.rate_limit_per_minute),
+                 "mcp_limiter": security.RateLimiter(int(
+                     app.config.mcp_flag("rate_limit_per_minute", 60)))})
 
 
 def make_server(app: App, host: str, port: int) -> ThreadingHTTPServer:

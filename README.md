@@ -224,3 +224,39 @@ stored only under a cap, and queries are blocked for `SELECT *` or missing
 TimeKey/clustering/index filters, with an EXPLAIN cost gate (`[guards]`).
 
 See `IMPROVEMENTS.md` for the v1.4 speed/scale/automation audit (done vs deferred), `make bench` for latency/profiling numbers, and `[performance]`/`[automation]` in `config/app.toml`.
+
+## Remote MCP + agents (v1.15.0)
+
+Remote MCP: `POST /mcp` JSON-RPC (`initialize`, `ping`, `tools/list`,
+`tools/call`, notifications) with the same tools as stdio (`ask`,
+`agent_ask`, `glossary`, `metrics`, `catalog`, `anomaly_check`;
+`run_all`/`run_metadata` only when `[mcp] allow_heavy_tools=true`).
+Fail-closed: remote MCP returns 503 until `OA_API_KEY` is set in the
+environment (never commit a key), unless `[mcp] allow_insecure=true`
+for local dev only. Send `Authorization: Bearer <key>` (or
+`X-API-Key`), plus `X-Tenant-Id`/`X-Tenant-Key` for a tenant. Every
+call is tenant-isolated, rate-limited per tenant+IP, row/byte capped
+(`[mcp] max_rows`/`max_result_bytes`) and audit-logged (question
+stored as a hash by default).
+
+```bash
+curl -s https://ocientai.onrender.com/mcp \
+  -H "Authorization: Bearer $OA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+MCP client config (remote HTTP server):
+
+```json
+{"mcpServers": {"ocientai": {
+  "url": "https://ocientai.onrender.com/mcp",
+  "headers": {"Authorization": "Bearer ${OA_API_KEY}"}}}}
+```
+
+Agent layer: `POST /api/agent/ask {question}` (same auth) runs
+planner -> SQL -> validator -> insight with `[agents]` step/time/
+token budgets; low confidence clarifies instead of answering
+confidently wrong. Proactive `DigestAgent`/`AnomalyAgent` run on the
+existing scheduler when `[agents] digest_schedule`/
+`anomaly_schedule` are set, notifying via the existing webhook.

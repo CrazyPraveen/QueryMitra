@@ -69,11 +69,10 @@ Base code/structure:
 - [ ] First GPU training run — BLOCKED: GPU/rental/Colab decision
 - [x] DEPLOY.md HF paid correction (Render-first free)
 
-## Next build AFTER v1.14.4 memory fix (approved 27 Dec 2026)
-Plan only in v1.14.4 — do not build until the memory fix is
-pushed/deployed and verified live.
+## Remote MCP + agents (approved 27 Dec 2026, built v1.15.0)
+Memory fix v1.14.4 pushed/deployed/verified live first, then built.
 
-### Remote MCP server
+### Remote MCP server — [x] done v1.15.0 (POST /mcp, fail-closed auth, tenant isolation, caps, audit; Ocient sys.mcp_tools client still future)
 - Stdio MCP already exists (`ocientai mcp`, tools: ask,
   run_metadata, run_all, glossary, metrics, catalog,
   anomaly_check). Next: remote MCP over HTTP (streamable HTTP/SSE)
@@ -87,7 +86,7 @@ pushed/deployed and verified live.
 - Also consume Ocient's own `sys.mcp_tools` as an MCP client where
   available (adapter option, config-gated).
 
-### Agent layer
+### Agent layer — [x] done v1.15.0 (planner/SQL/validator/insight, digest/anomaly agents, /api/agent/ask + MCP agent_ask)
 - Planner -> SQL agent -> validator/critic -> insight agent on top
   of the existing engine (slot gate + guardrails stay authoritative;
   agents never bypass validation or clarify-instead-of-wrong-SQL).

@@ -180,3 +180,13 @@ mongo_sample_cap = 5000
 mongo_server_selection_timeout_ms = 5000
 pool_size = 2
 pool_timeout_seconds = 10.0
+
+[mcp]
+max_rows = 200
+max_result_bytes = 8388608
+rate_limit_per_minute = 60
+
+[agents]
+max_steps = 6
+timeout_seconds = 60
+min_confidence = 0.35

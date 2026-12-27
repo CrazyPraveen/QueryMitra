@@ -223,6 +223,14 @@ def build_scheduler(app) -> Scheduler:
             delivered = send_webhook(item["destination"] or settings.get("webhook_url", ""), payload)
             sent.append({"id": item["id"], "delivered": delivered})
         return {"scheduled_answers": sent}
+    def agent_digest():
+        from ocientai.services.agents import DigestAgent
+        return DigestAgent().run(app)
+
+    def agent_anomaly():
+        from ocientai.services.agents import AnomalyAgent
+        return AnomalyAgent().run(app)
+
     scheduler.max_retries = int(settings.get("max_retries", 2))
     scheduler.backoff_seconds = float(settings.get("retry_backoff_seconds", 1))
     jobs = {"run_all": run_all, "drift": drift, "anomaly": anomaly,
@@ -234,6 +242,14 @@ def build_scheduler(app) -> Scheduler:
             scheduler.add(name, expr, fn)
     if app.store.scheduled_answers():
         scheduler.add("scheduled_answers", "* * * * *", scheduled_answers)
+    agent_settings = getattr(app.config, "agents", None) or {}
+    if agent_settings.get("enabled", True):
+        for name, fn in (("agent_digest", agent_digest),
+                         ("agent_anomaly", agent_anomaly)):
+            expr = str(agent_settings.get(
+                f"{name.removeprefix('agent_')}_schedule", "") or "").strip()
+            if expr:
+                scheduler.add(name, expr, fn)
     return scheduler
 
 

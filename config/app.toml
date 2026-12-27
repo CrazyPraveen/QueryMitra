@@ -232,3 +232,25 @@ llm_only = false               # true (or env OA_LLM_ONLY=1) = ablation mode:
                                # Default false = full pipeline. See
                                # LLM_ONLY_ABLATION.md. Config files are
                                # backed up in config/backup-pre-llm-only/.
+
+[mcp]
+# Remote MCP over HTTP (POST /mcp). Fail-closed: disabled until an API
+# key is configured (OA_API_KEY env preferred), unless allow_insecure
+# is explicitly true for local dev only. Stdio MCP is unaffected.
+remote_enabled = true
+allow_insecure = false         # true = remote MCP without key (local dev ONLY)
+allow_heavy_tools = false      # run_all/run_metadata over remote MCP
+max_rows = 200                 # row cap on every remote tool result
+max_result_bytes = 8388608     # byte cap (8MB, reuses result budget)
+rate_limit_per_minute = 60     # per tenant+IP; 0 disables
+audit_hash_question = true     # audit stores question hash, not raw text
+
+[agents]
+# Planner -> SQL -> validator -> insight + proactive digest/anomaly.
+enabled = true
+max_steps = 6
+timeout_seconds = 60
+token_budget = 0               # 0 = no token budget
+min_confidence = 0.35          # below: clarify, never confident-wrong
+digest_schedule = ""           # e.g. "0 7 * * *"; empty = off (uses [automation] scheduler)
+anomaly_schedule = ""          # e.g. "0 * * * *"; empty = off
